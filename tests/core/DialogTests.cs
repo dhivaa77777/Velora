@@ -1,0 +1,84 @@
+// Velora - tests/core/DialogTests.cs: Velora's native windows (the password question and the others) are built with the app's own look.
+// They are drawn off-screen in the dark and the light palette; with VELORA_SNAP=<folder> the pictures are saved there so the look can be checked by eye.
+using System;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+using SecureFolder;
+
+namespace VeloraTests
+{
+    public static class DialogTests
+    {
+        private static Bitmap Draw(Form f)
+        {
+            f.ShowInTaskbar = false; f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-5000, -5000);
+            f.Show(); Application.DoEvents();
+            Bitmap b = new Bitmap(f.ClientSize.Width, f.ClientSize.Height);
+            f.DrawToBitmap(b, new Rectangle(0, 0, b.Width, b.Height));
+            return b;
+        }
+
+        /// <summary>The guards' prompts (allow this phone / window, intruder report) are Velora windows, and a question defaults to No.</summary>
+        public static void Test_GuardPrompts_AreVeloraWindows_DefaultNo()
+        {
+            string snap = Environment.GetEnvironmentVariable("VELORA_SNAP");
+            bool wasDark = Theme.Dark;
+            try
+            {
+                foreach (bool dark in new[] { true, false })
+                {
+                    Theme.Apply(dark);
+                    using (NoteForm q = new NoteForm("Velora - Allow this phone?", Glyph.Shield, "Allow this phone?", "A phone wants to see Muse on this laptop:\n\nPixel 8\n\nDoes the phone show this number?\n\n482 913", "Yes, it matches", "No"))
+                    using (Bitmap b = Draw(q))
+                    {
+                        Color corner = b.GetPixel(b.Width - 4, b.Height - 4), want = Theme.Back;
+                        Runner.True(Math.Abs(corner.R - want.R) < 6 && Math.Abs(corner.G - want.G) < 6 && Math.Abs(corner.B - want.B) < 6, (dark ? "dark" : "light") + ": the question is Velora's " + (dark ? "Night" : "Pearl"));
+                        Runner.True(q.AcceptButton != null && q.CancelButton != null && ((Button)q.AcceptButton).Text == "No" && ((Button)q.CancelButton).Text == "No", "Enter and Esc both answer No");
+                        if (!string.IsNullOrEmpty(snap)) { Directory.CreateDirectory(snap); b.Save(Path.Combine(snap, "note-" + (dark ? "dark" : "light") + ".png"), System.Drawing.Imaging.ImageFormat.Png); }
+                    }
+                }
+            }
+            finally { Theme.Apply(wasDark); }
+        }
+
+        public static void Test_PasswordWindow_UsesTheVeloraLook()
+        {
+            // the Veil mark comes from the brand folder next to the app (here: a copy of the repo's)
+            string saved = Program.AppRoot;
+            string tmp = Path.Combine(Path.GetTempPath(), "velora-tests", "brand-root"); Directory.CreateDirectory(Path.Combine(tmp, "brand"));
+            string src = Path.Combine(Runner.SourceDir, "..", "..", "assets", "brand");
+            foreach (string f in Directory.GetFiles(src, "*.ico")) File.Copy(f, Path.Combine(tmp, "brand", Path.GetFileName(f)), true);
+            Directory.CreateDirectory(Path.Combine(tmp, "brand", "png")); File.Copy(Path.Combine(src, "png", "icon-96.png"), Path.Combine(tmp, "brand", "png", "icon-96.png"), true);
+            Program.AppRoot = tmp;
+            string snap = Environment.GetEnvironmentVariable("VELORA_SNAP");
+            bool wasDark = Theme.Dark;
+            try
+            {
+                foreach (bool dark in new[] { true, false })
+                {
+                    Theme.Apply(dark);
+                    using (PasswordForm p = new PasswordForm("Velora", Glyph.Lock, "\"Personal\" is locked", "Enter the Open password to open this folder in Velora. You have 3 attempts.", null,
+                        new string[] { "Open password" }, "Unlock", "Cancel", null, v => "That password is not right.", () => { }))
+                    using (Bitmap b = Draw(p))
+                    {
+                        Runner.True(b.Width > 300 && b.Height > 200, "the window has a size: " + b.Width + "x" + b.Height);
+                        Color corner = b.GetPixel(b.Width - 4, b.Height - 4), want = Theme.Back;
+                        Runner.True(Math.Abs(corner.R - want.R) < 6 && Math.Abs(corner.G - want.G) < 6 && Math.Abs(corner.B - want.B) < 6, (dark ? "dark" : "light") + ": the window is Velora's " + (dark ? "Night" : "Pearl") + " (" + corner + ")");
+                        // the main button carries the Veil (blush on the left, sky on the right) - search the lower part for a blush-pink pixel and a sky-blue one
+                        bool blush = false, sky = false;
+                        for (int y = b.Height / 2; y < b.Height; y++) for (int x = 0; x < b.Width; x += 2)
+                        {
+                            Color c = b.GetPixel(x, y);
+                            if (c.R > 235 && c.G > 150 && c.G < 205 && c.B > 195) blush = true;
+                            if (c.R > 100 && c.R < 150 && c.G > 170 && c.B > 235) sky = true;
+                        }
+                        Runner.True(blush && sky, (dark ? "dark" : "light") + ": the Unlock button has the Veil gradient (blush " + blush + ", sky " + sky + ")");
+                        if (!string.IsNullOrEmpty(snap)) { Directory.CreateDirectory(snap); b.Save(Path.Combine(snap, "password-" + (dark ? "dark" : "light") + ".png"), System.Drawing.Imaging.ImageFormat.Png); }
+                    }
+                }
+            }
+            finally { Theme.Apply(wasDark); Program.AppRoot = saved; }
+        }
+    }
+}

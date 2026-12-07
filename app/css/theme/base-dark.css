@@ -1,0 +1,21 @@
+/* Velora - css/theme/base-dark.css (5.0 Theme Engine): the Dark colours - the default (photos look best at night).
+   Moved unchanged from tokens.css (4.x); loaded right after it, so every value and the order are exactly as before. */
+:root {
+  /* surfaces + text (dark) */
+  --bg: #0b0910; --bg-glow: radial-gradient(900px 600px at 50% -10%, #2a1d43 0%, transparent 70%);
+  --surface-1: #14111c; --surface-2: #1c1827; --surface-3: #262035; --line: rgba(255, 255, 255, .08); --line-strong: rgba(255, 255, 255, .16);
+  --text: #f5f2fb; --text-2: #b9b1cc; --text-3: #8a829e;          /* text-3 still passes 4.5:1 on --bg */
+  --acc: var(--lilac); --on-acc: #120e18; --focus: var(--sky);
+  --ok: #7ee0a8; --warn: #ffd27a; --danger: #ff8a9a;
+  --scrim: rgba(7, 6, 12, .72);
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 16px rgba(0, 0, 0, .25);
+  --shadow-2: 0 8px 40px rgba(0, 0, 0, .45);
+  --mark: url(/app/icons/mark-open.svg);   /* the logo to show on this theme */
+  /* photo stages (Canvas, Feed, Swipe glow): dark theatre at night, soft paper by day - photos keep their own colours either way */
+  --stage: radial-gradient(120% 120% at 50% 0%, #1a1426, #0b0910); --stage-flat: #050409;
+  --amb-filter: blur(70px) saturate(1.5) brightness(.55); --amb-opacity: .5; --amb-filter-lite: blur(16px) saturate(1.5) brightness(.55);
+  --cv-pill: rgba(14, 10, 24, .72); --cv-pill-text: #f5f2fb; --cv-hi: #ffd6ee; --cv-mini: rgba(14, 10, 24, .8); --cv-frame: rgba(255, 255, 255, .5); --cv-card: rgba(255, 255, 255, .07);
+  --chip-on-photo: rgba(0, 0, 0, .45);
+  --sb-thumb: rgba(255, 255, 255, .20); --sb-thumb-hover: rgba(184, 156, 255, .75); --sb-track: transparent;
+  color-scheme: dark;
+}

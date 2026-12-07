@@ -1,0 +1,177 @@
+/* Velora - css/live.css (4.5.5): the new gallery pages (Moments, Pulse, Tunnel, Bubbles, Sky, Compare) and "Select several". */
+.lv-stage { position: relative; overflow: hidden; border-radius: var(--r-lg); background: var(--stage, #0b0910); border: 1px solid var(--line); min-height: 320px; touch-action: none; user-select: none; -webkit-user-select: none; }
+.lv-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+.pu-bar { position: absolute; left: 10px; right: 10px; bottom: 10px; z-index: 6; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; pointer-events: none; }
+.pu-bar > * { pointer-events: auto; }
+.pu-bar .md-play, .pu-bar button { box-shadow: 0 2px 10px rgba(0,0,0,.35); }
+.bb-total { text-transform: none; }
+.pu-bpm, .pu-fx, .bb-total { font-size: var(--t-xs); font-weight: 600; padding: 4px 10px; border-radius: var(--r-pill); color: #fff; background: rgba(10,8,18,.55); backdrop-filter: blur(8px); text-transform: lowercase; }
+.pu-bar .pu-open { margin-left: auto; }
+.pu-hint { margin: var(--s3) 2px 90px; }
+.g-head .count, .mo-count { color: var(--text-3); font-size: var(--t-sm); }
+
+/* Pulse */
+.pu-layer { position: absolute; inset: 0; background: var(--c, #222); will-change: transform, opacity; opacity: 0; overflow: hidden; }
+/* 5.0.1: the photo whole (contain) over a blurred copy of itself; the copy is blurred at a quarter size and scaled up (cheap on a phone) */
+.pu-layer .pu-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: 50% 40%; display: block; transform: scale(calc(1 + var(--kick, 0) * .045)); }
+.pu-layer.fill .pu-img { object-fit: cover; object-position: 50% 22%; }
+.pu-layer .pu-bg { position: absolute; left: -5%; top: -5%; width: 27.5%; height: 27.5%; object-fit: cover; transform: scale(4); transform-origin: 0 0; filter: blur(10px) saturate(1.35) brightness(.62); display: block; }
+.pu-layer.fill .pu-bg { display: none; }
+/* 5.0.1 (owner): a proper rectangle - the same rounded corners as every other stage - tall, down to the music bar */
+.pu-stage { border-color: rgba(255,255,255,.14); box-shadow: 0 24px 60px -24px rgba(0,0,0,.75), inset 0 0 0 1px rgba(255,255,255,.06); }
+.pu-tip { position: absolute; left: 50%; top: 14px; translate: -50% 0; z-index: 5; max-width: 82%; text-align: center; font-size: var(--t-xs); font-weight: 600; color: #fff; padding: 5px 12px; border-radius: var(--r-pill); background: rgba(10,8,18,.55); pointer-events: none; transition: opacity .8s; white-space: nowrap; }
+.pu-tip.gone { opacity: 0; }
+.pu-bpm[hidden], .pu-fx[hidden] { display: none; }
+.pu-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 4; }
+.pu-split { position: absolute; inset: 0; z-index: 3; display: flex; flex-direction: column; gap: 3px; opacity: 0; pointer-events: none; background: #000; }
+.pu-split i { flex: 1; background-image: var(--u); background-size: 170% auto; background-repeat: no-repeat; }
+.pu-split i:first-child { background-position: 20% 25%; }
+.pu-split i:last-child { background-position: 80% 75%; }
+.pu-who { position: absolute; left: 14px; bottom: 58px; z-index: 5; color: #fff; font: 300 var(--t-xl)/1.1 var(--font-display); text-shadow: 0 2px 14px rgba(0,0,0,.6); pointer-events: none; }
+.pu-stage.slow { box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--acc) 70%, transparent); }
+
+/* Moments */
+.mo-bar { display: flex; gap: 8px; align-items: center; overflow-x: auto; scrollbar-width: none; margin: 0 0 var(--s3); padding-bottom: 2px; }
+.mo-bar::-webkit-scrollbar { display: none; }
+.mo-chips { display: flex; gap: 8px; flex: none; }
+.mo-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border-radius: var(--r-pill); border: 1px solid var(--line); background: var(--surface-2); color: var(--text-2); font: 600 var(--t-sm) var(--font-ui); cursor: pointer; }
+.mo-chip .ico { width: 15px; height: 15px; }
+.mo-chip[aria-pressed="true"] { background: color-mix(in srgb, var(--acc) 28%, var(--surface-2)); color: var(--text); border-color: color-mix(in srgb, var(--acc) 55%, transparent); }
+.mo-play { margin-left: auto; }
+.mo-feed { overflow-y: auto; scroll-snap-type: y mandatory; border-radius: var(--r-lg); overscroll-behavior: contain; scrollbar-width: none; background: var(--surface-1); outline-offset: 2px; }
+.mo-feed::-webkit-scrollbar { display: none; }
+.mo-card { position: relative; height: 100%; scroll-snap-align: start; scroll-snap-stop: always; background: var(--c, #333); overflow: hidden; cursor: pointer; }
+.mo-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+.mo-why { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: var(--r-md); color: #fff; background: rgba(10,8,18,.52); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.14); }
+.mo-who { display: grid; min-width: 0; line-height: 1.25; }
+.mo-who b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mo-who span { font-size: var(--t-sm); opacity: .85; }
+.mo-why .heart { color: #fff; flex: none; }
+.mo-none { display: grid; place-items: center; height: 100%; padding: var(--s6); text-align: center; color: var(--text-2); }
+
+/* Bubbles */
+.bb-stage { background: radial-gradient(120% 90% at 50% 100%, color-mix(in srgb, var(--photo, #6d5bd0) 35%, #0b0910), #0b0910 70%); touch-action: manipulation; }
+.bb { position: absolute; left: 0; top: 0; padding: 0; border: 0; border-radius: 50%; background: var(--c); overflow: hidden; cursor: pointer; will-change: transform; touch-action: manipulation;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.38), 0 10px 28px color-mix(in srgb, var(--c) 42%, transparent), inset 0 0 18px rgba(255,255,255,.35); }
+.bb img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 28%; border-radius: 50%; opacity: .93; display: block; pointer-events: none; }   /* 5.0.1: faces (upper part) stay in the bubble */
+.bb-gl { position: absolute; inset: 0; border-radius: 50%; pointer-events: none; background: radial-gradient(circle at 30% 24%, rgba(255,255,255,.7), transparent 36%), radial-gradient(circle at 72% 82%, rgba(255,255,255,.2), transparent 40%); }
+.bb.pop { animation: bb-pop .18s ease-out forwards; pointer-events: none; }
+@keyframes bb-pop { to { scale: 1.45; opacity: 0; } }
+.bb-drop { position: absolute; width: 9px; height: 9px; margin: -4px; border-radius: 50%; background: var(--c); pointer-events: none; animation: bb-drop .6s ease-out forwards; }
+@keyframes bb-drop { to { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
+.bb-ring { position: absolute; width: 20px; height: 20px; margin: -10px; border-radius: 50%; border: 2px solid var(--c); pointer-events: none; animation: bb-ring .55s ease-out forwards; }
+@keyframes bb-ring { to { transform: scale(7); opacity: 0; } }
+.bb-combo { position: absolute; top: 12px; right: 16px; z-index: 5; font: 800 38px/1 var(--font-display); color: #fff; text-shadow: 0 2px 16px rgba(0,0,0,.5); opacity: 0; transform: scale(.6); transition: opacity .2s, transform .25s var(--ease-spring); pointer-events: none; }
+.bb-combo.on { opacity: 1; transform: scale(1); }
+.bb-show { position: absolute; left: 50%; top: 44%; translate: -50% -50%; z-index: 4; width: min(68%, 300px); display: grid; gap: 8px; justify-items: center; padding: 0; border: 0; background: none; color: #fff; font: 600 var(--t-sm) var(--font-ui); cursor: pointer; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
+.bb-show[hidden] { display: none; }
+.bb-show img { width: 100%; max-height: 46vh; object-fit: contain; border-radius: 18px; box-shadow: 0 18px 50px rgba(0,0,0,.55); }
+.bb-show.in { animation: bb-in .38s var(--ease-spring) both; }
+@keyframes bb-in { from { opacity: 0; scale: .6; } }
+
+/* Sky */
+.sk-stage { background: radial-gradient(120% 100% at 50% 40%, #171233, #07050f 75%); }
+.sk-label { position: absolute; left: 14px; top: 12px; z-index: 4; color: #fff; font-weight: 600; text-shadow: 0 2px 10px rgba(0,0,0,.6); pointer-events: none; }
+.sk-back[hidden] { display: none; }
+.sk-hint { position: absolute; right: 14px; bottom: 16px; z-index: 4; font-size: var(--t-xs); color: rgba(255,255,255,.7); background: rgba(8,6,18,.5); padding: 4px 10px; border-radius: var(--r-pill); pointer-events: none; transition: opacity .8s; }
+.sk-hint.gone { opacity: 0; }
+@media (max-width: 759px) { .sk-hint { top: 12px; bottom: auto; } }
+
+/* Compare */
+.cp-stage { touch-action: pan-y; cursor: ew-resize; background: #05040a; }
+.cp-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.cp-top { position: absolute; inset: 0; clip-path: inset(0 50% 0 0); pointer-events: none; }
+.cp-line { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 12px rgba(0,0,0,.55); z-index: 3; outline-offset: 4px; }
+.cp-line i { position: absolute; top: 50%; left: 50%; width: 38px; height: 38px; margin: -19px; border-radius: 50%; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.5); }
+.cp-line i::before, .cp-line i::after { content: ""; position: absolute; top: 50%; width: 0; height: 0; margin-top: -6px; border: 6px solid transparent; }
+.cp-line i::before { left: 4px; border-right-color: #222; border-left: 0; }
+.cp-line i::after { right: 4px; border-left-color: #222; border-right: 0; }
+.cp-tag { position: absolute; top: 10px; z-index: 4; font-size: var(--t-xs); font-weight: 600; padding: 3px 10px; border-radius: var(--r-pill); color: #fff; background: rgba(10,8,18,.55); pointer-events: none; }
+.cp-tag.l { left: 10px; } .cp-tag.r { right: 10px; }
+.cp-who { text-align: center; margin: var(--s2) 0 0; color: var(--text-2); font-size: var(--t-sm); }
+/* 5.0.1: the stage has the photos' shape; on a wide screen the buttons stand beside it */
+.cp-body { display: flex; flex-direction: column; align-items: center; gap: var(--s3); }
+.cp-body .cp-stage { flex: none; max-width: 100%; margin: 0 auto; }
+.cp-body.wide { flex-direction: row; justify-content: center; align-items: center; gap: var(--s5, 32px); }
+.cp-body.wide .cp-stage { margin: 0; }
+.cp-side { display: grid; gap: var(--s2); justify-items: center; }
+.cp-body.wide .cp-side { width: 260px; justify-items: stretch; }
+.cp-body.wide .cp-who { font-size: var(--t-lg, 1.25rem); color: var(--text); font-weight: 600; text-align: left; margin: 0; }
+.cp-body.wide .cp-acts { justify-content: flex-start; margin-top: 0; }
+.cp-body.wide .pu-hint { text-align: left; margin: 0; }
+.cp-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: var(--s3); }
+
+/* Select several */
+button.gm, button.t-tile, button.mem-tile { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.sel-on { position: relative; outline: 3px solid var(--acc); outline-offset: -3px; filter: brightness(.82); }
+.sel-on::after { content: ""; position: absolute; top: 6px; right: 6px; width: 24px; height: 24px; border-radius: 50%; background: var(--acc) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.5l4 4 8-9' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 18px no-repeat; box-shadow: 0 1px 6px rgba(0,0,0,.4); }
+.sel-bar { position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px; z-index: calc(var(--z-sheet) + 2); display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow-2); animation: fade var(--d-med) var(--ease-out) both; max-width: calc(100vw - 16px); }
+.sel-bar .sel-n { padding: 0 6px; white-space: nowrap; }
+@media (max-width: 760px) {
+  .sel-bar { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .pu-who { font-size: var(--t-lg); }
+}
+@media (prefers-reduced-motion: reduce) { .bb.pop, .bb-drop, .bb-ring, .bb-show.in { animation: none; } }
+
+/* the Save bar of the gallery settings stays readable over the rows beneath it (the blur is off on a phone) */
+.set-save { background: var(--surface-1); backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* Moments on a phone: the round music button floats at the bottom right - lift the caption (and its heart) above it */
+@media (max-width: 760px) { .mo-why { bottom: 64px; } }
+
+/* ---------- 5.0.1: lively touches for the new pages (PC and phone) ----------
+   Only transform / opacity / scale (the graphics chip does those without redrawing), every one short and played once, except
+   the Sky's slow aurora and the Pulse beat ring, which stop at the "calm" effects level. Motion Off (data-motion) stops all of
+   them through app.css, as everywhere else. */
+@keyframes lv-in { from { opacity: 0; transform: translateY(22px) scale(.965); } }
+@keyframes lv-head { from { opacity: 0; transform: translateY(10px); } }
+.sk-page > .lv-stage, .cp-page .cp-stage, .pu-page > .lv-stage, .tu-page > .lv-stage, .bb-page > .lv-stage { animation: lv-in .62s var(--ease-spring, cubic-bezier(.2,.9,.25,1.15)) both; }
+.sk-page .g-head, .cp-page .g-head, .pu-page .g-head, .tu-page .g-head, .bb-page .g-head { animation: lv-head .45s var(--ease-out, ease-out) both; }
+.cp-side { animation: lv-head .5s .18s var(--ease-out, ease-out) both; }
+/* a tip drops in, then fades (live.js / pulse.js) */
+@keyframes tip-in { from { opacity: 0; translate: -50% -10px; } }
+.pu-tip { animation: tip-in .5s .35s var(--ease-out, ease-out) both; }
+.sk-hint { animation: lv-head .5s .5s var(--ease-out, ease-out) both; }
+
+/* Sky: a slow aurora drifts behind the stars; the name of the muse you fly to slides in */
+.sk-stage::before { content: ""; position: absolute; inset: -30%; z-index: 0; pointer-events: none; opacity: .55;
+  background: radial-gradient(40% 30% at 30% 40%, rgba(122,84,242,.22), transparent 70%), radial-gradient(35% 28% at 70% 60%, rgba(45,134,230,.16), transparent 70%), radial-gradient(30% 25% at 55% 25%, rgba(217,71,155,.14), transparent 70%);
+  animation: sk-aurora 26s ease-in-out infinite alternate; will-change: transform; }
+.sk-stage canvas { position: relative; z-index: 1; }
+@keyframes sk-aurora { to { transform: translate(6%, -4%) rotate(8deg) scale(1.08); } }
+html[data-fx="calm"] .sk-stage::before, html[data-fx="lite"] .sk-stage::before { animation: none; }
+@keyframes sk-label { from { opacity: 0; transform: translateX(-12px); } }
+.sk-label.in { animation: sk-label .45s var(--ease-out, ease-out) both; }
+
+/* Compare: a new pair fades and settles in; the photos under the line breathe once */
+@keyframes cp-in { from { opacity: 0; transform: scale(1.04); filter: blur(6px); } }
+.cp-stage.in .cp-img { animation: cp-in .55s var(--ease-out, ease-out) both; }
+.cp-stage.in .cp-top .cp-img { animation-delay: .08s; }
+@keyframes cp-tag { from { opacity: 0; transform: translateY(-6px); } }
+.cp-stage.in .cp-tag { animation: cp-tag .4s .3s var(--ease-out, ease-out) both; }
+@keyframes cp-who { from { opacity: 0; letter-spacing: .08em; } }
+.cp-who.in { animation: cp-who .5s var(--ease-out, ease-out) both; }
+
+/* Pulse: a light ring around the arch flashes on every beat; the name rises in on every cut */
+.pu-stage::after { content: ""; position: absolute; inset: 0; z-index: 6; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--acc) 85%, white), inset 0 0 46px color-mix(in srgb, var(--acc) 55%, transparent);
+  opacity: calc(var(--kick, 0) * .85); will-change: opacity; }
+html[data-fx="calm"] .pu-stage::after { display: none; }
+@keyframes pu-who { from { opacity: 0; transform: translateY(14px); } }
+.pu-who.in { animation: pu-who .5s var(--ease-out, ease-out) both; }
+
+/* Bubbles: a new bubble is born small and swells up; the counter bumps on every pop */
+@keyframes bb-born { from { scale: .25; opacity: 0; } }
+.bb { animation: bb-born .55s var(--ease-spring, cubic-bezier(.2,.9,.25,1.2)) both; }
+.bb.pop { animation: bb-pop .18s ease-out forwards; }
+@keyframes bb-bump { 40% { scale: 1.25; } }
+.bb-total.bump { animation: bb-bump .35s var(--ease-spring, ease-out); }
+
+/* Moments: as a card scrolls in, its photo settles from a slight zoom and the caption rises (scroll-driven, on the compositor) */
+@supports (animation-timeline: view()) {
+  @keyframes mo-zoom { from { transform: scale(1.1); } to { transform: scale(1); } }
+  @keyframes mo-cap { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+  .mo-card .mo-img { animation: mo-zoom linear both; animation-timeline: view(); animation-range: entry 0% cover 50%; }
+  .mo-card .mo-why { animation: mo-cap linear both; animation-timeline: view(); animation-range: entry 40% cover 50%; }
+}
+@keyframes chip-pop { 45% { scale: 1.08; } }
+.mo-chip[aria-pressed="true"] { animation: chip-pop .3s var(--ease-spring, ease-out); }

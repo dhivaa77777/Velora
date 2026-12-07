@@ -1,0 +1,80 @@
+/* Velora - css/music.css: the music dock and its panel. The colour follows the genre (--md-h = hue). */
+.music-dock { --md-h: 262; position: fixed; right: 16px; bottom: 16px; z-index: var(--z-sheet); display: flex; align-items: center; gap: 6px; padding: 5px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--surface-2) 90%, transparent); backdrop-filter: blur(16px); border: 1px solid var(--line-strong); box-shadow: var(--shadow-2); max-width: min(360px, calc(100vw - 24px)); transition: padding var(--d-med), box-shadow var(--d-med); }
+.music-dock[data-state="off"] .md-text, .music-dock[data-state="off"] .md-mini { display: none; }
+.music-dock[data-state="off"] .md-prog { display: none; }
+.md-open { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 6px 0 0; border: 0; background: none; color: var(--text); cursor: pointer; text-align: left; font: inherit; }
+.md-text { display: grid; min-width: 0; line-height: 1.2; }
+.md-title { font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+.md-sub { font-size: var(--t-2xs); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+.md-cover { width: 40px; height: 40px; border-radius: 50%; flex: none; display: flex; align-items: flex-end; justify-content: center; gap: 3px; padding: 10px 9px; background: linear-gradient(135deg, hsl(var(--md-h) 80% 62%), hsl(calc(var(--md-h) + 50) 70% 42%)); }
+.md-cover i { flex: 1; height: 100%; background: rgba(255,255,255,.92); border-radius: 2px; transform: scaleY(.25); transform-origin: bottom; transition: transform .09s linear; }
+.music-dock[data-state="off"] .md-cover { background: var(--surface-3); }
+.music-dock[data-state="off"] .md-cover i { background: var(--text-3); transform: scaleY(.3); }
+.music-dock[data-state="loading"] .md-cover { animation: md-pulse 1.1s ease-in-out infinite; }
+@keyframes md-pulse { 50% { opacity: .55; } }
+.md-play, .md-mini { width: 40px; height: 40px; border-radius: 50%; border: 0; display: inline-grid; place-items: center; cursor: pointer; flex: none; }
+.md-play { background: var(--acc); color: var(--on-acc); }
+.md-mini { width: 34px; height: 34px; background: var(--surface-3); color: var(--text); }
+.md-play .ico, .md-mini .ico { width: 20px; height: 20px; }
+.music-dock[data-state="off"] .md-play { background: transparent; color: var(--text-2); }
+.md-prog { position: absolute; left: 18px; right: 18px; bottom: 0; height: 2px; background: transparent; border-radius: 2px; overflow: hidden; }
+.md-prog i { display: block; height: 100%; width: 0; background: hsl(var(--md-h) 80% 66%); transition: width .5s linear; }
+.music-panel { position: absolute; right: 0; bottom: calc(100% + 10px); width: min(380px, calc(100vw - 24px)); max-height: min(70vh, 620px); overflow: auto; padding: var(--s4); border-radius: var(--r-lg); background: var(--surface-2); border: 1px solid var(--line-strong); box-shadow: var(--shadow-2); display: grid; gap: var(--s3); color: var(--text); animation: fade var(--d-med) var(--ease-out) both; }
+.mp-head { display: flex; justify-content: space-between; align-items: center; }
+.mp-now { display: flex; gap: 12px; align-items: center; }
+.mp-now > div:last-child { display: grid; gap: 2px; min-width: 0; }
+.md-art { width: 56px; height: 56px; border-radius: var(--r-md); flex: none; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, hsl(var(--md-h) 80% 62%), hsl(calc(var(--md-h) + 50) 70% 40%)); }
+.md-art .ico { width: 26px; height: 26px; }
+.mp-time { font-variant-numeric: tabular-nums; color: var(--text-3); font-size: var(--t-xs); }
+.mp-ctl { display: flex; gap: 10px; justify-content: center; align-items: center; }
+.mp-ctl .md-play { width: 48px; height: 48px; }
+/* 5.0.1: what Play plays - My songs | Written here */
+.mp-src { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: var(--r-pill); background: var(--surface-3); border: 1px solid var(--line-strong); }
+.mp-src[hidden] { display: none; }
+.mp-seg { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--text-2); font: inherit; font-size: var(--t-sm); cursor: pointer; }
+.mp-seg.on { background: hsl(330 70% 46%); color: #fff; }
+.mp-seg + .mp-seg.on { background: hsl(262 60% 50%); }
+.mp-seg svg { width: 16px; height: 16px; }
+.mp-vol { display: flex; gap: 10px; align-items: center; }
+.mp-vol input { flex: 1; accent-color: var(--acc); }
+.mp-h { font-size: var(--t-xs); text-transform: uppercase; letter-spacing: .12em; color: var(--text-3); margin: var(--s2) 0 0; font-weight: 600; }
+.mp-genres, .mp-pieces, .mp-follow { display: flex; flex-wrap: wrap; gap: 6px; }
+.mp-chip { --md-h: 262; display: inline-grid; gap: 1px; text-align: left; padding: 7px 12px; border-radius: var(--r-pill); border: 1px solid var(--line-strong); background: var(--surface-3); color: var(--text); cursor: pointer; font: inherit; font-size: var(--t-sm); }
+.mp-chip small { color: var(--text-3); font-size: var(--t-2xs); }
+.mp-chip.on { background: hsl(var(--md-h) 70% 42%); border-color: transparent; color: #fff; }
+.mp-chip.on small { color: rgba(255,255,255,.8); }
+.mp-note { font-size: var(--t-xs); color: var(--text-3); margin: 0; }
+@media (max-width: 760px) {
+  .music-dock { right: 10px; bottom: calc(66px + env(safe-area-inset-bottom)); }
+  .md-title, .md-sub { max-width: 120px; }
+}
+
+/* 4.5.5: My songs - the songs on the PC, in the music panel */
+.mp-songbar { display: flex; gap: 6px; margin-bottom: 6px; }
+.mp-songbar .mp-chip { display: inline-flex; align-items: center; gap: 6px; }
+.mp-songbar .ico { width: 14px; height: 14px; }
+.mp-list { display: grid; gap: 2px; max-height: 210px; overflow: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px; }
+.mp-song { display: grid; gap: 0; text-align: left; min-width: 0; padding: 7px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.mp-song b { font-size: var(--t-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-song small { color: var(--text-3); font-size: var(--t-2xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mp-song:hover { background: rgba(255,255,255,.07); }
+.mp-song.on { background: hsl(330 70% 42% / .4); }
+.mp-song.on small { color: rgba(255,255,255,.8); }
+html[data-theme-resolved="light"] .mp-song:hover { background: rgba(0,0,0,.05); }
+
+/* 4.5.5: a blur on the dock made the browser draw the page THROUGH the panel that opens outside the dock (muses and photos showed over the words) - no blur while the panel is open */
+.music-dock:has(.music-panel), html[data-glacier="on"] .music-dock:has(.music-panel) { backdrop-filter: none; -webkit-backdrop-filter: none; }
+/* phone: the round dock slides mostly out of the way while the page scrolls down, and comes back when it scrolls up (or on a tap) */
+@media (max-width: 760px) {
+  .music-dock { transition: padding var(--d-med), box-shadow var(--d-med), transform .25s var(--ease-out), opacity .25s; }
+  .music-dock[data-state="off"]:not(:has(.music-panel)) { opacity: .85; }   /* never while the panel is open: opacity on the dock would let the page show through it */
+  .music-dock.tuck { transform: translateX(calc(100% - 26px)); opacity: .7; }
+}
+
+/* 5.0.1: lively touches - the songs slide in one after another when the panel opens; the chosen source glides */
+@keyframes mp-row { from { opacity: 0; transform: translateX(14px); } }
+.mp-list.fresh .mp-song { animation: mp-row .35s calc(var(--i, 0) * 30ms) var(--ease-out, ease-out) both; }
+.mp-seg { transition: background .25s, color .25s, transform .2s; }
+.mp-seg:active { transform: scale(.96); }
+@keyframes mp-panel { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+.music-panel { animation: mp-panel .32s var(--ease-out, ease-out) both; }

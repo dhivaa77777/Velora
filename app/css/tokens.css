@@ -1,0 +1,58 @@
+/* Velora - css/tokens.css: the design system. Every colour, size, radius and motion value lives here and nowhere else.
+   Dark is the default (photos look best on night); light follows Windows / the phone, or the in-app toggle (data-theme).
+   Brand: the Veil V. Blush #ffb3dc, Lilac #b89cff, Sky #7cc0ff on Night #241938 / Ink #07060c; Pearl #f6f2fa for light. */
+:root {
+  /* brand */
+  --blush: #ffb3dc; --lilac: #b89cff; --sky: #7cc0ff; --night: #241938; --ink: #07060c; --pearl: #f6f2fa;
+  --blush-deep: #d9479b; --lilac-deep: #7a54f2; --sky-deep: #2d86e6;
+  --veil: linear-gradient(135deg, var(--blush), var(--lilac) 50%, var(--sky));
+  --veil-deep: linear-gradient(135deg, var(--blush-deep), var(--lilac-deep) 50%, var(--sky-deep));
+
+  /* 5.0: the Dark colours live in css/theme/base-dark.css, the Light ones in css/theme/base-light.css (Theme Engine) */
+
+  /* type: ONE font on every screen - Roboto Flex (variable: weights 100-1000, optical sizing), shipped with Velora
+     (fonts/roboto-flex-v1.woff, SIL Open Font License - fonts/OFL.txt), so the laptop and the phone look the same.
+     Headings use it light and refined, text at a normal weight. Fallbacks only while it loads. */
+  --font-display: "Velora Flex", Bahnschrift, "Segoe UI", system-ui, sans-serif;
+  --font-ui: "Velora Flex", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  /* sizes: a fluid scale (grows a little on big screens, never below readable on a phone); 1rem follows Settings ->
+     Text size. Smallest text 11.5 px, body 16 px. */
+  --t-2xs: .72rem;                                                   /* tab labels, tiny captions (11.5 px) */
+  --t-xs: clamp(.75rem, .73rem + .1vw, .8125rem);                   /* 12-13 px: kickers, meta */
+  --t-sm: clamp(.875rem, .85rem + .12vw, .9375rem);                 /* 14-15 px: secondary text */
+  --t-md: 1rem;                                                     /* 16 px: body */
+  --t-lg: clamp(1.125rem, 1.06rem + .3vw, 1.3125rem);               /* 18-21 px: section titles */
+  --t-xl: clamp(1.375rem, 1.2rem + .8vw, 1.875rem);                 /* 22-30 px: card / dialog titles */
+  --t-2xl: clamp(1.875rem, 1.45rem + 1.9vw, 2.75rem);               /* 30-44 px: page titles */
+  --t-3xl: clamp(2.5rem, 1.6rem + 4vw, 4.5rem);                     /* 40-72 px: the big hero lines */
+  --lh-tight: 1.1; --lh-snug: 1.3; --lh-body: 1.55;
+  --track-display: .18em;
+
+  /* space (4 px grid), radius, layers */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
+  --r-sm: 8px; --r-md: 14px; --r-lg: 22px; --r-pill: 999px;
+  --z-bar: 10; --z-sheet: 20; --z-viewer: 30; --z-prompt: 40; --z-toast: 50;
+  --tap: 44px;                                                          /* smallest touch target */
+
+  /* motion (one set of curves; everything goes through these so the motion toggle can switch it all off) */
+  --ease-out: cubic-bezier(.2, .8, .2, 1); --ease-in-out: cubic-bezier(.65, 0, .35, 1); --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --d-fast: 140ms; --d-med: 260ms; --d-slow: 480ms;
+}
+
+
+/* motion off: by the system, or the in-app toggle (data-motion="off") */
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) { --d-fast: 0ms; --d-med: 0ms; --d-slow: 0ms; } }
+:root[data-motion="off"] { --d-fast: 0ms; --d-med: 0ms; --d-slow: 0ms; }
+
+/* one visible focus ring everywhere (keyboard only) */
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--r-sm); }
+
+/* scrollbars: slim, rounded, drawn from the theme (they follow dark / light; hover turns them to the accent) */
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: var(--sb-thumb) var(--sb-track); } }   /* Firefox: the standard form */
+::-webkit-scrollbar { width: 12px; height: 12px; background: transparent; }
+::-webkit-scrollbar-track { background: var(--sb-track); border-radius: 999px; }
+::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 999px; border: 3px solid transparent; background-clip: padding-box; transition: background var(--d-fast); }
+::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hover); background-clip: padding-box; }
+::-webkit-scrollbar-thumb:active { background: var(--acc); background-clip: padding-box; }
+::-webkit-scrollbar-corner { background: transparent; }

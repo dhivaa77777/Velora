@@ -1,0 +1,102 @@
+/* Velora - css/shell.css (5.0 step 3b): the dashboard (Home on the PC), the shell's new parts (the side bar's health
+   line, the phone's tab bar with Settings, room for the music button, the phone's glance line) and the ONE dialog
+   system (core/dialogs.js): a box in the middle on the PC, a sheet from the bottom on the phone.
+   Loaded after the 4.x files and before the add-ons, so Glacier, Neon, Light and the calm effects apply here too. */
+
+/* ---------- small shared bits ---------- */
+.dot { display: inline-block; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px color-mix(in srgb, var(--ok) 60%, transparent); }
+.dot.warn { background: var(--warn); box-shadow: 0 0 8px color-mix(in srgb, var(--warn) 60%, transparent); }
+.dot.bad { background: var(--danger); box-shadow: 0 0 8px color-mix(in srgb, var(--danger) 60%, transparent); }
+.dot.off { background: var(--text-3); box-shadow: none; }
+
+/* ---------- the dashboard ---------- */
+.dash-grid { display: grid; gap: var(--s4); grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row dense; align-items: start; }
+.dash-grid > * { min-width: 0; }
+.dash-grid .hero { grid-column: span 2; margin: 0; align-self: stretch; }
+.dash-grid .hero.full, .dash-grid .wide.full { grid-column: 1 / -1; }
+.dash-grid .wide { grid-column: span 2; }
+.dash-grid .hero .emblem { width: 112px; height: 112px; }
+.dash-grid .hero p { margin-bottom: var(--s4); }
+.dash-card { display: grid; gap: var(--s2); align-content: start; }
+.dash-head { display: flex; align-items: center; gap: var(--s2); margin-bottom: var(--s1); }
+.dash-head .ico { color: var(--acc); width: 18px; height: 18px; }
+.dash-head h2 { font-size: var(--t-md, 1rem); font-weight: 600; margin: 0; }
+.dash-more { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; font-size: var(--t-sm); color: var(--acc); text-decoration: none; padding: 4px 6px; border-radius: var(--r-sm, 8px); }
+.dash-more .ico { width: 14px; height: 14px; color: currentColor; }
+.dash-more:hover { background: var(--surface-2); }
+.dash-big { margin: 0 0 var(--s2); color: var(--text-2); }
+.dash-big b { font: 300 var(--t-2xl)/1 var(--font-display); color: var(--text); margin-right: 4px; }
+.dash-row { display: flex; align-items: center; gap: var(--s3); min-height: 38px; border-top: 1px solid var(--line); font-size: var(--t-sm); }
+.dash-row:first-of-type { border-top: 0; }
+.dash-row .ico { width: 16px; height: 16px; color: var(--text-3); }
+.dash-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dash-line { display: flex; align-items: center; gap: var(--s3); }
+.dash-acts { margin-top: var(--s2); }
+.dash-now { display: grid; gap: 2px; }
+.dash-song { font-size: var(--t-lg); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pill.now { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.needs { border-color: color-mix(in srgb, var(--danger) 45%, transparent); }
+.needs .dash-head .ico { color: var(--danger); }
+.needs .alerts { margin: 0; }
+.dash-folders .folders { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s3); }
+.dash-folders .fcard { box-shadow: none; }
+@media (max-width: 1180px) {
+  .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dash-grid .hero, .dash-grid .wide { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .dash-grid { grid-template-columns: minmax(0, 1fr); }
+  .dash-grid > * { grid-column: 1 / -1 !important; }
+}
+
+/* ---------- the side bar's health line (PC, every page) ---------- */
+.rail-health { display: grid; gap: 4px; padding: var(--s2) var(--s3); border-radius: var(--r-md); background: var(--surface-1); border: 1px solid var(--line); font-size: var(--t-xs); color: var(--text-2); }
+.rail-health span { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rail-health .dot { width: 7px; height: 7px; }
+
+/* ---------- the phone: glance line, tab bar, room for the music button ---------- */
+.glance { display: flex; align-items: center; gap: var(--s3); padding: var(--s3) var(--s4); margin-bottom: var(--s4); border-radius: var(--r-lg); }
+.glance > div { display: grid; min-width: 0; }
+.glance b { font-size: var(--t-sm); }
+.glance.away { border-color: color-mix(in srgb, var(--warn) 50%, transparent); background: color-mix(in srgb, var(--warn) 8%, var(--surface-1)); }
+.tabbar.phone-tabs { grid-template-columns: 1fr 1fr 1fr !important; }
+@media (max-width: 760px) {
+  /* the round music button floats above the tab bar: the page ends higher, so the last buttons are never under it */
+  .shell:has(.music-dock) .main { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+}
+
+/* ---------- ONE dialog system ---------- */
+.dialog .grab { display: none; }
+.dialog h2 + p { margin-top: 0; }
+.choose .opts { display: grid; gap: 2px; margin-top: var(--s3); }
+.opt { display: flex; align-items: center; gap: var(--s3); width: 100%; min-height: 52px; padding: 8px 12px; border: 0; border-radius: var(--r-md); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.opt + .opt { border-top: 1px solid var(--line); border-radius: 0; }
+.opt:hover, .opt:focus-visible { background: var(--surface-2); border-radius: var(--r-md); }
+.opt > span { display: grid; flex: 1; min-width: 0; }
+.opt small { color: var(--text-3); font-size: var(--t-xs); }
+.opt .ico { color: var(--acc); }
+.opt .go { width: 16px; height: 16px; color: var(--text-3); }
+.opt.danger b, .opt.danger .ico:first-child { color: var(--danger); }
+.dialog form .actions { margin-top: var(--s4); }
+
+/* the phone (or a narrow window): every box is a sheet from the bottom, big buttons at thumb height */
+@keyframes sheet-up { from { transform: translateY(48px); opacity: 0; } }
+@media (max-width: 760px) {
+  .scrim { place-items: end stretch; padding: 0; }
+  .scrim > .dialog {
+    width: 100%; max-height: 88vh; max-height: 88dvh; overflow: auto; overscroll-behavior: contain;
+    border-radius: 26px 26px 0 0; border-bottom: 0; padding: 8px var(--s5) calc(env(safe-area-inset-bottom) + var(--s5));
+    animation: sheet-up var(--d-med) var(--ease-out) both; transition: transform .22s var(--ease-out);
+  }
+  .scrim > .dialog.drag-all { touch-action: none; }
+  .scrim > .dialog.drag-all .keys { touch-action: pan-y; }
+  .dialog .grab { display: block; position: relative; width: 44px; height: 5px; border-radius: 3px; background: var(--line-strong); margin: 4px auto 14px; touch-action: none; }
+  .dialog .grab::after { content: ""; position: absolute; inset: -14px -60px; }   /* a bigger place to grab */
+  .scrim.must > .dialog { padding-top: var(--s5); }
+  .dialog h2 { font-size: var(--t-lg); }
+  .dialog .actions { display: flex; flex-direction: column-reverse; align-items: stretch; gap: var(--s2); }
+  .dialog .actions .btn { width: 100%; min-height: 50px; }
+  .dialog .actions .btn.ghost { border-color: var(--line-strong); }
+  .opt { min-height: 56px; font-size: var(--t-md, 1rem); }
+}
+:root[data-motion="off"] .scrim > .dialog { transition: none; }

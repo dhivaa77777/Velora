@@ -1,0 +1,21 @@
+# Velora - only the code is published. Kept on this PC only:
+
+# owner's notes, plans, screenshots, diagrams and benchmark results
+HANDOFF.md
+docs/*
+!docs/PRIVACY.md
+!docs/DEV.md
+
+# this PC's private settings (blocked network names) - copied by install.ps1 / update.ps1 when present
+private/
+
+# dev-server sign-in links and pairing codes (made fresh on every run)
+tools/.dev-*.txt
+
+# test and build leftovers
+node_modules/
+*.log
+*.tmp
+.vs/
+bin/
+obj/

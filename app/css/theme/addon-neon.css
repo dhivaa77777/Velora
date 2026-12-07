@@ -1,0 +1,58 @@
+/* Velora - css/theme/addon-neon.css (5.0 Theme Engine add-on, NEW): Neon - glowing edges and accents over the whole app.
+   Dark: bright cyan / magenta / violet light on the near-black surfaces. Light: the same hues deeper, as a coloured ink edge
+   with a soft coloured shadow (text stays dark and readable). Only the interface glows - photos, the Canvas stage, the
+   Spectrum room and the viewer are never tinted or covered. Engines: full (PC) = wider glow + one slow breathing light on
+   the current section; lite (phone) = a smaller glow, nothing moving (battery, smoothness). Mixing with Glacier: mix.css. */
+html[data-neon="on"] {
+  --ne-a: #22e6ff; --ne-b: #ff3bd4; --ne-c: #a46bff;           /* cyan, magenta, violet */
+  --ne-p: 62;                                                  /* glow strength (%), lower when mixed with Glacier */
+  --ne-edge: color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * .8%), transparent);
+  --ne-edge-2: color-mix(in srgb, var(--ne-b) calc(var(--ne-p) * .7%), transparent);
+  --ne-glow: 0 0 0 1px color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * .45%), transparent),
+             0 0 22px -6px color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * 1%), transparent),
+             0 0 46px -16px color-mix(in srgb, var(--ne-b) calc(var(--ne-p) * 1%), transparent);
+  --ne-glow-s: 0 0 14px -4px color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * 1%), transparent);
+  --ne-text: 0 0 18px color-mix(in srgb, var(--ne-a) 45%, transparent), 0 0 2px color-mix(in srgb, var(--ne-a) 35%, transparent);
+  --ne-fill: linear-gradient(135deg, var(--ne-a), var(--ne-c) 55%, var(--ne-b));
+  --acc: var(--ne-a); --on-acc: #07060c; --focus: var(--ne-b);
+  --sb-thumb-hover: color-mix(in srgb, var(--ne-a) 75%, transparent);
+}
+html[data-neon="on"][data-theme-resolved="light"] {
+  --ne-a: #087ea6; --ne-b: #bd1c8b; --ne-c: #5f35e6;          /* deeper inks: readable on white */
+  --ne-p: 56;
+  --ne-glow: 0 0 0 1px color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * .9%), transparent),
+             0 6px 20px -8px color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * 1%), transparent),
+             0 10px 34px -18px color-mix(in srgb, var(--ne-b) calc(var(--ne-p) * 1%), transparent);
+  --ne-glow-s: 0 4px 12px -6px color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * 1%), transparent);
+  --ne-text: none;
+  --on-acc: #ffffff;
+}
+/* the big surfaces: a neon edge and a soft glow around them */
+html[data-neon="on"] .card:not(.glass), html[data-neon="on"] .fcard, html[data-neon="on"] .spot, html[data-neon="on"] .dialog, html[data-neon="on"] .toast, html[data-neon="on"] .music-dock {
+  border-color: var(--ne-edge); box-shadow: var(--shadow-1), var(--ne-glow); }
+html[data-neon="on"] .card.glass { border-color: var(--ne-edge); }
+html[data-neon="on"] .fcard:hover { border-color: var(--ne-edge-2); }
+/* the frame of the app: a lit line along the side bar and the top / bottom bars */
+html[data-neon="on"] .rail { border-right-color: var(--ne-edge); box-shadow: 1px 0 18px -6px color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * 1%), transparent); }
+html[data-neon="on"] .topbar { border-bottom-color: var(--ne-edge); box-shadow: 0 1px 16px -6px color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * 1%), transparent); }
+html[data-neon="on"] .tabbar { border-top-color: var(--ne-edge); box-shadow: 0 -1px 16px -6px color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * 1%), transparent); }
+/* where you are: the current section, tab and choice light up */
+html[data-neon="on"] .nav a[aria-current="page"] { box-shadow: inset 0 0 0 1px var(--ne-edge), var(--ne-glow-s); }
+html[data-neon="on"] .nav a[aria-current="page"] .ico { color: var(--ne-a); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--ne-a) 60%, transparent)); }
+html[data-neon="on"] .g-tab[aria-current="page"] { border-color: var(--ne-edge); box-shadow: var(--ne-glow-s); }
+html[data-neon="on"] .seg button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--ne-edge), var(--ne-glow-s); }
+/* the main buttons: a neon tube */
+html:root[data-neon="on"] .btn.primary, html:root[data-neon="on"] .g-tab.play {   /* html:root = stronger than the 4.x Light button rule */ background: var(--ne-fill); color: var(--on-acc); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ne-a) 40%, transparent), 0 6px 26px -6px color-mix(in srgb, var(--ne-b) calc(var(--ne-p) * 1%), transparent); }
+/* page titles glow softly at night (not by day: dark text on white stays crisp) */
+html[data-neon="on"] .page-head h1, html[data-neon="on"] .hero h1, html[data-neon="on"] .enter h1 { text-shadow: var(--ne-text); }
+html[data-neon="on"] .hero::before { background: radial-gradient(closest-side, color-mix(in srgb, var(--ne-c) 24%, transparent), transparent); }
+/* the one moving light (PC only): the current section breathes very slowly */
+html[data-neon-engine="full"]:not([data-glacier="on"]) .nav a[aria-current="page"] { animation: ne-breathe 5.5s ease-in-out infinite alternate; }
+@keyframes ne-breathe { from { box-shadow: inset 0 0 0 1px var(--ne-edge), 0 0 10px -4px color-mix(in srgb, var(--ne-a) 40%, transparent); } to { box-shadow: inset 0 0 0 1px var(--ne-edge), 0 0 22px -4px color-mix(in srgb, var(--ne-b) 55%, transparent); } }
+:root[data-motion="off"] .nav a[aria-current="page"] { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .nav a[aria-current="page"] { animation: none !important; } }
+/* LITE engine (phone): a smaller glow, one shadow per surface (cheaper to draw while scrolling) */
+html[data-neon-engine="lite"] { --ne-glow: 0 0 0 1px color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * .5%), transparent), 0 0 16px -6px color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * 1%), transparent); }
+html[data-neon-engine="lite"] .fcard { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * .5%), transparent); }
+/* kindness: when the system asks for more contrast, the glow goes and a clear line stays */
+@media (prefers-contrast: more) { html[data-neon="on"] { --ne-glow: 0 0 0 2px var(--ne-a); --ne-glow-s: none; --ne-text: none; } }

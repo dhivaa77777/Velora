@@ -1,0 +1,10 @@
+/* Velora - css/theme/fx.css (5.0 Theme Engine + Resource Manager): the effects level, data-fx on <html>.
+   Absent = full. "lite" (the device is struggling: ~3 s of slow frames) and "calm" (still slow, low battery or Data Saver
+   on a phone) take OPTIONAL effects away (Motion Off keeps working through data-motion, as in 4.x); the look stays the same theme and add-ons,
+   and photos are never changed. The level comes back by itself after ~10 smooth seconds (core/resources.js). */
+html[data-fx="lite"], html[data-fx="calm"] { --gl-blur-s: none; }
+html[data-fx="lite"] .fcard, html[data-fx="lite"] .music-panel { backdrop-filter: none; -webkit-backdrop-filter: none; }
+html[data-fx="calm"] { --gl-blur: blur(12px) saturate(1.2); }
+html[data-fx="calm"] body::before { animation: none !important; }
+html[data-fx="calm"] .nav a[aria-current="page"] { animation: none !important; }
+html[data-fx="calm"][data-neon="on"] { --ne-glow: 0 0 0 1px var(--ne-edge); --ne-glow-s: none; --ne-text: none; }

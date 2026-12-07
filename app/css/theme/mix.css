@@ -1,0 +1,24 @@
+/* Velora - css/theme/mix.css (5.0 Theme Engine): Glacier + Neon together, in Dark or Light.
+   The rule: Glacier owns the SURFACES (frosted fill, blur, sheen), Neon owns the EDGES, glow and accents; the glow is
+   softer (it shines through glass, not over it), and only ONE thing moves: Glacier's drifting colour (PC). The colour the
+   glass frosts turns to the neon hues, so the two looks read as one. */
+html[data-glacier="on"][data-neon="on"] { --ne-p: 40; }
+html[data-glacier="on"][data-neon="on"][data-theme-resolved="light"] { --ne-p: 42; }
+html[data-glacier="on"][data-neon="on"] {
+  --gl-tint: radial-gradient(240px 150px at 100% 0%, color-mix(in srgb, var(--ne-a) 20%, transparent), transparent 72%);
+}
+/* the glass surfaces keep their frost and get a neon edge */
+html[data-glacier="on"][data-neon="on"] .card:not(.glass), html[data-glacier="on"][data-neon="on"] .fcard, html[data-glacier="on"][data-neon="on"] .toast,
+html[data-glacier="on"][data-neon="on"] .music-dock, html[data-glacier="on"][data-neon="on"] .dialog {
+  border-color: var(--ne-edge); box-shadow: var(--shadow-1), var(--gl-hi), var(--ne-glow); }
+html[data-glacier="on"][data-neon="on"] .rail { border-right-color: var(--ne-edge); box-shadow: inset -1px 0 0 rgba(255,255,255,.08), 1px 0 16px -6px color-mix(in srgb, var(--ne-a) calc(var(--ne-p) * 1%), transparent); }
+html[data-glacier="on"][data-neon="on"] .topbar, html[data-glacier="on"][data-neon="on"] .tabbar { border-color: var(--ne-edge); }
+html[data-glacier="on"][data-neon="on"] .nav a[aria-current="page"] { background: color-mix(in srgb, var(--ne-a) 16%, transparent); box-shadow: var(--gl-hi), inset 0 0 0 1px var(--ne-edge), var(--ne-glow-s); }
+html[data-glacier="on"][data-neon="on"] .g-tab[aria-current="page"] { background: color-mix(in srgb, var(--ne-a) 18%, transparent); border-color: var(--ne-edge); box-shadow: var(--gl-hi), var(--ne-glow-s); }
+html[data-glacier="on"][data-neon="on"] .seg button[aria-pressed="true"] { box-shadow: var(--gl-hi), inset 0 0 0 1px var(--ne-edge); }
+/* the colour behind the glass: the neon hues instead of blush / lilac / sky */
+html[data-glacier="on"][data-neon="on"] body::before {
+  background: radial-gradient(42vmax 42vmax at 14% 12%, color-mix(in srgb, var(--ne-c) var(--gl-o1), transparent), transparent 70%),
+              radial-gradient(38vmax 38vmax at 86% 20%, color-mix(in srgb, var(--ne-a) var(--gl-o2), transparent), transparent 70%),
+              radial-gradient(44vmax 44vmax at 62% 98%, color-mix(in srgb, var(--ne-b) var(--gl-o3), transparent), transparent 70%); }
+@media (prefers-reduced-transparency: reduce) { html[data-glacier="on"][data-neon="on"] { --gl-tint: none; } }

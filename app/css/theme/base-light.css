@@ -1,0 +1,37 @@
+/* Velora - css/theme/base-light.css (5.0 Theme Engine): the Light colours, by the system (System theme) or the in-app choice.
+   Moved unchanged from tokens.css (4.x). Both blocks are kept: the first works before any script has run (no dark flash). */
+/* light: by the system unless the user picked dark */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: var(--pearl); --bg-glow: radial-gradient(900px 600px at 50% -10%, #efe3ff 0%, transparent 70%);
+    --surface-1: #ffffff; --surface-2: #f1ecf7; --surface-3: #e7e0f0; --line: rgba(20, 10, 40, .09); --line-strong: rgba(20, 10, 40, .18);
+    --text: #17121f; --text-2: #4a4259; --text-3: #625a70;
+    --acc: var(--lilac-deep); --on-acc: #ffffff; --focus: var(--sky-deep);
+    --ok: #13733f; --warn: #9a6200; --danger: #c22a46;
+    --scrim: rgba(246, 242, 250, .78);
+    --shadow-1: 0 1px 2px rgba(30, 10, 60, .08), 0 4px 16px rgba(30, 10, 60, .06);
+    --shadow-2: 0 8px 40px rgba(30, 10, 60, .14);
+    --mark: url(/app/icons/mark-light.svg);
+    --stage: radial-gradient(120% 120% at 50% 0%, #fbf8ff, #e6def2); --stage-flat: #ece6f4;
+    --amb-filter: blur(80px) saturate(1.25) brightness(1.12); --amb-opacity: .38; --amb-filter-lite: blur(18px) saturate(1.25) brightness(1.12);
+    --sb-thumb: rgba(60, 30, 110, .26); --sb-thumb-hover: rgba(122, 84, 242, .8); --sb-track: transparent;
+    --cv-pill: rgba(255, 255, 255, .88); --cv-pill-text: #17121f; --cv-hi: #7a54f2; --cv-mini: rgba(255, 255, 255, .85); --cv-frame: rgba(60, 30, 110, .55); --cv-card: rgba(255, 255, 255, .78);
+    color-scheme: light;
+  }
+}
+:root[data-theme="light"] {
+  --bg: var(--pearl); --bg-glow: radial-gradient(900px 600px at 50% -10%, #efe3ff 0%, transparent 70%);
+  --surface-1: #ffffff; --surface-2: #f1ecf7; --surface-3: #e7e0f0; --line: rgba(20, 10, 40, .09); --line-strong: rgba(20, 10, 40, .18);
+  --text: #17121f; --text-2: #4a4259; --text-3: #625a70;
+  --acc: var(--lilac-deep); --on-acc: #ffffff; --focus: var(--sky-deep);
+  --ok: #13733f; --warn: #9a6200; --danger: #c22a46;
+  --scrim: rgba(246, 242, 250, .78);
+  --shadow-1: 0 1px 2px rgba(30, 10, 60, .08), 0 4px 16px rgba(30, 10, 60, .06);
+  --shadow-2: 0 8px 40px rgba(30, 10, 60, .14);
+  --mark: url(/app/icons/mark-light.svg);
+  --stage: radial-gradient(120% 120% at 50% 0%, #fbf8ff, #e6def2); --stage-flat: #ece6f4;
+  --amb-filter: blur(80px) saturate(1.25) brightness(1.12); --amb-opacity: .38; --amb-filter-lite: blur(18px) saturate(1.25) brightness(1.12);
+  --sb-thumb: rgba(60, 30, 110, .26); --sb-thumb-hover: rgba(122, 84, 242, .8); --sb-track: transparent;
+  --cv-pill: rgba(255, 255, 255, .88); --cv-pill-text: #17121f; --cv-hi: #7a54f2; --cv-mini: rgba(255, 255, 255, .85); --cv-frame: rgba(60, 30, 110, .55); --cv-card: rgba(255, 255, 255, .78);
+  color-scheme: light;
+}

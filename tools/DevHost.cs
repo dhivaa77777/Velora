@@ -1,0 +1,257 @@
+// Velora - tools/DevHost.cs: a stand-in agent for trying the app in a browser while developing. Sample folders only
+// (no real folder is ever read or changed); native questions are answered "yes" by itself after a short pause.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Threading;
+using SecureFolder;
+
+namespace VeloraDev
+{
+    public static class Dev
+    {
+        sealed class F { public string Id, Name, State; public bool Hard, Enc, Hide, Rec; public int Auto = -1, Wrong; public long Last, Out, Tamper; }
+
+        sealed class Host : IVeloraHost
+        {
+            public VeloraServer Server;
+            readonly List<F> folders = new List<F>();
+            public Host()
+            {
+                long now = (DateTime.UtcNow.Ticks - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks) / 10000;
+                folders.Add(new F { Id = Http.FolderId(@"D:\Sample\Aespa"), Name = "Aespa", State = "locked", Hard = true, Enc = true, Hide = true, Rec = true, Last = now - 3600000 * 5, Wrong = 2 });
+                folders.Add(new F { Id = Http.FolderId(@"D:\Sample\Travel 2026"), Name = "Travel 2026", State = "locked", Hard = true, Auto = 15, Last = now - 86400000L * 3 });
+                folders.Add(new F { Id = Http.FolderId(@"D:\Sample\Family"), Name = "Family", State = "locked", Last = now - 86400000L * 40, Out = 0, Tamper = now - 86400000L });
+            }
+            public string StatusJson()
+            {
+                lock (folders)
+                {
+                    StringBuilder sb = new StringBuilder("{\"helper\":true,\"idleMinutes\":5,\"panicKey\":\"Win+Alt+L\",\"pcLock\":true,\"phone\":false,\"folders\":[");
+                    for (int i = 0; i < folders.Count; i++)
+                    {
+                        F f = folders[i]; if (i > 0) sb.Append(',');
+                        sb.Append("{\"id\":\"" + f.Id + "\",\"name\":" + Http.Json(f.Name) + ",\"state\":\"" + f.State + "\",\"gallery\":" + (Server.GalleryFolder == f.Id ? "true" : "false")
+                            + ",\"hardened\":" + B(f.Hard) + ",\"encrypted\":" + B(f.Enc) + ",\"hidden\":" + B(f.Hide) + ",\"recovery\":" + B(f.Rec) + ",\"autoLock\":" + f.Auto
+                            + ",\"securing\":\"\",\"lastOpened\":" + f.Last + ",\"wrongSinceOpened\":" + f.Wrong + ",\"attemptsLeft\":" + (3 - Math.Min(2, f.Wrong)) + ",\"lockedOutUntil\":" + f.Out + ",\"tamperRepaired\":" + f.Tamper + "}");
+                    }
+                    return sb.Append("]}").ToString();
+                }
+            }
+            static string B(bool b) { return b ? "true" : "false"; }
+            F Find(string id) { lock (folders) return folders.Find(x => x.Id == id); }
+            public string Lock(string id) { F f = Find(id); if (f == null) return "No such folder."; lock (folders) f.State = "locked"; if (Server.GalleryFolder == id) Server.Unmount(); return null; }
+            public string LockAll() { lock (folders) foreach (F f in folders) f.State = "locked"; Server.Unmount(); return null; }
+            /// <summary>The sample folders' password for "typed on the phone" (the dev host has no helper): 3 wrong = locked out, like the real one.</summary>
+            public const string PhonePassword = "dev-password-123";
+            readonly List<string> notes = new List<string>();
+            public List<string> Notes { get { lock (notes) return new List<string>(notes); } }
+            public void Note(string title, string detail) { lock (notes) notes.Add(title); Console.WriteLine("  [note in every folder's log] " + title); }
+
+            public PhoneOpenResult PhoneOpen(string folderId, string password, string phoneName)
+            {
+                F f = Find(folderId);
+                if (f == null) return PhoneOpenResult.Of("error", "That folder is not available.");
+                long now = (DateTime.UtcNow.Ticks - 621355968000000000L) / 10000;
+                lock (folders)
+                {
+                    if (f.State == "open") return PhoneOpenResult.Of("allowed", "");
+                    if (f.Out > now) { PhoneOpenResult lo = PhoneOpenResult.Of("lockedout", "Locked out after 3 wrong attempts."); lo.LockedUntilMs = f.Out; return lo; }
+                    if (password != PhonePassword)
+                    {
+                        f.Wrong++;
+                        if (f.Wrong >= 3) { f.Out = now + 3600000; PhoneOpenResult lo = PhoneOpenResult.Of("lockedout", "Locked out after 3 wrong attempts."); lo.LockedUntilMs = f.Out; Server.Changed(); return lo; }
+                        PhoneOpenResult w = PhoneOpenResult.Of("wrong", "Wrong password. " + (3 - f.Wrong) + " attempts left."); w.AttemptsLeft = 3 - f.Wrong; Server.Changed(); return w;
+                    }
+                    f.State = "open"; f.Wrong = 0; f.Last = now;
+                }
+                Thread.Sleep(600);                                         // a real folder takes a moment
+                if (Server.GalleryFolder != f.Id)
+                {
+                    MuseDoor d = new MuseDoor(SampleGallery(), f.Name, Path.GetTempPath());   // sample photos only
+                    d.StartMounted(Server.Port);
+                    Server.Mount(d, f.Id);
+                }
+                Console.WriteLine("  [no window] " + f.Name + " opened from the phone " + phoneName);
+                Server.Changed();
+                return PhoneOpenResult.Of("allowed", "");
+            }
+
+            public string Ask(VeloraPrompt p)
+            {
+                Console.WriteLine("  [native window] " + p.Kind + " " + (p.FolderId ?? ""));
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    Thread.Sleep(1200);
+                    F f = p.FolderId != null ? Find(p.FolderId) : null;
+                    if (p.Kind == "open" && f != null)
+                    {
+                        lock (folders) { f.State = "open"; f.Wrong = 0; f.Last = (DateTime.UtcNow.Ticks - 621355968000000000L) / 10000; }
+                        if (Server.GalleryFolder != f.Id)
+                        {
+                            MuseDoor d = new MuseDoor(SampleGallery(), f.Name, Path.GetTempPath());   // sample photos only
+                            d.StartMounted(Server.Port);
+                            Server.Mount(d, f.Id);
+                        }
+                    }
+                    string data = p.Kind == "activity" ? Activity(f) : null;
+                    p.Finish("allowed", "", data);
+                    Server.Changed();
+                });
+                return null;
+            }
+            static string Activity(F f)
+            {
+                DateTime t = DateTime.Now;
+                string[] lines = {
+                    "OK",
+                    t.AddDays(-2).ToString("yyyy-MM-dd HH:mm:ss") + "\t" + f.Name + "\tOpened\t",
+                    t.AddDays(-2).AddMinutes(20).ToString("yyyy-MM-dd HH:mm:ss") + "\t" + f.Name + "\tCopied out 2 photos\t" + Convert.ToBase64String(Encoding.UTF8.GetBytes("stage 1.jpg -> Desktop\nstage 2.jpg -> Desktop")),
+                    t.AddDays(-2).AddMinutes(31).ToString("yyyy-MM-dd HH:mm:ss") + "\t" + f.Name + "\tAuto-locked after 5 minutes\t",
+                    t.AddDays(-1).ToString("yyyy-MM-dd HH:mm:ss") + "\t" + f.Name + "\tWrong Open password\t",
+                    t.AddHours(-3).ToString("yyyy-MM-dd HH:mm:ss") + "\t" + f.Name + "\tPasted in 4 photos\t",
+                    t.AddHours(-1).ToString("yyyy-MM-dd HH:mm:ss") + "\t-\tPanic key: all locked\t",
+                    t.AddMinutes(-2).ToString("yyyy-MM-dd HH:mm:ss") + "\t" + f.Name + "\tOpened in the gallery\t"
+                };
+                return VaultActions.ActivityJson(lines);
+            }
+        }
+
+        /// <summary>Three short sine tones (2 s each) in %TEMP%elora-dev-music, and the folders file that lists them - the test music library.</summary>
+        static string SampleMusic()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "velora-dev-music", "Tones"), list = Path.Combine(Path.GetTempPath(), "velora-dev-music", "music-folders.txt");
+            Directory.CreateDirectory(dir);
+            string[] names = { "Test Artist - Low Tone.wav", "Test Artist - Mid Tone.wav", "Other Band - High Tone.wav" };
+            double[] hz = { 220, 440, 880 };
+            for (int k = 0; k < names.Length; k++)
+            {
+                string f = Path.Combine(dir, names[k]);
+                if (File.Exists(f)) continue;
+                int rate = 22050, n = rate * 2;
+                using (BinaryWriter w = new BinaryWriter(File.Create(f)))
+                {
+                    w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + n * 2); w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+                    w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
+                    w.Write(System.Text.Encoding.ASCII.GetBytes("data")); w.Write(n * 2);
+                    for (int i = 0; i < n; i++) w.Write((short)(Math.Sin(2 * Math.PI * hz[k] * i / rate) * 6000));
+                }
+            }
+            File.WriteAllText(list, dir + Environment.NewLine);
+            return list;
+        }
+
+        /// <summary>Throwaway sample photos under %TEMP% (made once): three muses of colourful pictures + one duplicate.</summary>
+        static string SampleGallery()
+        {
+            // 5.0 measuring: VELORA_DEV_GALLERY may point at a bigger MADE-UP set (tools/make-test-photos.ps1), only under %TEMP%
+            string big = Environment.GetEnvironmentVariable("VELORA_DEV_GALLERY");
+            if (!string.IsNullOrEmpty(big) && Directory.Exists(big) && Path.GetFullPath(big).StartsWith(Path.GetFullPath(Path.GetTempPath()), StringComparison.OrdinalIgnoreCase)) return big;
+            string root = Path.Combine(Path.GetTempPath(), "velora-dev-gallery");
+            if (Directory.Exists(root)) return root;
+            Random rnd = new Random(7);
+            string[] muses = { "Karina", "Winter", "Giselle", "Contact Sheet" };   // the last one: a folder that Swipe, Feed and Orbit must skip
+            System.Drawing.Color[][] palettes = {
+                new[] { System.Drawing.Color.HotPink, System.Drawing.Color.MediumPurple, System.Drawing.Color.LightSkyBlue },
+                new[] { System.Drawing.Color.SteelBlue, System.Drawing.Color.PowderBlue, System.Drawing.Color.Lavender },
+                new[] { System.Drawing.Color.Coral, System.Drawing.Color.Gold, System.Drawing.Color.Orchid } };
+            for (int m = 0; m < muses.Length; m++)
+            {
+                string dir = Path.Combine(root, muses[m]); Directory.CreateDirectory(dir);
+                for (int i = 0; i < 14; i++)
+                {
+                    bool tall = rnd.Next(3) > 0; int w = tall ? 1200 : 1800, hgt = tall ? 1700 : 1200;
+                    using (System.Drawing.Bitmap b = new System.Drawing.Bitmap(w, hgt))
+                    {
+                        using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(b))
+                        {
+                            System.Drawing.Color c1 = palettes[m % 3][rnd.Next(3)], c2 = palettes[(m + 1) % 3][rnd.Next(3)];
+                            using (System.Drawing.Drawing2D.LinearGradientBrush br = new System.Drawing.Drawing2D.LinearGradientBrush(new System.Drawing.Rectangle(0, 0, w, hgt), c1, c2, rnd.Next(360)))
+                                g.FillRectangle(br, 0, 0, w, hgt);
+                            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                            for (int k = 0; k < 6; k++)
+                                using (System.Drawing.SolidBrush sb = new System.Drawing.SolidBrush(System.Drawing.Color.FromArgb(70 + rnd.Next(120), 255, 255, 255)))
+                                { int r = 80 + rnd.Next(320); g.FillEllipse(sb, rnd.Next(w), rnd.Next(hgt), r, r); }
+                            using (System.Drawing.Font font = new System.Drawing.Font("Bahnschrift", 90))
+                                g.DrawString(muses[m] + " " + (i + 1), font, System.Drawing.Brushes.White, 60, hgt - 200);
+                        }
+                        b.Save(Path.Combine(dir, muses[m].ToLower() + "-" + (i + 1).ToString("00") + ".jpg"), System.Drawing.Imaging.ImageFormat.Jpeg);
+                    }
+                }
+            }
+            File.Copy(Path.Combine(root, "Karina", "karina-01.jpg"), Path.Combine(root, "Winter", "copy of karina-01.jpg"));
+            return root;
+        }
+
+        public static void Run(string appDir, int port, string urlFile)
+        {
+            // "On this day": three sample photos dated today, 1 / 2 / 3 years ago (sample files in %TEMP% only)
+            string sample = SampleGallery();
+            string[] karina = Directory.GetFiles(Path.Combine(sample, "Karina"), "*.jpg"), winter = Directory.GetFiles(Path.Combine(sample, "Winter"), "*.jpg");
+            Array.Sort(karina); Array.Sort(winter);
+            File.SetLastWriteTime(karina[1], DateTime.Now.AddYears(-1)); File.SetLastWriteTime(karina[2], DateTime.Now.AddYears(-3)); File.SetLastWriteTime(winter[1], DateTime.Now.AddYears(-2));
+            Host h = new Host();
+            // tools/update-keeps-phone.mjs: serve another release's app files (VELORA_DEV_APP) and report another version
+            // (VELORA_DEV_VERSION), to rehearse an update against a phone that is already paired
+            string useApp = Environment.GetEnvironmentVariable("VELORA_DEV_APP"), useVersion = Environment.GetEnvironmentVariable("VELORA_DEV_VERSION");
+            VeloraServer s = new VeloraServer(h, string.IsNullOrEmpty(useApp) ? appDir : useApp, string.IsNullOrEmpty(useVersion) ? "4.0.0-dev" : useVersion, port);
+            h.Server = s;
+            s.Music = new MusicLibrary(SampleMusic());                       // 4.5.5: three short test tones (never a real song)
+            s.Start();
+            string entry = s.NewWindowEntry();
+            File.WriteAllText(urlFile, entry);
+            Console.WriteLine("Velora dev server on http://127.0.0.1:" + port + "  (sample folders only: " + sample + ")");
+            Console.WriteLine("Window entry (60 s, once): " + entry);
+            // THE PHONE DOOR, for testing phones without a hotspot: the real encrypted door (TLS with Velora's own
+            // certificate, the real pairing and phone-only rules), on a test-only port of THIS PC (port + 6). The real
+            // app only ever opens it on Private networks (your hotspot); here pairing is answered "yes" by itself.
+            PhoneAccess phone = new PhoneAccess(Path.Combine(Path.GetTempPath(), "velora-dev-phone"));
+            phone.Enabled = true;
+            Action renewPair = null;                                       // a pairing code works once (as on a real phone): a fresh one after each pairing
+            phone.Confirm = (name, number) => { Console.WriteLine("  [native window] allow phone " + name + " (" + number + ")"); ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(400); if (renewPair != null) renewPair(); }); return true; };
+            s.Phone = phone;
+            int phonePort = port + 6;
+            // VELORA_DEV_LAN=1 (tools/virtual-phone.mjs): act as if this PC were on a private hotspot, so the laptop's
+            // Devices page offers "Add a phone" and shows a real QR code that points at this test door.
+            if (Environment.GetEnvironmentVariable("VELORA_DEV_LAN") == "1")
+            {
+                phone.Addresses = () => new List<string> { "127.0.0.1" };
+                phone.LinkPort = phonePort;
+                Console.WriteLine("Pretending to be on a private network (VELORA_DEV_LAN=1)");
+            }
+            System.Net.Sockets.TcpListener pl = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, phonePort);
+            pl.Start();
+            new Thread(() =>
+            {
+                while (true)
+                {
+                    System.Net.Sockets.TcpClient c = pl.AcceptTcpClient();
+                    ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        using (c)
+                        using (System.Net.Security.SslStream ssl = new System.Net.Security.SslStream(c.GetStream(), false))
+                        {
+                            try
+                            {
+                                ssl.AuthenticateAsServer(phone.ServerCertificate("127.0.0.1"), false, System.Security.Authentication.SslProtocols.None, false);
+                                s.ServeRemote(ssl, "https://127.0.0.1:" + phonePort, phone);
+                            }
+                            catch { }
+                        }
+                    });
+                }
+            }) { IsBackground = true }.Start();
+            string pairFile = Path.Combine(Path.GetDirectoryName(urlFile), ".dev-pair.txt");
+            Action newPair = () => { string match; File.WriteAllText(pairFile, phone.StartPairing("127.0.0.1", out match).Replace(":" + PhoneAccess.Port + "/", ":" + phonePort + "/")); };
+            newPair(); renewPair = newPair;
+            Console.WriteLine("Phone door (test): https://127.0.0.1:" + phonePort + "  pairing link in " + pairFile);
+            new Thread(() => { while (true) { Thread.Sleep(240000); newPair(); } }) { IsBackground = true }.Start();
+            // like the real Velora app: a heartbeat wakes every open page every 2 s (the cause of gap 34). Pages must stay
+            // perfectly still when nothing they show changed - the browser tests check exactly that under this load.
+            new Thread(() => { while (true) { Thread.Sleep(2000); s.Changed(); } }) { IsBackground = true }.Start();
+            // a fresh entry link every 50 s, so the browser can always get in while developing
+            while (true) { Thread.Sleep(50000); File.WriteAllText(urlFile, s.NewWindowEntry()); }
+        }
+    }
+}
