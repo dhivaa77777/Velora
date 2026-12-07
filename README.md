@@ -54,6 +54,9 @@ See [docs/DEV.md](docs/DEV.md): core tests (`tools\test-core.ps1`), browser test
 
 `lib/webview2/` holds Microsoft's signed WebView2 files from the WebView2 SDK, redistributed as the SDK allows. The Roboto Flex font in `app/fonts/` is under the SIL Open Font License (`app/fonts/OFL.txt`).
 
+## License
+Velora is free and open source under the [MIT License](LICENSE): anyone may use, copy, change and share it, as long as the copyright and license note stay with it. It comes with no warranty. Microsoft's WebView2 files and the Roboto Flex font keep their own licenses (see above).
+
 ## Contributors
 1. **[dhivaa77777](https://github.com/dhivaa77777)**: owner
 2. **[dhivaa-2004](https://github.com/dhivaa-2004)**
