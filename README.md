@@ -16,16 +16,15 @@ Velora keeps chosen folders on your Windows PC **locked**, and shows your photos
 There is nothing to build. Velora's C# code (`core/`) is compiled in memory on each start by the compiler built into Windows, so it is not blocked as an unsigned program.
 
 ## Install
-1. Download this repository (**Code → Download ZIP**, then unzip, or `git clone`).
-2. If you downloaded the ZIP, unblock the files once, in PowerShell inside the folder:
-   ```powershell
-   Get-ChildItem -Recurse | Unblock-File
-   ```
-3. Run the installer. Windows asks once for administrator approval:
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
-   ```
-4. Velora opens. It is also in the Start menu as **Velora**.
+**The full step-by-step manual is [USER-GUIDE.md](USER-GUIDE.md).** In short:
+1. Download this repository (**Code → Download ZIP**, then unzip).
+2. Double-click **`Install Velora.cmd`**. Windows asks once for administrator approval: choose **Yes**.
+3. Velora opens. It is also in the Start menu as **Velora**.
+
+There is no `.exe`, on purpose. Windows (Smart App Control, SmartScreen) blocks unsigned programs, so Velora is plain source that Windows compiles itself; every line can be read. The three `.cmd` files only run the matching script in this folder: `install.ps1`, `update.ps1`, `uninstall.ps1`. From PowerShell you can also run:
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+```
 
 What the installer does:
 * puts the program in `C:\Program Files\SecureFolder` and its settings in `C:\ProgramData\SecureFolder`;
@@ -38,8 +37,8 @@ If anything fails during a new install, everything the installer added is remove
 To try the installer without changing anything, run `.\install.ps1 -DryRun C:\some\empty\folder`.
 
 ## Update and uninstall
-* **Update:** download the new version and run `update.ps1` the same way. It keeps a checked backup of the installed copy and keeps your ports and paired phones. If an update is cut off (a crash or power cut), the next start puts the backup back.
-* **Uninstall:** run `uninstall.ps1` from the program folder (or the copy here). It first puts every locked folder's files back, and removes nothing if any folder cannot be restored.
+* **Update:** download the new version and double-click `Update Velora.cmd` (or run `update.ps1`). It keeps a checked backup of the installed copy and keeps your ports and paired phones. If an update is cut off (a crash or power cut), the next start puts the backup back.
+* **Uninstall:** double-click `Uninstall Velora.cmd` (or run `uninstall.ps1`). It first puts every locked folder's files back, and removes nothing if any folder cannot be restored.
 
 ## Security model, in short
 * A lock stops your everyday account, every program running as you, other Windows accounts and unpaired phones.

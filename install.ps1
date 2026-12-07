@@ -89,6 +89,9 @@ function Get-Folders {
 New-Item -ItemType Directory -Force (Join-Path $pd 'VeloraRollback') | Out-Null
 try {
     Say "Velora installer $(if ($dry) { '(DRY RUN in ' + $DryRun + ')' })" Cyan
+    # 5.0.5: a ZIP downloaded from GitHub marks every file "from the internet"; Windows would then refuse to load the WebView2
+    # files. Only this folder's own files are unmarked (Unblock-File removes that mark and changes nothing else).
+    Get-ChildItem -LiteralPath $here -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
 
     # ---------- 0. checks (nothing changed yet) ----------
     foreach ($need in 'Velora.ps1', 'SecureFolder.ps1', 'uninstall.ps1', 'rollback.ps1', 'VERSION', 'core', 'app\index.html', 'assets\brand\velora.ico', 'lib\webview2\Microsoft.Web.WebView2.Core.dll', 'lib\webview2\WebView2Loader.dll') {

@@ -97,6 +97,8 @@ function Start-Velora {
 
 try {
     Say "Velora update to $(Get-Content "$here\VERSION") $(if ($dry) { '(DRY RUN)' })" Cyan
+    # 5.0.5: a downloaded ZIP marks every file "from the internet" (WebView2 would not load): unmark this folder's own files
+    Get-ChildItem -LiteralPath $here -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
     if (-not (Test-Path (Join-Path $dst 'Velora.ps1'))) { throw 'Velora is not installed here (use install.ps1 for the first install). Nothing was changed.' }
     $from = (Get-Content (Join-Path $dst 'VERSION') -ErrorAction SilentlyContinue | Select-Object -First 1); $to = (Get-Content "$here\VERSION" | Select-Object -First 1)
     if (Test-Path $note) {
