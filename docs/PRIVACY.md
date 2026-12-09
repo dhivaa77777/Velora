@@ -1,5 +1,7 @@
 # Velora privacy policy: LOCAL ONLY
 
+*Part of the Velora policy (docs/VELORA-POLICY.md, rules P1-P8; Settings > Policy shows them with the app's live checks).*
+
 **Rule:** Velora never sends anything (photos, file names, folder names, passwords, PINs, recovery codes, activity, settings, usage numbers) off this laptop, except straight to *your own paired phone* over your phone's hotspot. It has no account, no cloud, no analytics, no updates and no "phone home". It works with the internet switched off.
 
 This is enforced in the code and checked by tests (`tests/core/LocalOnlyTests.cs`, `tests/ui/gallery.mjs`), so a later change that breaks it fails the tests.

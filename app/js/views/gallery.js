@@ -4,6 +4,7 @@
      #/gallery/timeline             by month          #/gallery/wall      living mosaic
      #/gallery/orbit                3D sphere (only when switched on in Settings)   #/gallery/favs      favourites
      #/gallery/canvas               the endless canvas (Windows)
+     #/gallery/book[/<person>]      5.1: the Memory book - everyone's random memories, or one person's (PC and phone)
      (look-alikes: hidden)          #/gallery/reel/<name | * | ♥>   slideshow  (♥ is only the address of "favourites")
    Any page + "/@<photo>" = that photo open in the viewer (refresh, back and forward keep it).
    Nothing open: choose a folder to open (its Open password is asked in Velora's own window). */
@@ -25,9 +26,9 @@ export const keepsScroll = false;
 // 4.3: Look-alikes is hidden (owner's wish) - alike.js stays in the source, but no menu, no link, and an old address
 // opens the gallery home instead.
 const PAGES = { home: 'home', muse: 'muse', feed: 'feed', timeline: 'timeline', wall: 'wall', orbit: 'orbit', canvas: 'canvas', spectrum: 'spectrum', favs: 'favs', reel: 'reel', deck: 'deck',
-  moments: 'moments', pulse: 'pulse', tunnel: 'tunnel', bubbles: 'bubbles', sky: 'sky', compare: 'compare' };
+  moments: 'moments', pulse: 'pulse', tunnel: 'tunnel', bubbles: 'bubbles', sky: 'sky', compare: 'compare', book: 'book' };
 const SUBNAV = [['', 'Muses', 'gallery'], ['/moments', 'Moments', 'moments'], ['/deck', 'Swipe', 'layers'], ['/feed', 'Feed', 'film'], ['/pulse', 'Pulse', 'pulse'], ['/tunnel', 'Tunnel', 'tunnel'], ['/bubbles', 'Bubbles', 'bubbles'], ['/sky', 'Sky', 'sky'],
-  ['/timeline', 'Timeline', 'activity'], ['/wall', 'Wall', 'dice'], ['/canvas', 'Canvas', 'canvas'], ['/spectrum', 'Spectrum', 'spectrum'], ['/orbit', 'Orbit', 'orbit'], ['/compare', 'Compare', 'compare'], ['/favs', 'Favourites', 'heart']];
+  ['/timeline', 'Timeline', 'activity'], ['/wall', 'Wall', 'dice'], ['/canvas', 'Canvas', 'canvas'], ['/spectrum', 'Spectrum', 'spectrum'], ['/orbit', 'Orbit', 'orbit'], ['/compare', 'Compare', 'compare'], ['/book', 'Book', 'book'], ['/favs', 'Favourites', 'heart']];
 installSelect();
 
 let ctx = null;            // the page on screen: { base, list, key }
@@ -156,7 +157,8 @@ function surprise() {
 }
 
 function chooser(front) {
-  const list = folders().filter(f => f.state !== 'missing');
+  // 5.1.1: a folder whose pictures were kept out of the gallery (protect step 3 / Settings > Gallery folders) is not offered
+  const all = folders().filter(f => f.state !== 'missing'), list = all.filter(f => f.inGallery !== false), hidden = all.length - list.length;
   const phone = location.protocol === 'https:';
   return h('div.page',
     front ? front.el : null,
@@ -166,5 +168,7 @@ function chooser(front) {
     list.length ? h('div.folders', list.map(f => h('div.card.fcard',
       h('div.top', h('div.glyph', mark(f.state === 'open' ? 'open' : 'locked')), h('h3', f.name)),
       h('div.acts', h('button.btn.sm.primary', { type: 'button', onclick: () => openFolder(f) }, icon('gallery'), f.state === 'open' ? 'Show' : 'Open')))))
-      : h('div.card.empty', h('h2', 'Nothing to show yet'), h('p', 'Protect a folder first.')));
+      : h('div.card.empty', h('h2', 'Nothing to show yet'), h('p', hidden ? 'Your protected folders are kept out of the gallery. Change this in Settings → Gallery folders' + (phone ? ' on the laptop.' : '.') : 'Protect a folder first.')),
+    list.length && hidden && !phone ? h('p.muted.small', { style: { marginTop: '14px' } }, (hidden === 1 ? '1 protected folder is' : hidden + ' protected folders are') + ' kept out of the gallery. ',
+      h('a', { href: '#/settings/folders' }, 'Choose in Settings → Gallery folders')) : null);   // 5.1.2: a link straight to the topic
 }

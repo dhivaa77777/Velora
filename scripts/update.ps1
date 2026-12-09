@@ -12,7 +12,8 @@
 #   that after a power cut the helper (Velora.ps1 --service) finishes or undoes the update as the PC starts.
 param([string]$DryRun)
 $ErrorActionPreference = 'Stop'
-$here = $PSScriptRoot
+$scripts = $PSScriptRoot                         # 5.2.2: the .ps1 files live in scripts\ (a tidy repo); the rest is one folder up
+$here = Split-Path $PSScriptRoot -Parent
 $dry = [bool]$DryRun
 if (-not $dry) {
     $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -60,7 +61,7 @@ function Set-Note([string]$stage) {
 }
 function Copy-Velora {
     # 5.0.3: the launcher first, swapped in one step (never half-written): from here on a power cut is put right at the next start
-    Copy-Item "$here\Velora.ps1" "$dst\Velora.ps1.new" -Force
+    Copy-Item "$scripts\Velora.ps1" "$dst\Velora.ps1.new" -Force
     [IO.File]::Replace("$dst\Velora.ps1.new", "$dst\Velora.ps1", [NullString]::Value)   # [NullString]: PowerShell would pass $null as ""
     foreach ($old in 'src', 'app', 'brand', 'lib') { $p = Join-Path $dst $old; if (Test-Path $p) { Remove-Item $p -Recurse -Force } }
     if ($dry -and $env:VELORA_INSTALL_TEST_CUT -eq 'copying') { Say '  (test: a power cut half-way through the copy - dry run only)' Yellow; exit 9 }
@@ -73,10 +74,14 @@ function Copy-Velora {
     Copy-Item "$here\assets\brand\*.ico" "$dst\brand\" -Force
     New-Item -ItemType Directory -Force "$dst\brand\png" | Out-Null; Copy-Item "$here\assets\brand\png\icon-96.png" "$dst\brand\png\" -Force   # the Veil mark in the password window (4.5.2)
     Copy-Item "$here\lib\webview2" "$dst\lib\webview2" -Recurse -Force
-    Copy-Item "$here\SecureFolder.ps1", "$here\uninstall.ps1", "$here\rollback.ps1", "$here\update.ps1", "$here\VERSION", "$here\docs\PRIVACY.md" $dst -Force
+    Copy-Item "$scripts\SecureFolder.ps1", "$scripts\uninstall.ps1", "$scripts\rollback.ps1", "$scripts\update.ps1", "$here\VERSION", "$here\docs\PRIVACY.md" $dst -Force
     # 5.0.5: blocked networks for this PC (private\blocked-words.txt is never published); none here = the installed list stays.
     # This script never writes ports.txt: an update keeps ports.txt as it is, so paired phones keep working.
     if (Test-Path "$here\private\blocked-words.txt") { Copy-Item "$here\private\blocked-words.txt" (Join-Path $dst 'blocked-words.txt') -Force }
+    # 5.1: the graphics chip is checked again with every update (a new chip or driver is picked up): gpu.txt (gpu-check.ps1)
+    . (Join-Path $scripts 'gpu-check.ps1')
+    $gpu = Write-VeloraGpu $dst
+    Say "  graphics chip: $(if ($gpu.State -eq 'yes') { 'yes - ' + $gpu.Name } elseif ($gpu.State -eq 'no') { 'none usable - the window draws with the CPU' } else { 'Windows could not say - gpu.txt left as it was' })"
 }
 function Stop-Velora {
     if ($dry) { return }
@@ -110,7 +115,7 @@ try {
     }
     $stage = Join-Path $env:TEMP "velora-stage-$stamp"
     New-Item -ItemType Directory -Force "$stage\src", "$stage\lib" | Out-Null
-    Copy-Item "$here\core\*.cs" "$stage\src\"; Copy-Item "$here\lib\webview2" "$stage\lib\webview2" -Recurse; Copy-Item "$here\Velora.ps1" $stage
+    Copy-Item "$here\core\*.cs" "$stage\src\"; Copy-Item "$here\lib\webview2" "$stage\lib\webview2" -Recurse; Copy-Item "$scripts\Velora.ps1" $stage
     $check = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$stage\Velora.ps1" --check 2>&1 | Out-String
     Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
     if ($check -notmatch 'compiled ok') { throw "the new Velora does not compile, nothing was changed: $check" }

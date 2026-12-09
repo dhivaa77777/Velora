@@ -16,6 +16,7 @@ namespace SecureFolder
     {
         private readonly TextBox[] boxes;
         private readonly Label err;
+        private readonly BusyBar busyBar;     // 5.2.1: a Veil shimmer while the password is checked
         private readonly Func<string[], string> submit;
         public string[] Entered;
         public bool Allowed;
@@ -25,6 +26,7 @@ namespace SecureFolder
             : base(caption)
         {
             this.submit = submit;
+            ContentWidth = 380;                                        // 5.2.1: a little wider, room for the eye button
             AddHeader(glyph, title);
             AddText(message, true);
             if (items != null && items.Count > 0)
@@ -34,9 +36,11 @@ namespace SecureFolder
                 if (items.Count > 6) lines.Add("• ... and " + (items.Count - 6) + " more");
                 AddText(string.Join(Environment.NewLine, lines.ToArray()), false);
             }
+            // 5.2.1: each password in a rounded field with its own eye button (show / hide) and a Caps Lock warning
             boxes = new TextBox[labels.Length];
-            for (int i = 0; i < labels.Length; i++) boxes[i] = AddField(labels[i], true);
-            AddShowToggle(boxes).Text = labels.Length > 1 ? "Show passwords" : "Show password";
+            for (int i = 0; i < labels.Length; i++) boxes[i] = AddPasswordField(labels[i], ContentWidth).Box;
+            busyBar = new BusyBar(ContentWidth); busyBar.Margin = new Padding(0, 6, 0, 0);
+            Stack.Controls.Add(busyBar);
             err = AddError();
             if (forgot != null) AddLink("Forgot password?").LinkClicked += (s, e) => { TopMost = false; forgot(); TopMost = true; boxes[0].Focus(); };
             if (rejectNote != null) AddText(rejectNote, true).ForeColor = Theme.Error;
@@ -74,6 +78,7 @@ namespace SecureFolder
             foreach (TextBox t in boxes) t.ReadOnly = true;
             foreach (Button bt in buttons) bt.Enabled = false;
             err.ForeColor = Theme.SubText; err.Text = "Checking...";
+            busyBar.Running = true;
             string msg = null; Exception fail = null;
             System.Threading.Thread worker = new System.Threading.Thread(() => { try { msg = submit(v); } catch (Exception ex) { fail = ex; } });
             worker.IsBackground = true;
@@ -81,6 +86,7 @@ namespace SecureFolder
             while (!worker.Join(25)) Application.DoEvents();
             busy = false;
             if (IsDisposed) return;
+            busyBar.Running = false;
             Cursor = Cursors.Default;
             foreach (TextBox t in boxes) t.ReadOnly = false;
             foreach (Button bt in buttons) bt.Enabled = true;

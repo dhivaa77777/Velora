@@ -55,6 +55,7 @@ namespace SecureFolder
                         try { using (EventWaitHandle ev = EventWaitHandle.OpenExisting(SettingsEventName)) ev.Set(); } catch { }
                     return 0;
                 }
+                TaskbarId.ForProcess();                                        // 5.1: Velora on the taskbar, not PowerShell
                 Agent a = new Agent();
                 if (mode != "--agent") a.OpenSettingsSoon();
                 Application.Run(a);

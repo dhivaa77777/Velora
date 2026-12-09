@@ -83,7 +83,8 @@ const P = {
   tunnel: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><rect x="7" y="7" width="10" height="10" rx="2"/><rect x="10.2" y="10.2" width="3.6" height="3.6" rx="1"/>',
   bubbles: '<circle cx="9" cy="14.5" r="5"/><circle cx="17.2" cy="8" r="3"/><circle cx="7" cy="6" r="1.6"/>',
   sky: '<path d="M12 3.2l1.5 3.6 3.8.3-2.9 2.5.9 3.7L12 11.2 8.7 13.3l.9-3.7L6.7 7.1l3.8-.3z"/><circle cx="5" cy="18" r="1.1" fill="currentColor"/><circle cx="19" cy="17" r="1.1" fill="currentColor"/><circle cx="12" cy="20" r=".8" fill="currentColor"/>',
-  compare: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M12 4.5v15"/><path d="M9.5 10.5L7.5 12l2 1.5M14.5 10.5l2 1.5-2 1.5"/>'
+  compare: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M12 4.5v15"/><path d="M9.5 10.5L7.5 12l2 1.5M14.5 10.5l2 1.5-2 1.5"/>',
+  book: '<path d="M12 6.6C10.4 5.1 7.9 4.5 3.5 4.5v13.2c4.4 0 6.9.6 8.5 2.1 1.6-1.5 4.1-2.1 8.5-2.1V4.5c-4.4 0-6.9.6-8.5 2.1z"/><path d="M12 6.6v13.2"/>'
 };
 
 /** A "Fill" name (heartFill, playFill, sparkleFill) draws the same shape solid. */

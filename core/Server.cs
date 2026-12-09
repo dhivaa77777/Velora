@@ -24,6 +24,7 @@
 //   GET  /api/v1/prompts/ID?wait=S     the answer: waiting | allowed | refused | cancelled | error (+ message; + entry
 //                                      link for an allowed session prompt). Only the asker can read it.
 //   POST /api/v1/folders/ID/lock       POST /api/v1/lock-all        POST /api/v1/session/end
+//   GET  /api/v1/policy                the Velora policy: rules + live checks (5.1, AppPolicy.cs)    (session)
 //   GET  /enter?t=TICKET               swaps a one-time entry ticket for the session cookie, then goes to /
 //   gallery routes (/api/library, /o/ /t/ /g/ /m/ /l/, /api/save, /api/add, ...) -> the mounted gallery, with a session
 // Passwords are NEVER sent to this server: they are typed into Velora's native windows only.
@@ -96,6 +97,7 @@ namespace SecureFolder
 
         public void Start()
         {
+            System.Threading.ThreadPool.QueueUserWorkItem(_ => { try { AppPolicy.StartCheck(); } catch { } });   // 5.1: the policy checks itself once (trace log)
             TcpListener l = new TcpListener(IPAddress.Loopback, wantPort);
             l.ExclusiveAddressUse = true;
             try { l.Start(64); }
@@ -290,18 +292,44 @@ namespace SecureFolder
         private void AppFile(Stream s, HttpReq r, string name, bool keep)
         {
             // only the app's own files: lower-case names, at most three folders deep, known types, no ".."
-            if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^[a-z0-9-]+(/[a-z0-9-]+){0,3}\.(html|css|js|svg|png|ico|webmanifest|woff2|woff)$")) { NotFound(s, r, keep); return; }
+            if (!System.Text.RegularExpressions.Regex.IsMatch(name, @"^[a-z0-9-]+(/[a-z0-9-]+){0,3}\.(html|css|js|svg|png|ico|webmanifest|woff2|woff|pdf)$")) { NotFound(s, r, keep); return; }
             string root = Path.GetFullPath(appDir).TrimEnd('\\');
             string path = Path.GetFullPath(Path.Combine(root, name.Replace('/', '\\')));
             if (!path.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase) || !File.Exists(path)) { NotFound(s, r, keep); return; }
             string ext = Path.GetExtension(name).ToLowerInvariant();
             string type = ext == ".html" ? "text/html; charset=utf-8" : ext == ".css" ? "text/css; charset=utf-8" : ext == ".js" ? "text/javascript; charset=utf-8"
-                : ext == ".svg" ? "image/svg+xml" : ext == ".png" ? "image/png" : ext == ".ico" ? "image/x-icon" : ext == ".woff2" ? "font/woff2" : ext == ".woff" ? "font/woff"
+                : ext == ".svg" ? "image/svg+xml" : ext == ".png" ? "image/png" : ext == ".ico" ? "image/x-icon" : ext == ".woff2" ? "font/woff2" : ext == ".woff" ? "font/woff" : ext == ".pdf" ? "application/pdf"
                 : "application/manifest+json";
             // the font is not private and never changes under its name (a new version gets a new name): kept for a year,
             // so the phone downloads it once. Everything else stays "no-store".
             string[] extra = name.StartsWith("fonts/") ? new[] { "Cache-Control: public, max-age=31536000, immutable" } : null;
             Http.Send(s, r, 200, type, File.ReadAllBytes(path), keep, extra);
+        }
+
+        private void GalleryFolders(HttpReq r, Stream s, bool keep, string kind)
+        {
+            if (kind == "phone") { Http.JsonReply(s, r, 403, "{\"pcOnly\":true}", keep); return; }
+            IGalleryFolders host2 = host as IGalleryFolders;
+            if (host2 == null) { Http.JsonReply(s, r, 503, "{\"error\":\"not available\"}", keep); return; }
+            List<string[]> list;
+            try { list = host2.GalleryFolders(); } catch (Exception ex) { Http.JsonReply(s, r, 503, "{\"error\":" + Http.Json(ex.Message) + "}", keep); return; }
+            if (r.Method == "POST")
+            {
+                string id = Http.Arg(r, "id"), show = Http.Arg(r, "show"), sub = Http.Arg(r, "sub"), on = Http.Arg(r, "on"), every = Http.Arg(r, "all");
+                string[] f = list.Find(x => x[0] == id);
+                if (f == null) { Http.JsonReply(s, r, 400, "{\"error\":\"No such folder.\"}", keep); return; }
+                if (show == "0" || show == "1") GalleryChoice.SetShows(id, show == "1");
+                else if ((every == "0" || every == "1") && f[3] != null) GalleryChoice.SetAllSubs(id, GalleryChoice.Subfolders(f[3]).ConvertAll(x => x[1]), every == "1");   // 5.1.2: tick / untick all
+                else if ((on == "0" || on == "1") && f[3] != null && GalleryChoice.Subfolders(f[3]).Exists(x => x[1] == sub)) GalleryChoice.SetSub(id, sub, on == "1");
+                else { Http.JsonReply(s, r, 400, "{\"error\":\"Open the folder first to choose its subfolders.\"}", keep); return; }
+                host2.GalleryChoiceChanged(id);
+                Changed();
+                Http.JsonReply(s, r, 200, "{\"ok\":true}", keep);
+                return;
+            }
+            StringBuilder sb = new StringBuilder("{\"folders\":[");
+            for (int i = 0; i < list.Count; i++) { if (i > 0) sb.Append(','); GalleryChoice.AppendJson(sb, list[i][0], list[i][1], list[i][2], list[i][3]); }
+            Http.JsonReply(s, r, 200, sb.Append("]}").ToString(), keep);
         }
 
         private static void NotFound(Stream s, HttpReq r, bool keep) { Http.Send(s, r, 404, "text/plain", Encoding.UTF8.GetBytes("Not found"), keep, null); }
@@ -315,13 +343,22 @@ namespace SecureFolder
             {
                 MuseDoor d; lock (gate) d = gallery;
                 Http.JsonReply(s, r, 200, "{\"app\":\"Velora\",\"version\":" + Http.Json(version) + ",\"session\":" + Http.Json(kind)
-                    + ",\"gallery\":" + Http.Json(kind != null && d != null ? galleryFolder : null) + "}", keep);
+                    + ",\"gallery\":" + Http.Json(kind != null && d != null ? galleryFolder : null)
+                    // 5.1: what the installer found about this PC's graphics chip (GpuEngine.cs) - for the laptop's own window only
+                    + (kind != null && kind != "phone" ? ",\"gpu\":" + Http.Json(GpuEngine.InstallState) + ",\"gpuName\":" + Http.Json(GpuEngine.InstallName) : "") + "}", keep);
                 return;
             }
             // asking to be let in is the only thing a page without a session may do
             if (p == "/prompts" && r.Method == "POST" && Http.Arg(r, "kind") == "session") { AskSession(r, s, keep, kind); return; }
             if (p.StartsWith("/prompts/") && r.Method != "POST" && kind == null) { PromptReply(r, s, keep, null, p.Substring(9)); return; }
             if (kind == null) { Http.JsonReply(s, r, 401, "{\"locked\":true}", keep); return; }
+
+            // 5.1: the Velora policy (core/AppPolicy.cs) - its rules and the live checks, for Settings > Policy (nothing personal)
+            if (p == "/policy" && r.Method != "POST") { Http.JsonReply(s, r, 200, AppPolicy.Json(kind != "phone"), keep); return; }
+
+            // 5.1.1: Settings > Gallery folders (core/GalleryChoice.cs). The laptop's own window only: folder and subfolder
+            // names never go to a phone, and a phone cannot change what the gallery shows.
+            if (p == "/gallery-folders") { GalleryFolders(r, s, keep, kind); return; }
 
             if (p == "/status" && r.Method != "POST")
             {

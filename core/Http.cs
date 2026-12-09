@@ -102,7 +102,7 @@ namespace SecureFolder
             return "";
         }
 
-        private static byte[] HeadBytes(int code, string type, long length, bool keep, string[] extra)
+        internal static byte[] HeadBytes(int code, string type, long length, bool keep, string[] extra)
         {
             StringBuilder h = new StringBuilder();
             h.Append("HTTP/1.1 ").Append(code).Append(' ').Append(Reason(code)).Append("\r\n");

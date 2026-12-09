@@ -443,7 +443,7 @@ export function bars(out) {
 }
 
 /* ---------- small sounds (love, unlock, lock) - only while the music is on ---------- */
-const EAR = { love: [[79, 0], [86, .09]], unlock: [[67, 0], [71, .08], [74, .16], [79, .24]], lock: [[79, 0], [74, .09], [67, .18]] };
+const EAR = { page: [[84, 0], [91, .05]], love: [[79, 0], [86, .09]], unlock: [[67, 0], [71, .08], [74, .16], [79, .24]], lock: [[79, 0], [74, .09], [67, .18]] };
 const earCache = {};
 export function earcon(name) {
   if (!ac || !st.playing || st.muted || !EAR[name]) return;

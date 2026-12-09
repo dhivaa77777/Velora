@@ -25,7 +25,7 @@ namespace SecureFolder
                 foreach (string d in Directory.GetDirectories(root))
                 {
                     string n = Path.GetFileName(d);
-                    if (Skip(d, n)) continue;
+                    if (Skip(d, n) || HiddenSub(n)) continue;                  // 5.1.1: a subfolder unticked in Settings > Gallery folders
                     muses.Add(d);
                 }
                 muses.Sort(StringComparer.OrdinalIgnoreCase);
@@ -42,7 +42,9 @@ namespace SecureFolder
                 for (int i = 0; i < found.Count; i++) { byPath[found[i].Path] = i; byKey[found[i].Key] = i; }
                 Rebuild();
             }
-            if (store != null)
+            // 5.1.1: while a subfolder is left out of the gallery (Settings > Gallery folders) its photos are NOT gone - the
+            // tidy-up waits, so their copies and details (hearts, colours) are still there when the subfolder is ticked again
+            if (store != null && hiddenSubs.Count == 0)
             {
                 store.Keep(found.ConvertAll(p => p.Rel));
                 store.PruneCopies(found.ConvertAll(p => p.Key));
@@ -52,8 +54,19 @@ namespace SecureFolder
         }
 
         /// <summary>
+        /// 5.1: how many photos the warm-up prepares at the same time: half the CPU threads, at most 6 (12 threads -> 6).
+        /// Measured on the owner's laptop (300 made-up photos, 480 px copies): 1 at a time 32 photos/s, 6 at a time 171/s.
+        /// Making copies in the window with the graphics chip was measured too and was SLOWER (27/s: unpacking a JPEG is the
+        /// slow part and the graphics chip does not do it), so copies stay on the CPU. Page requests still come first: each
+        /// worker waits while a page waits, and the encoders limit (cores - 1) leaves room for the pages.
+        /// </summary>
+        /// 5.1: also at most one per GB of free memory (Machine.Workers), checked each time a warm-up starts.
+        internal static int WarmWorkers { get { long total, free; Machine.Memory(out total, out free); return Machine.Workers(Environment.ProcessorCount, free); } }
+
+        /// <summary>
         /// Idle-time warm-up: makes each photo's small copy (kept in .velora, so the next visit is instant) and measures
         /// its colour and fingerprint (for colour views and the duplicate finder). Already-known photos are skipped.
+        /// 5.1: several photos at once (WarmWorkers); the library is re-published at most every 2 s while it runs.
         /// </summary>
         private int Warm()
         {
@@ -61,29 +74,52 @@ namespace SecureFolder
             lock (scanLock) for (int i = 0; i < photos.Count; i++) if (!photos[i].Gone && (!photos[i].HasHash || photos[i].Color.Length == 0)) todo.Add(i);
             if (todo.Count == 0) return 0;
             warmTotal = todo.Count; warmDone = 0;
-            int sinceRebuild = 0;
-            foreach (int id in todo)
+            int next = -1;
+            long lastRebuild = DateTime.UtcNow.Ticks;
+            object rebuildGate = new object();
+            ThreadStart work = () =>
             {
-                if (closed) return todo.Count;
-                Photo p; lock (scanLock) { if (id >= photos.Count) continue; p = photos[id]; }
-                if (p.Gone) { warmDone++; continue; }
-                for (int w = 0; w < 200 && PageWaiting && !closed; w++) Thread.Sleep(25);   // a page is waiting for a photo: it goes first
-                try
+                for (;;)
                 {
-                    string type;
-                    byte[] small = Copy(id, p, SmallPx, out type, true);
-                    if (small != null)
+                    int at = Interlocked.Increment(ref next);
+                    if (at >= todo.Count || closed) return;
+                    int id = todo[at];
+                    Photo p; lock (scanLock) { if (id >= photos.Count) continue; p = photos[id]; }
+                    if (p.Gone) { Interlocked.Increment(ref warmDone); continue; }
+                    for (int w = 0; w < 200 && PageWaiting && !closed; w++) Thread.Sleep(25);   // a page is waiting for a photo: it goes first
+                    try
                     {
-                        string color; ulong hash;
-                        LibraryStore.Analyse(small, out color, out hash);
-                        p.Color = color; p.Hash = hash; p.HasHash = true;
-                        if (store != null) store.Put(p.Rel, ToEntry(p));
+                        string type;
+                        byte[] small = Copy(id, p, SmallPx, out type, true);
+                        if (small != null)
+                        {
+                            string color; ulong hash;
+                            LibraryStore.Analyse(small, out color, out hash);
+                            p.Color = color; p.Hash = hash; p.HasHash = true;
+                            if (store != null) store.Put(p.Rel, ToEntry(p));
+                        }
+                    }
+                    catch (Exception ex) { Program.Trace("warm " + p.Key + ": " + ex.Message); }
+                    Interlocked.Increment(ref warmDone);
+                    // re-publish the library (colours, look-alikes) now and then - one worker at a time, at most every 2 s
+                    long now = DateTime.UtcNow.Ticks;
+                    if (now - Interlocked.Read(ref lastRebuild) >= TimeSpan.TicksPerSecond * 2 && Monitor.TryEnter(rebuildGate))
+                    {
+                        try { Interlocked.Exchange(ref lastRebuild, now); lock (scanLock) if (!closed) Rebuild(false); if (store != null) store.Flush(); }
+                        finally { Monitor.Exit(rebuildGate); }
                     }
                 }
-                catch (Exception ex) { Program.Trace("warm " + p.Key + ": " + ex.Message); }
-                warmDone++;
-                if (++sinceRebuild >= 60) { sinceRebuild = 0; lock (scanLock) if (!closed) Rebuild(false); if (store != null) store.Flush(); }
+            };
+            int n = Math.Min(WarmWorkers, todo.Count);
+            List<Thread> workers = new List<Thread>();
+            for (int i = 1; i < n; i++)
+            {
+                Thread t = new Thread(work) { IsBackground = true, Name = "GalleryWarm" + i, Priority = ThreadPriority.Lowest };
+                t.Start(); workers.Add(t);
             }
+            work();                                                      // this thread is worker 0
+            foreach (Thread t in workers) t.Join();
+            if (closed) return todo.Count;
             lock (scanLock) if (!closed) Rebuild();
             if (store != null) store.Flush();
             return todo.Count;
@@ -105,6 +141,25 @@ namespace SecureFolder
                 if (id < 0 || id >= photos.Count || photos[id].Gone) { id = -1; return null; }
                 return photos[id];
             }
+        }
+
+        /// <summary>The same rule for Settings > Gallery folders (GalleryChoice.Subfolders).</summary>
+        internal static bool SkipFolder(string path, string name) { return Skip(path, name); }
+
+        // ---- 5.1.1: subfolders left out of the gallery (GalleryChoice) ----
+        private volatile HashSet<string> hiddenSubs = new HashSet<string>(StringComparer.Ordinal);
+        /// <summary>The id the choices are kept under (the folder's id; the dev host gives its sample folders' ids).</summary>
+        public string ChoiceId;
+        private bool HiddenSub(string top) { HashSet<string> h = hiddenSubs; return h.Count > 0 && h.Contains(GalleryChoice.SubKey(top)); }
+        private void LoadChoice() { hiddenSubs = GalleryChoice.Skipped(ChoiceId ?? Http.FolderId(root)); }
+
+        /// <summary>A subfolder was ticked or unticked in Settings: the gallery reads the folder again (photos leave or come back).</summary>
+        public void ReloadChoice()
+        {
+            if (closed || gate) return;
+            LoadChoice();
+            Thread t = new Thread(Scan) { IsBackground = true, Name = "GalleryRescan", Priority = ThreadPriority.BelowNormal };
+            t.Start();
         }
 
         private static bool Skip(string path, string name)
@@ -244,7 +299,11 @@ namespace SecureFolder
             }
             sb.Append("],\"favs\":[");
             List<string> f = store != null ? store.Favs() : new List<string>();
-            for (int i = 0; i < f.Count; i++) { if (i > 0) sb.Append(','); sb.Append('"').Append(f[i]).Append('"'); }
+            // 5.1.1: only hearts of photos the gallery shows (a heart on a photo in a subfolder left out stays saved, unseen)
+            HashSet<string> shown = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Photo p in list) if (!p.Gone) shown.Add(p.Key);
+            int nf = 0;
+            for (int i = 0; i < f.Count; i++) { if (!shown.Contains(f[i])) continue; if (nf++ > 0) sb.Append(','); sb.Append('"').Append(f[i]).Append('"'); }
             sb.Append("],\"dups\":[");
             List<List<string>> groups = LibraryStore.Duplicates(hashes, 4);
             for (int g = 0; g < groups.Count; g++)

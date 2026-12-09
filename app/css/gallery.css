@@ -81,10 +81,10 @@ img.fade.in { opacity: 1; }
 .gm { position: relative; display: block; width: 100%; margin: 0 0 var(--s3); padding: 0; border: 0; border-radius: var(--r-md); overflow: hidden; cursor: zoom-in; break-inside: avoid; }
 .gm img { width: 100%; height: 100%; object-fit: cover; transition: transform var(--d-slow) var(--ease-out), opacity var(--d-slow); }
 .gm:hover img { transform: scale(1.04); }
-.fav-mark { position: absolute; top: 8px; right: 10px; color: var(--blush); font-style: normal; display: grid; filter: drop-shadow(0 1px 5px rgba(0,0,0,.6)); }
+.fav-mark { position: absolute; top: 8px; right: 10px; color: var(--love); font-style: normal; display: grid; filter: drop-shadow(0 1px 5px rgba(0,0,0,.6)); }
 .fav-mark .ico { width: 18px; height: 18px; }
 .fav-name { position: absolute; left: 10px; bottom: 8px; color: #fff; font-size: var(--t-sm); font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
-.big-heart { color: var(--blush); display: grid; place-items: center; } .big-heart .ico { width: 64px; height: 64px; }
+.big-heart { color: var(--love); display: grid; place-items: center; } .big-heart .ico { width: 64px; height: 64px; }
 .sentinel { height: 1px; }
 
 /* viewer */
@@ -119,9 +119,9 @@ img.fade.in { opacity: 1; }
 .vbtn, .heart { min-width: 44px; height: 44px; border-radius: var(--r-pill); border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.08); color: #fff; font-size: 1.125rem; cursor: pointer; padding: 0 14px; display: inline-grid; place-items: center; }
 a.vbtn { text-decoration: none; }
 .vbtn .ico, .heart .ico { width: 22px; height: 22px; }
-.heart.on .ico { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--blush) 70%, transparent)); }
+.heart.on .ico { filter: drop-shadow(0 0 8px color-mix(in srgb, var(--love) 70%, transparent)); }
 .vbtn:hover, .heart:hover { background: rgba(255,255,255,.16); }
-.heart.on { color: var(--blush); }
+.heart.on { color: var(--love); }
 .v-info { position: absolute; top: 60px; right: 16px; display: none; gap: 4px; padding: var(--s4); border-radius: var(--r-md); background: rgba(0,0,0,.6); backdrop-filter: blur(12px); font-size: var(--t-sm); max-width: 280px; }
 .show-info .v-info { display: grid; }
 .save-menu { position: absolute; right: 16px; bottom: 120px; display: grid; gap: var(--s2); padding: var(--s4); border-radius: var(--r-md); background: var(--surface-1); color: var(--text); border: 1px solid var(--line-strong); box-shadow: var(--shadow-2); }
@@ -140,7 +140,7 @@ a.vbtn { text-decoration: none; }
 .f-name { color: #fff; font: 400 var(--t-xl) var(--font-display); text-decoration: none; }
 .f-side { position: absolute; right: 14px; bottom: calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 10px; }
 .f-open { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35); color: #fff; cursor: pointer; display: grid; place-items: center; } .f-open .ico { width: 20px; height: 20px; }
-.f-pop { position: absolute; font-size: 7.5rem; color: var(--blush); opacity: 0; pointer-events: none; font-style: normal; }
+.f-pop { position: absolute; font-size: 7.5rem; color: var(--love); opacity: 0; pointer-events: none; font-style: normal; }
 .f-pop.go { animation: pop-heart .8s var(--ease-spring); }
 @keyframes pop-heart { 0% { opacity: 0; transform: scale(.4); } 30% { opacity: .95; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1.3); } }
 @media (max-width: 760px) { .feed { height: calc(100vh - 64px - env(safe-area-inset-bottom)); } .f-card { height: calc(100vh - 64px - env(safe-area-inset-bottom)); } }
@@ -161,6 +161,7 @@ a.vbtn { text-decoration: none; }
 .wt.flip { transform: rotateY(90deg); }
 .wt img { width: 100%; height: 100%; object-fit: cover; }
 .wt span { position: absolute; left: 8px; bottom: 6px; color: #fff; font-size: var(--t-2xs); font-weight: 600; text-shadow: 0 1px 4px rgba(0,0,0,.8); opacity: 0; transition: opacity var(--d-fast); }
+.wt span:hover { text-decoration: underline; cursor: pointer; }
 .wt:hover span, .wt:focus-visible span { opacity: 1; }
 
 /* orbit */
@@ -266,7 +267,7 @@ a.vbtn { text-decoration: none; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .wait-note { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: var(--z-toast); display: flex; gap: var(--s3); align-items: center; padding: var(--s3) var(--s5); border-radius: var(--r-pill); background: var(--surface-3); border: 1px solid var(--line-strong); box-shadow: var(--shadow-2); }
 .spin { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--line-strong); border-top-color: var(--acc); animation: spin .8s linear infinite; }
-.spark { position: fixed; z-index: var(--z-toast); pointer-events: none; color: var(--blush); display: grid; animation: spark var(--d) var(--ease-out) forwards; }
+.spark { position: fixed; z-index: var(--z-toast); pointer-events: none; color: var(--love); display: grid; animation: spark var(--d) var(--ease-out) forwards; }
 @keyframes spark { to { transform: translate(var(--dx), var(--dy)) rotate(var(--rot)); opacity: 0; } }
 .g-tab { display: inline-flex; align-items: center; gap: 6px; }
 button.g-tab { background: none; font: 600 var(--t-sm) var(--font-ui); cursor: pointer; }
@@ -318,7 +319,7 @@ button.g-tab { background: none; font: 600 var(--t-sm) var(--font-ui); cursor: p
 .deck-chip { width: 38px; height: 38px; border-radius: 50%; overflow: hidden; border: 2px solid var(--blush); box-shadow: 0 0 14px -2px var(--blush); animation: chip-in .45s var(--ease-spring) both; }
 .deck-chip img { width: 100%; height: 100%; object-fit: cover; }
 @keyframes chip-in { from { transform: scale(.2) translateY(-30px); opacity: 0; } }
-.deck-count { text-align: center; } .deck-count .ico { width: 13px; height: 13px; vertical-align: -2px; color: var(--blush); }
+.deck-count { text-align: center; } .deck-count .ico { width: 13px; height: 13px; vertical-align: -2px; color: var(--love); }
 .deck-end { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 10px; border-radius: 24px; border: 1px dashed var(--line-strong); }
 
 /* ---------- hold to peek ---------- */

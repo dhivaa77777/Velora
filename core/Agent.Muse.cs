@@ -16,6 +16,7 @@ namespace SecureFolder
         /// <summary>Dashboard / tray "Open Muse": asks the Open password if it is locked, then opens the Muse Door in the browser.</summary>
         public void OpenMuse(FolderInfo f)
         {
+            if (RefusedWhileResting()) return;                               // 5.1 battery rest
             Guarded g = guarded.Find(x => x.Root.Equals(f.FolderPath, StringComparison.OrdinalIgnoreCase));
             if (g == null || g.Missing) return;
             if (g.Authorized) { StartMuse(g); return; }
@@ -34,6 +35,7 @@ namespace SecureFolder
         /// <summary>Plugs an unlocked folder's gallery into the Velora server (or shows it again). While it is open the folder counts as in use.</summary>
         private void StartMuse(Guarded g)
         {
+            if (GalleryRefused(g)) return;                               // 5.1.1: its pictures are not in the gallery (GalleryChoice)
             EnsureServer();
             VeloraServer srv = server;
             if (srv == null) { Notify("Velora's app could not start, so the gallery cannot open.", ToolTipIcon.Error); return; }
@@ -45,6 +47,7 @@ namespace SecureFolder
             CloseMuse(muse != null ? "The gallery was opened for another folder." : null);   // one gallery at a time
             MuseDoor d = null;
             d = new MuseDoor(g.Root, g.Info.Name, Path.GetTempPath(), paths => MuseAskSave(g, d, paths));
+            d.ChoiceId = Http.FolderId(g.Root);
             d.Phone = phone;
             d.MarkActiveNow();                 // the idle clock starts now: a folder opened from a phone while the PC has been idle for hours
                                                 // must not be auto-locked at the next heartbeat (the PC's keyboard and mouse say "idle")

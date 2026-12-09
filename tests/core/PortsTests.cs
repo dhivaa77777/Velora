@@ -33,8 +33,8 @@ namespace VeloraTests
         {
             // install.ps1 keeps an existing ports.txt and chooses free ports only on a new PC; update.ps1 never writes it
             string repo = Path.GetFullPath(Path.Combine(Runner.SourceDir, "..", ".."));
-            string install = File.ReadAllText(Path.Combine(repo, "install.ps1"));
-            string update = File.ReadAllText(Path.Combine(repo, "update.ps1"));
+            string install = File.ReadAllText(Path.Combine(repo, "scripts", "install.ps1"));
+            string update = File.ReadAllText(Path.Combine(repo, "scripts", "update.ps1"));
             Runner.True(install.Contains("ports.txt") && install.Contains("Find-FreePort"), "the installer writes ports.txt with free ports");
             Runner.True(!update.Contains("ports.txt") || update.Contains("keeps ports.txt"), "an update leaves ports.txt alone");
         }

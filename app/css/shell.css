@@ -100,3 +100,9 @@
   .opt { min-height: 56px; font-size: var(--t-md, 1rem); }
 }
 :root[data-motion="off"] .scrim > .dialog { transition: none; }
+
+/* 5.2.1: the phone password box - a small logo, so the password field is never pushed behind the keyboard
+   (before, the 512px picture filled the whole sheet). When the keyboard is up (short screen) the logo goes away. */
+.dialog .tp-mark { width: 64px; height: 64px; margin: 0 auto var(--s3); }
+@media (max-width: 760px) { .dialog .tp-mark { width: 44px; height: 44px; margin-bottom: var(--s2); } }
+@media (max-height: 560px) { .dialog .tp-mark { display: none; } }

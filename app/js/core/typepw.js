@@ -61,7 +61,7 @@ export function typePassword(f) {
     }
 
     const form = h('form', { onsubmit: submit, autocomplete: 'off', novalidate: 'novalidate' },
-      mark('locked'), h('h2#tp-t', 'Open ' + f.name),
+      mark('locked', 'tp-mark'), h('h2#tp-t', 'Open ' + f.name),
       h('p.muted', 'Type the folder’s password here. It travels only to your laptop over your own encrypted hotspot and is never saved on this phone.'),
       h('div.field', { style: { marginTop: '14px' } }, input), msg,
       h('p.small.muted', 'Careful: 3 wrong passwords in a row lock Windows on the laptop and lock this folder for 1 hour.'),

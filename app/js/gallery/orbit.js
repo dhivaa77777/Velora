@@ -10,6 +10,7 @@ import { h, icon } from '../core/dom.js';
 import { onLeave } from '../core/router.js';
 import { S, isSheet, photosOf, shuffle, display, src, tierFor, ref } from './lib.js';
 import { tint, reduced } from './fx.js';
+import * as Gpu from '../core/gpu.js';                                // 5.1: the GPU support engine
 import { musicFor } from './music.js';
 
 const phoneLike = () => innerWidth < 700;
@@ -116,7 +117,7 @@ export function page(root, _arg, ctx) {
         st.transform = `translate(${cx + x + now.x * (4 + depth * 14)}px,${cy + y + now.y * (3 + depth * 10)}px) translate(-50%,-50%) scale(${s.toFixed(3)})`;
         st.opacity = (.35 + depth * .65).toFixed(3);
         st.zIndex = depth > .5 ? 600 + Math.round(depth * 100) : 100 + Math.round(depth * 100);   // the sun sits at 400
-        st.filter = depth < .3 ? `blur(${((.3 - depth) * 5).toFixed(1)}px) saturate(.8)` : '';
+        st.filter = depth < .3 && Gpu.blur() ? `blur(${((.3 - depth) * 5).toFixed(1)}px) saturate(.8)` : '';
       }
     }
   }

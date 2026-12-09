@@ -1,62 +1,90 @@
 # Velora
 
-Velora keeps chosen folders on your Windows PC **locked**, and shows your photos as a private gallery: on the PC, and on your own phone over your own hotspot. It is a desktop app for **Windows 10 and 11**. Everything stays on the PC. Velora makes no outgoing internet connection, has no accounts and no cloud, and collects no data (see [docs/PRIVACY.md](docs/PRIVACY.md)).
+**Lock folders on your Windows PC, and see their photos as a private gallery on the PC and on your own phone.**
 
-## What it does
-* **Lock a folder:** its files move into a hidden vault that only Velora's SYSTEM helper can open, and only with the folder's password. File Explorer, search, other programs and other Windows accounts see nothing.
-* **Encrypt while locked** (optional, for folders up to 2 GB / 20,000 files): AES-256, with a key protected by your password. This also protects against an administrator or someone who takes out the disk.
-* **Gallery ("Muse")** for an open folder: days, moments, people, slideshows, music played on the device (no files, no streaming), and optionally your own songs from a music folder on the PC.
-* **Phone:** pair your phone once (QR code, then Yes on the PC). After that the phone can view open folders over HTTPS. This works only on networks you marked **Private** (your phone's hotspot), never on public Wi-Fi.
+Velora is a free, open-source app for **Windows 10 and 11**. Everything stays on your PC: there are no accounts and no cloud, nothing is collected, and the app never connects to the internet.
+
+---
+
+## Start here
+| I want to… | Go to |
+|---|---|
+| Install Velora | [Install in 3 steps](#install-in-3-steps) |
+| Learn how to use every part of it | **[HOW-TO-USE.md](HOW-TO-USE.md)**, the full guide |
+| Know what it protects against | [Security in short](#security-in-short) and [docs/PRIVACY.md](docs/PRIVACY.md) |
+| Update or remove it | [Update and uninstall](#update-and-uninstall) |
+| Know what I may do with the code | [License](#license) |
+
+## What Velora does
+* **Locks a folder.** Its files move into a hidden vault that only Velora's helper (running as SYSTEM) can open, and only with the folder's password. File Explorer, search, other programs and other Windows accounts see nothing.
+* **Encrypts while locked (optional).** AES-256 encryption, with the key protected by your password. This keeps the files safe even from a Windows administrator, or from someone who takes out the disk.
+* **Shows a private gallery.** Open folders become a photo gallery with many ways to browse: Moments, Swipe, Timeline, Wall, Canvas, Memory book and more. Music is made on the device, or you can play your own songs.
+* **Works on your phone.** Pair the phone once with a QR code. It can then view your open folders over your own phone's hotspot, encrypted. This works only on Private networks, never on public Wi-Fi.
+* **Looks the way you like.** Dark, Light or System theme, six accent colours, and the Glacier and Neon looks.
 
 ## What you need
-* Windows 10 or 11 (64-bit), with an administrator account for the install
-* Windows PowerShell 5.1 and .NET Framework 4.x (both are part of Windows)
-* Microsoft Edge WebView2 Runtime (part of Windows 11; on Windows 10 it comes with Microsoft Edge)
+* Windows 10 or 11 (64-bit), and an account that can approve administrator changes
+* Nothing else to download. Windows PowerShell 5.1, .NET Framework 4.x and the Microsoft Edge WebView2 Runtime are already part of Windows (on Windows 10, WebView2 comes with Edge)
+* For the phone: any phone with a hotspot and a modern browser
 
-There is nothing to build. Velora's C# code (`core/`) is compiled in memory on each start by the compiler built into Windows, so it is not blocked as an unsigned program.
+## Install in 3 steps
+1. Choose **Code → Download ZIP** on this page and unzip it (right-click → **Extract All**).
+2. Double-click **`Install Velora.cmd`**. When Windows asks for administrator approval, choose **Yes**.
+3. Velora opens. From now on it is in the Start menu as **Velora** and starts when you sign in.
 
-## Install
-**The full step-by-step manual is [USER-GUIDE.md](USER-GUIDE.md).** In short:
-1. Download this repository (**Code → Download ZIP**, then unzip).
-2. Double-click **`Install Velora.cmd`**. Windows asks once for administrator approval: choose **Yes**.
-3. Velora opens. It is also in the Start menu as **Velora**.
+Then read **[HOW-TO-USE.md](HOW-TO-USE.md)** to protect your first folder.
 
-There is no `.exe`, on purpose. Windows (Smart App Control, SmartScreen) blocks unsigned programs, so Velora is plain source that Windows compiles itself; every line can be read. The three `.cmd` files only run the matching script in this folder: `install.ps1`, `update.ps1`, `uninstall.ps1`. From PowerShell you can also run:
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
-```
+<details>
+<summary>What the installer does, exactly</summary>
 
-What the installer does:
-* puts the program in `C:\Program Files\SecureFolder` and its settings in `C:\ProgramData\SecureFolder`;
-* creates two scheduled tasks: `\SecureFolder\Helper`, which runs as SYSTEM at start-up and owns the vaults, and `\SecureFolder\Agent`, which runs as you at sign-in;
-* **chooses two free local ports** and writes them to `ports.txt` in the program folder: one for the app (127.0.0.1 only) and one for the phone. It uses 8765 / 8766 when they are free, otherwise the next free ones. The ports never change after that, so a paired phone keeps working;
-* adds a firewall rule for the phone port that applies to Private networks and devices on the same network only. The phone door stays off until you switch **Phones** on in Velora.
+* puts the program in `C:\Program Files\SecureFolder` and its settings in `C:\ProgramData\SecureFolder` (Velora keeps the older SecureFolder name for its folders and tasks, so an older install updates in place);
+* creates two scheduled tasks: `\SecureFolder\Helper` (SYSTEM, at start-up; it owns the vaults) and `\SecureFolder\Agent` (you, at sign-in; the window and tray icon);
+* chooses **two free local ports** and saves them in `ports.txt`: one for the app (127.0.0.1 only) and one for the phone. It uses 8765 / 8766 when they are free. The ports never change afterwards, so paired phones keep working;
+* adds a firewall rule for the phone port, limited to **Private networks and the same network**. The phone connection stays off until you switch it on in Velora;
+* if anything fails, removes everything it added.
 
-If anything fails during a new install, everything the installer added is removed again.
+To try the installer without changing anything: `powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\install.ps1 -DryRun C:\some\empty\folder`
+</details>
 
-To try the installer without changing anything, run `.\install.ps1 -DryRun C:\some\empty\folder`.
+**Why there is no `.exe`:** Windows (Smart App Control and SmartScreen) blocks unsigned programs. So Velora is plain source code that Windows compiles in memory each time it starts, and anyone can read every line. The three `.cmd` files just run the matching script in the `scripts` folder.
 
 ## Update and uninstall
-* **Update:** download the new version and double-click `Update Velora.cmd` (or run `update.ps1`). It keeps a checked backup of the installed copy and keeps your ports and paired phones. If an update is cut off (a crash or power cut), the next start puts the backup back.
-* **Uninstall:** double-click `Uninstall Velora.cmd` (or run `uninstall.ps1`). It first puts every locked folder's files back, and removes nothing if any folder cannot be restored.
+* **Update:** download the new version, unzip it and double-click **`Update Velora.cmd`**. Your folders stay locked, a checked backup of the old version is made, and your ports and paired phones are kept. If the PC loses power during the update, the backup is put back by itself.
+* **Uninstall:** double-click **`Uninstall Velora.cmd`**. Every protected folder's files are put back **first**, and if any folder cannot be put back, nothing is removed.
 
-## Security model, in short
+## Security in short
 * A lock stops your everyday account, every program running as you, other Windows accounts and unpaired phones.
-* A lock **without encryption** does not stop a Windows administrator who takes ownership of the files, or someone who reads the disk from another system. Use **Encrypt the files while locked** for that. Each folder page in Velora shows "Encrypted" or "Not encrypted".
-* Velora never stores a password, only a salted check of it. If you forget the password and recovery is off, an encrypted folder cannot be opened again.
-* Blocked networks: Velora never opens the phone door on a network whose name contains a blocked word (one per line in `blocked-words.txt` in the program folder, which only an administrator can change) or ends in `.edu`.
+* A lock **without encryption** does not stop a Windows administrator who takes ownership of the files, or someone who reads the disk from another system. Turn on **Encryption** for that. Each folder's page says plainly whether it is encrypted.
+* Velora never stores a password, only a salted check of it. 3 wrong passwords in a row lock the folder for an hour.
+* If you forget the password of an encrypted folder and have no recovery code, nobody can open it, not even Velora.
+* The phone connection never opens on public networks, or on networks whose name contains a blocked word.
 
-The details are in [docs/PRIVACY.md](docs/PRIVACY.md).
+Full details: [docs/PRIVACY.md](docs/PRIVACY.md).
+
+## What is where
+| Item | What it is |
+|---|---|
+| `Install Velora.cmd`, `Update Velora.cmd`, `Uninstall Velora.cmd` | Double-click these. |
+| `HOW-TO-USE.md` | The full guide to using Velora. |
+| `scripts\` | The PowerShell scripts the `.cmd` files run (`install.ps1`, `update.ps1`, `uninstall.ps1`, `rollback.ps1`, `gpu-check.ps1`) and the launcher (`Velora.ps1`, `SecureFolder.ps1`). |
+| `core\` | The C# engine: vault, helper, local server and the Windows windows. |
+| `app\` | The web interface, for the PC window and the phone. |
+| `assets\` | Logo and icons. |
+| `lib\` | Microsoft WebView2 (the window's browser engine). |
+| `tests\`, `tools\` | Tests and developer scripts. |
+| `docs\` | Privacy and developer notes. |
+| `LICENSE`, `LICENSE-DETAILS.md` | The MIT License, and what it means in plain words. |
 
 ## For developers
-See [docs/DEV.md](docs/DEV.md): core tests (`tools\test-core.ps1`), browser tests on a dev server with made-up folders (`tools\dev-server.ps1`, port 8790), and update dry runs (`tools\test-update.ps1`). Tests only use throwaway folders under `%TEMP%` and never touch a real protected folder.
+See [docs/DEV.md](docs/DEV.md):
+* core tests: `tools\test-core.ps1`
+* browser tests on a dev server with made-up folders: `tools\dev-server.ps1`, port 8790
+* update dry runs: `tools\test-update.ps1`
 
-`lib/webview2/` holds Microsoft's signed WebView2 files from the WebView2 SDK, redistributed as the SDK allows. The Roboto Flex font in `app/fonts/` is under the SIL Open Font License (`app/fonts/OFL.txt`).
+Tests only use throwaway folders under `%TEMP%` and never touch a real protected folder.
 
 ## License
-Velora is free and open source under the [MIT License](LICENSE): anyone may use, copy, change and share it, as long as the copyright and license note stay with it. It comes with no warranty. Microsoft's WebView2 files and the Roboto Flex font keep their own licenses (see above).
+Velora is free and open source under the **[MIT License](LICENSE)**. You may use, copy, change and share it, including commercially, as long as the copyright and license note stay with it. It comes with no warranty. Plain-language details and the third-party parts (Microsoft WebView2, the Roboto Flex font) are in **[LICENSE-DETAILS.md](LICENSE-DETAILS.md)**.
 
 ## Contributors
-1. **[dhivaa77777](https://github.com/dhivaa77777)**: owner
-2. **[dhivaa-2004](https://github.com/dhivaa-2004)**
-3. **Claude** (Anthropic's AI model, through Claude Code): co-author of the code; marked as co-author on each commit
+* **[dhivaa77777](https://github.com/dhivaa77777)**: owner

@@ -13,9 +13,28 @@ namespace VeloraDev
     {
         sealed class F { public string Id, Name, State; public bool Hard, Enc, Hide, Rec; public int Auto = -1, Wrong; public long Last, Out, Tamper; }
 
-        sealed class Host : IVeloraHost
+        sealed class Host : IVeloraHost, IGalleryFolders
         {
             public VeloraServer Server;
+            MuseDoor current;                                            // the sample gallery that is mounted now
+            void MountSample(F f)
+            {
+                if (Server.GalleryFolder == f.Id || !GalleryChoice.Shows(f.Id)) return;   // 5.1.1: a folder kept out of the gallery never mounts
+                MuseDoor d = new MuseDoor(SampleGallery(), f.Name, Path.GetTempPath());   // sample photos only
+                d.ChoiceId = f.Id;
+                d.StartMounted(Server.Port);
+                Server.Mount(d, f.Id); current = d;
+            }
+            // 5.1.1 Settings > Gallery folders: an open sample folder lists the sample gallery's subfolders
+            public List<string[]> GalleryFolders()
+            {
+                lock (folders) return folders.ConvertAll(f => new[] { f.Id, f.Name, f.State, f.State == "open" ? SampleGallery() : null });
+            }
+            public void GalleryChoiceChanged(string id)
+            {
+                if (Server.GalleryFolder != id) return;
+                if (!GalleryChoice.Shows(id)) Server.Unmount(); else if (current != null) current.ReloadChoice();
+            }
             readonly List<F> folders = new List<F>();
             public Host()
             {
@@ -32,7 +51,7 @@ namespace VeloraDev
                     for (int i = 0; i < folders.Count; i++)
                     {
                         F f = folders[i]; if (i > 0) sb.Append(',');
-                        sb.Append("{\"id\":\"" + f.Id + "\",\"name\":" + Http.Json(f.Name) + ",\"state\":\"" + f.State + "\",\"gallery\":" + (Server.GalleryFolder == f.Id ? "true" : "false")
+                        sb.Append("{\"id\":\"" + f.Id + "\",\"name\":" + Http.Json(f.Name) + ",\"state\":\"" + f.State + "\",\"gallery\":" + (Server.GalleryFolder == f.Id ? "true" : "false") + ",\"inGallery\":" + B(GalleryChoice.Shows(f.Id))
                             + ",\"hardened\":" + B(f.Hard) + ",\"encrypted\":" + B(f.Enc) + ",\"hidden\":" + B(f.Hide) + ",\"recovery\":" + B(f.Rec) + ",\"autoLock\":" + f.Auto
                             + ",\"securing\":\"\",\"lastOpened\":" + f.Last + ",\"wrongSinceOpened\":" + f.Wrong + ",\"attemptsLeft\":" + (3 - Math.Min(2, f.Wrong)) + ",\"lockedOutUntil\":" + f.Out + ",\"tamperRepaired\":" + f.Tamper + "}");
                     }
@@ -67,12 +86,7 @@ namespace VeloraDev
                     f.State = "open"; f.Wrong = 0; f.Last = now;
                 }
                 Thread.Sleep(600);                                         // a real folder takes a moment
-                if (Server.GalleryFolder != f.Id)
-                {
-                    MuseDoor d = new MuseDoor(SampleGallery(), f.Name, Path.GetTempPath());   // sample photos only
-                    d.StartMounted(Server.Port);
-                    Server.Mount(d, f.Id);
-                }
+                MountSample(f);
                 Console.WriteLine("  [no window] " + f.Name + " opened from the phone " + phoneName);
                 Server.Changed();
                 return PhoneOpenResult.Of("allowed", "");
@@ -88,12 +102,7 @@ namespace VeloraDev
                     if (p.Kind == "open" && f != null)
                     {
                         lock (folders) { f.State = "open"; f.Wrong = 0; f.Last = (DateTime.UtcNow.Ticks - 621355968000000000L) / 10000; }
-                        if (Server.GalleryFolder != f.Id)
-                        {
-                            MuseDoor d = new MuseDoor(SampleGallery(), f.Name, Path.GetTempPath());   // sample photos only
-                            d.StartMounted(Server.Port);
-                            Server.Mount(d, f.Id);
-                        }
+                        MountSample(f);
                     }
                     string data = p.Kind == "activity" ? Activity(f) : null;
                     p.Finish("allowed", "", data);
@@ -188,6 +197,9 @@ namespace VeloraDev
         {
             // "On this day": three sample photos dated today, 1 / 2 / 3 years ago (sample files in %TEMP% only)
             string sample = SampleGallery();
+            // 5.1.1: the gallery-folder choices of the dev server live in a throwaway file (never the real %LOCALAPPDATA%\Velora\gallery.dat)
+            GalleryChoice.FileOverride = Path.Combine(Path.GetTempPath(), "velora-dev-gallery-choice.dat");
+            try { File.Delete(GalleryChoice.FileOverride); } catch { }
             string[] karina = Directory.GetFiles(Path.Combine(sample, "Karina"), "*.jpg"), winter = Directory.GetFiles(Path.Combine(sample, "Winter"), "*.jpg");
             Array.Sort(karina); Array.Sort(winter);
             File.SetLastWriteTime(karina[1], DateTime.Now.AddYears(-1)); File.SetLastWriteTime(karina[2], DateTime.Now.AddYears(-3)); File.SetLastWriteTime(winter[1], DateTime.Now.AddYears(-2));

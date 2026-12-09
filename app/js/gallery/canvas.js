@@ -13,6 +13,7 @@ import { onLeave } from '../core/router.js';
 import { prefs, setPref } from '../core/ui.js';
 import { S, on, photosOf, museOrder, isSheet, display, src, ref } from './lib.js';
 import { count, reduced } from './fx.js';
+import * as Gpu from '../core/gpu.js';                                // 5.1: the GPU support engine
 
 /* 4.5.2 - made for libraries of 10,000+ photos. THREE LEVELS OF DETAIL: far away every island is a cover card (a small mosaic of its photos, whole, in their own
    shapes, with the name and the count); as you zoom in the card melts into the island's rows; close up you see every photo. THREE LAYOUTS: People (an island each),
@@ -146,7 +147,7 @@ export function page(root, _arg, ctx) {
     h('p.muted.small.cv-hint', 'Drag to move · scroll to zoom · drag an island’s name to move it · click a photo to open it · double-click to zoom in · People / Time / Colour change how the photos are gathered')));
 
   const g = canvas.getContext('2d'), mg = mini.getContext('2d');
-  let cw = 800, chh = 500, dpr = Math.max(1, devicePixelRatio || 1);
+  let cw = 800, chh = 500, dpr = Gpu.sharpness(Math.max(1, devicePixelRatio || 1));
   const view = { x: world.w / 2, y: world.h / 2, z: .1 };
   let fitZ = .1, dirty = true, raf = 0, anim = null, vel = { x: 0, y: 0 }, hover = null, drag = null, locked = false;
   const innerWidthOf = () => cw, innerHeightOf = () => chh;
@@ -292,7 +293,7 @@ export function page(root, _arg, ctx) {
 
   /* ---- size ---- */
   const ro = new ResizeObserver(() => {
-    const r = stage.getBoundingClientRect(); cw = Math.max(320, Math.floor(r.width)); chh = Math.max(260, Math.floor(r.height)); dpr = Math.max(1, devicePixelRatio || 1);
+    const r = stage.getBoundingClientRect(); cw = Math.max(320, Math.floor(r.width)); chh = Math.max(260, Math.floor(r.height)); dpr = Gpu.sharpness(Math.max(1, devicePixelRatio || 1));
     canvas.width = Math.round(cw * dpr); canvas.height = Math.round(chh * dpr); canvas.style.width = cw + 'px'; canvas.style.height = chh + 'px';
     const first = fitZ === .1; fitZ = Math.min(cw / world.w, chh / world.h) * .92; if (first) { view.z = fitZ; view.x = world.w / 2; view.y = world.h / 2; } else clampView();
     dirty = true; schedule();

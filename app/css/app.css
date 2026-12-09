@@ -8,6 +8,11 @@
 }
 /* 16 px x Settings -> Text size. text-size-adjust stops Android from enlarging some paragraphs on its own. */
 html { font-size: calc(16px * var(--text-scale, 1)); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* 5.1.1 (owner): scrolling up past the top must not pull the page down and show an empty band (Edge's elastic bounce on
+   touchpads and touch screens); scroll areas inside the page keep their own scrolling */
+html, body { overscroll-behavior: none; }
+/* ... and a scroll area inside a page (the Swipe feed) does not bounce on its own either */
+.feed { overscroll-behavior: none; }
 body {
   margin: 0; min-height: 100vh; background: var(--bg-glow), var(--bg); background-attachment: fixed; color: var(--text);
   font: 400 var(--t-md)/var(--lh-body) var(--font-ui); -webkit-font-smoothing: antialiased; overflow-x: hidden;

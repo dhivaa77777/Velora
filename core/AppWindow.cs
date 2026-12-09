@@ -10,6 +10,7 @@ using System.Drawing;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 
@@ -25,8 +26,17 @@ namespace SecureFolder
 
         private readonly string origin, first;
         private readonly Action closed;
+        private readonly Func<string> renew;                 // 5.1: a fresh entry for this window (its old session ends) - for a graphics switch
+        private CoreWebView2Environment env;
         private CoreWebView2Controller controller;
         private CoreWebView2 web;
+        // 5.1 graphics (the GPU support engine, GpuEngine.cs): the chip this window draws with now, and a switch waiting for the page
+        private GpuDecision decision, target;
+        private string currentArgs = "";
+        private bool switching, pending;
+        private DateTime heard;
+        private System.Windows.Forms.Timer watch;                     // only: a page that does not answer a switch
+        private Action<GpuDecision> engineChanged;                   // listening to the GPU engine (GpuEngine.Changed)
 
         /// <summary>The folder holding WebView2Loader.dll + Microsoft.Web.WebView2.Core.dll, or null if WebView2 is not usable.</summary>
         public static string LibDir()
@@ -40,8 +50,22 @@ namespace SecureFolder
             return null;
         }
 
+        /// <summary>5.1 battery rest: is Velora's window open?</summary>
+        public static bool IsOpen { get { lock (sync) { AppWindow w = current; return (w != null && !w.IsDisposed) || (thread != null && thread.IsAlive); } } }
+
+        /// <summary>5.1 battery rest: closes Velora's window (on its own thread; the check afterwards sees whether it closed).</summary>
+        public static void CloseForRest()
+        {
+            AppWindow w; lock (sync) w = current;
+            if (w == null || w.IsDisposed) return;
+            try { w.BeginInvoke((Action)(() => { try { w.Close(); } catch { } })); } catch { }
+        }
+
         /// <summary>Opens the window at the entry link (or brings the open one forward and goes to <paramref name="route"/>). False = not possible here.</summary>
-        public static bool Show(string entryUrl, string route, Action onClosed)
+        public static bool Show(string entryUrl, string route, Action onClosed) { return Show(entryUrl, route, onClosed, null); }
+
+        /// <summary>As above; renewEntry gives a fresh entry link when the window must restart its browser part (graphics switch).</summary>
+        public static bool Show(string entryUrl, string route, Action onClosed, Func<string> renewEntry)
         {
             lock (sync)
             {
@@ -60,7 +84,7 @@ namespace SecureFolder
                     try
                     {
                         Application.EnableVisualStyles();
-                        using (AppWindow win = new AppWindow(entryUrl + (string.IsNullOrEmpty(route) ? "" : "&to=" + Uri.EscapeDataString(route)), onClosed))
+                        using (AppWindow win = new AppWindow(entryUrl + (string.IsNullOrEmpty(route) ? "" : "&to=" + Uri.EscapeDataString(route)), onClosed, renewEntry))
                         {
                             current = win;
                             Application.Run(win);
@@ -78,9 +102,10 @@ namespace SecureFolder
             }
         }
 
-        private AppWindow(string entryUrl, Action onClosed)
+        private AppWindow(string entryUrl, Action onClosed, Func<string> renewEntry)
         {
             first = entryUrl;
+            renew = renewEntry;
             Uri u = new Uri(entryUrl);
             origin = u.Scheme + "://" + u.Authority;
             closed = onClosed;
@@ -112,16 +137,41 @@ namespace SecureFolder
             Theme.ForceForeground(this);
             try
             {
+                decision = GpuEngine.Current;                              // 5.1: which graphics chip (the GPU support engine)
+                Program.Trace("app window: graphics " + decision.Mode + (decision.Chip != null ? " " + decision.Chip.Name : "") + " (" + decision.Reason + ")");
+                await StartWeb(first);
+            }
+            catch (Exception ex)
+            {
+                Program.Trace("app window: webview failed: " + ex);
+                MessageBox.Show(this, "Velora's window could not start (" + ex.Message + "). It will open in your browser instead.", "Velora");
+                Close();
+                return;
+            }
+            // 5.1: the GPU engine watches the charger / Energy saver / the owner's choice and tells this window when the chip changes
+            engineChanged = d => { try { BeginInvoke((Action)Recheck); } catch { } };
+            GpuEngine.Changed += engineChanged;
+            watch = new System.Windows.Forms.Timer { Interval = 3000 };
+            watch.Tick += (s, a) => Watch();
+            watch.Start();
+        }
+
+        /// <summary>Starts the browser part of the window on the chosen graphics chip and opens <paramref name="url"/>.</summary>
+        private async Task StartWeb(string url)
+        {
+            {
                 CoreWebView2EnvironmentOptions opt = new CoreWebView2EnvironmentOptions();
                 // LOCAL ONLY (docs/PRIVACY.md): this window talks to Velora on this PC and to nothing else.
                 opt.AreBrowserExtensionsEnabled = false;
                 opt.AllowSingleSignOnUsingOSPrimaryAccount = false;       // never signed in to a Microsoft account
                 opt.IsCustomCrashReportingEnabled = true;                 // crash reports stay on this PC (never sent to Microsoft)
                 opt.EnableTrackingPrevention = true;
-                opt.AdditionalBrowserArguments = LocalOnlyArguments;
+                currentArgs = (decision ?? GpuEngine.Current).Arguments;
+                opt.AdditionalBrowserArguments = LocalOnlyArguments + currentArgs;   // 5.1: the chosen graphics chip, or none (GpuEngine.cs)
                 string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Velora", "WebView");
                 Directory.CreateDirectory(data);
                 CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, data, opt);
+                this.env = env;
                 controller = await env.CreateCoreWebView2ControllerAsync(Handle);
                 controller.DefaultBackgroundColor = Color.FromArgb(11, 9, 16);
                 controller.Bounds = ClientRectangle;
@@ -153,17 +203,136 @@ namespace SecureFolder
                 {
                     if (!Ours(a.Source)) return;
                     string m = a.WebMessageAsJson ?? "";
+                    if (m.IndexOf("\"graphics\"", StringComparison.Ordinal) >= 0) { GraphicsMessage(m); return; }
                     if (m.IndexOf("\"fullscreen\"", StringComparison.Ordinal) < 0) return;
                     SetFull(m.IndexOf("\"on\":true", StringComparison.Ordinal) >= 0);
                 };
-                web.DocumentTitleChanged += (s, a) => { string t = web.DocumentTitle; Text = string.IsNullOrEmpty(t) || t == "Velora" ? "Velora" : t + " - Velora"; };
-                web.Navigate(first);
+                // GPU policy R4: the graphics part of the browser crashed. Twice in 10 minutes on one chip -> that chip is set aside
+                // and the engine moves the window to a safe one (the browser restarts its graphics part by itself after one crash).
+                web.ProcessFailed += (s, a) =>
+                {
+                    if (a.ProcessFailedKind != CoreWebView2ProcessFailedKind.GpuProcessExited) return;
+                    GpuDecision d = decision;
+                    Program.Trace("app window: the graphics part stopped (" + (d != null && d.Chip != null ? d.Chip.Name : "no chip") + ")");
+                    if (d != null && d.Chip != null) GpuEngine.ReportCrash(d.Chip.Id);
+                };
+                CoreWebView2 w = web;
+                web.DocumentTitleChanged += (s, a) => { string t = w.DocumentTitle; Text = string.IsNullOrEmpty(t) || t == "Velora" ? "Velora" : t + " - Velora"; };
+                web.Navigate(url);
+            }
+        }
+
+        // ================= 5.1: graphics - connected to the GPU support engine (GpuEngine.cs) =================
+        // The browser part of a window draws with ONE graphics chip, chosen when it starts. When the right chip changes (the
+        // charger is pulled out, Energy saver goes on, the owner picks another chip in Settings) the window:
+        //   1. tells the page ("graphicsSwitch"); the page answers "busy" while photos are being added or saved (it is
+        //      waited for) and "ready" when it is safe - then it fades out
+        //   2. remembers the page's address (#/...), closes its browser part and waits for it to end
+        //   3. starts it again on the new chip with a fresh entry (the old window session ends; folders stay open, the
+        //      gallery stays plugged in - they belong to the Helper, not to the window), at the same address
+        // Never stuck: a page that does not answer for 15 s is switched anyway, and if the new start fails the window starts
+        // again exactly as before (no switch).
+
+        private void GraphicsMessage(string m)
+        {
+            if (m.IndexOf("\"get\"", StringComparison.Ordinal) >= 0) { PostGraphics(); return; }
+            if (m.IndexOf("\"busy\"", StringComparison.Ordinal) >= 0) { heard = DateTime.UtcNow; return; }
+            if (m.IndexOf("\"ready\"", StringComparison.Ordinal) >= 0) { if (pending) DoSwitch(); return; }
+            int i = m.IndexOf("\"choice\":\"", StringComparison.Ordinal);
+            if (i >= 0)
+            {
+                int j = m.IndexOf('"', i + 10);
+                if (j < 0) return;
+                string pick = m.Substring(i + 10, j - i - 10);
+                System.Threading.ThreadPool.QueueUserWorkItem(_ => GpuEngine.Choose(pick));   // off the window's thread (Windows is asked); Changed -> Recheck
+            }
+        }
+
+        private void PostGraphics()
+        {
+            if (web == null) return;
+            try { web.PostWebMessageAsJson("{\"graphics\":" + GpuEngine.StatusJson(decision) + "}"); } catch { }
+        }
+
+        private void Watch()
+        {
+            if (switching) return;
+            if (pending)
+            {
+                if ((DateTime.UtcNow - heard).TotalSeconds > 15) { Program.Trace("graphics: the page did not answer - switching anyway"); DoSwitch(); }
+                return;
+            }
+        }
+
+        /// <summary>The engine's decision; a different chip -> asks the page, then switches. Same chip -> Settings gets the news.</summary>
+        private void Recheck()
+        {
+            if (switching) return;
+            GpuDecision now = GpuEngine.Current;
+            if (now.Arguments == currentArgs) { pending = false; decision = now; PostGraphics(); return; }
+            target = now; pending = true; heard = DateTime.UtcNow;
+            Program.Trace("graphics: switch to " + now.Mode + (now.Chip != null ? " " + now.Chip.Name : "") + " (" + now.Reason + ")");
+            if (web == null) { DoSwitch(); return; }
+            try { web.PostWebMessageAsJson("{\"graphicsSwitch\":{\"to\":" + Http.Json(now.Chip != null ? now.Chip.Name : now.Mode) + ",\"reason\":" + Http.Json(now.Reason) + "}}"); }
+            catch { DoSwitch(); }
+        }
+
+        private async void DoSwitch()
+        {
+            if (switching || target == null) return;
+            switching = true; pending = false;
+            GpuDecision before = decision, next = target;
+            target = null;
+            try
+            {
+                string route = null;
+                try { string h = await web.ExecuteScriptAsync("location.hash"); route = h != null && h.Length > 2 && h.StartsWith("\"#/") ? h.Substring(1, h.Length - 2) : null; } catch { }
+                if (route != null && (route.IndexOf('"') >= 0 || route.IndexOf('\\') >= 0)) route = null;
+                Invalidate();
+                CoreWebView2Environment oldEnv = env;
+                TaskCompletionSource<bool> ended = new TaskCompletionSource<bool>();
+                if (oldEnv != null) oldEnv.BrowserProcessExited += (s, a) => ended.TrySetResult(true);
+                try { if (controller != null) controller.Close(); } catch { }
+                controller = null; web = null;
+                await Task.WhenAny(ended.Task, Task.Delay(8000));
+                string entry = renew != null ? renew() : null;
+                if (entry == null) { Program.Trace("graphics: no fresh entry - the window closes"); Close(); return; }
+                string url = entry + (route != null ? "&to=" + Uri.EscapeDataString(route) : "");
+                decision = next;
+                Exception failed = null;
+                try { await StartWeb(url); }
+                catch (Exception ex) { failed = ex; }
+                if (failed != null)
+                {
+                    Program.Trace("graphics: start on the new chip failed (" + failed.Message + ") - starting as before");
+                    decision = before;
+                    try { if (controller != null) controller.Close(); } catch { }
+                    controller = null; web = null;
+                    await StartWeb(renew() ?? url);
+                }
             }
             catch (Exception ex)
             {
-                Program.Trace("app window: webview failed: " + ex);
-                MessageBox.Show(this, "Velora's window could not start (" + ex.Message + "). It will open in your browser instead.", "Velora");
+                Program.Trace("graphics: switch failed: " + ex);
+                MessageBox.Show(this, "Velora's window could not restart (" + ex.Message + "). Open Velora again from the Start menu.", "Velora");
                 Close();
+            }
+            finally
+            {
+                switching = false; Invalidate();
+                if (!IsDisposed && GpuEngine.Current.Arguments != currentArgs) try { BeginInvoke((Action)Recheck); } catch { }   // it changed again meanwhile
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (!switching) return;
+            using (Font f = new Font("Segoe UI", 11f))
+            using (Brush b = new SolidBrush(Color.FromArgb(200, 190, 215)))
+            {
+                StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                e.Graphics.DrawString("Switching graphics chip...", f, b, ClientRectangle, sf);
             }
         }
 
@@ -223,6 +392,8 @@ namespace SecureFolder
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            if (engineChanged != null) { GpuEngine.Changed -= engineChanged; engineChanged = null; }
+            if (watch != null) { watch.Stop(); watch.Dispose(); watch = null; }
             if (full) SetFull(false);                                   // remember the normal size, not the full-screen one
             SaveBounds();
             try { if (controller != null) controller.Close(); } catch { }

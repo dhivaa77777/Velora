@@ -30,7 +30,7 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
     await b.eval(`location.hash = '#/gallery/orbit'`); await sleep(1200);
     ok(!(await b.eval(`!!document.querySelector('.orbit-stage, .orbit')`)), 'the old Orbit address does not open Orbit while it is off');
     ok(/Muses/.test(await tabs()) && await b.eval(`!!document.querySelector('.mgrid .muse')`), 'it opens the gallery home instead');
-    await b.eval(`location.hash = '#/settings'`); await sleep(500);
+    await b.eval(`location.hash = '#/settings/gallery'`); await sleep(500);
     ok(await b.eval(`document.querySelector('[role=switch][aria-label="Orbit"]').getAttribute('aria-checked')`) === 'false', 'Settings shows Orbit Off');
     await b.eval(`document.querySelector('[role=switch][aria-label="Orbit"]').click(); [...document.querySelectorAll('.set-save button')].find(x => x.textContent === 'Save changes').click()`); await sleep(500);
     await b.eval(`location.hash = '#/gallery'`); await sleep(900);
@@ -39,22 +39,22 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
 
   await test('Every way to look at the gallery is a switch in Settings (4.5.1); the light theme keeps the Canvas stage light', async () => {
     const tabs = () => b.eval(`[...document.querySelectorAll('.g-tab')].map(a => a.textContent.trim()).join(',')`);
-    const press = async (name, label) => { await b.eval(`location.hash = '#/settings'`); await sleep(400); await b.eval(`(() => { const s = document.querySelector('[role=switch][aria-label="${name}"]'); if ((s.getAttribute('aria-checked') === 'true') !== ${label === 'On'}) s.click(); [...document.querySelectorAll('.set-save button')].find(x => x.textContent === 'Save changes').click(); })()`); await sleep(400); await b.eval(`location.hash = '#/gallery'`); await sleep(700); };
+    const press = async (name, label) => { await b.eval(`location.hash = '#/settings/gallery'`); await sleep(400); await b.eval(`(() => { const s = document.querySelector('[role=switch][aria-label="${name}"]'); if ((s.getAttribute('aria-checked') === 'true') !== ${label === 'On'}) s.click(); [...document.querySelectorAll('.set-save button')].find(x => x.textContent === 'Save changes').click(); })()`); await sleep(400); await b.eval(`location.hash = '#/gallery'`); await sleep(700); };
     for (const name of ['Swipe', 'Feed', 'Timeline', 'Wall', 'Canvas', 'Orbit', 'Favourites']) {
       await press(name, 'Off'); ok(!new RegExp(name).test(await tabs()), name + ' Off: gone from the menu (' + await tabs() + ')');
       await press(name, 'On'); ok(new RegExp(name).test(await tabs()), name + ' On: back in the menu');
     }
     // 4.5.2: several switches at once, nothing changes or reloads until "Save changes"; Discard puts them back
-    await b.eval(`location.hash = '#/settings'`); await sleep(500);
+    await b.eval(`location.hash = '#/settings/gallery'`); await sleep(500);
     await b.eval(`window.__same = document.querySelector('.card.glass'); ['Swipe', 'Feed', 'Wall'].forEach(n => document.querySelector('[role=switch][aria-label="' + n + '"]').click())`); await sleep(500);
     const st = await b.eval(`({ same: window.__same === document.querySelector('.card.glass'), msg: document.querySelector('.set-msg').textContent, save: !document.querySelector('.set-save .btn.primary').disabled, glass: getComputedStyle(document.querySelector('.card.glass')).backdropFilter, off: ['Swipe', 'Feed', 'Wall'].map(n => document.querySelector('[role=switch][aria-label="' + n + '"]').getAttribute('aria-checked')).join() })`);
     ok(st.same && /3 changes/.test(st.msg) && st.save && st.off === 'false,false,false' && /blur/.test(st.glass), 'three switches changed, the page stayed, the card is glass: ' + JSON.stringify(st));
     // 5.0: leaving with switches not saved asks first; "Leave without saving" drops them (as 4.5.2 did silently)
     await b.eval(`location.hash = '#/gallery'`); await sleep(600);
-    ok(await b.eval(`location.hash === '#/settings' && /3 switches/.test((document.querySelector('.dialog') || {}).textContent || '')`), 'leaving with 3 unsaved switches asks first (and stays on Settings while it asks)');
+    ok(await b.eval(`location.hash === '#/settings/gallery' && /3 switches/.test((document.querySelector('.dialog') || {}).textContent || '')`), 'leaving with 3 unsaved switches asks first (and stays on Settings while it asks)');
     await b.eval(`document.querySelector('.dialog .opt[data-value="leave"]').click()`); await sleep(700);
     ok(await b.eval(`location.hash`) === '#/gallery', 'Leave without saving goes to the gallery');
-    await b.eval(`location.hash = '#/settings'`); await sleep(500);
+    await b.eval(`location.hash = '#/settings/gallery'`); await sleep(500);
     ok(await b.eval(`document.querySelector('[role=switch][aria-label="Swipe"]').getAttribute('aria-checked')`) === 'true', 'leaving Settings without saving drops the unsaved switches');
     await b.eval(`['Swipe', 'Feed'].forEach(n => document.querySelector('[role=switch][aria-label="' + n + '"]').click())`); await sleep(200);
     await b.eval(`[...document.querySelectorAll('.set-save button')].find(x => x.textContent === 'Discard').click()`); await sleep(300);
@@ -65,15 +65,16 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
     await press('Swipe', 'On'); await press('Feed', 'On');
     // 4.5.2: the Glacier look is a switch of its own, saved with the same button; the Settings card is glass either way
     const gl = () => b.eval(`({ attr: document.documentElement.dataset.glacier || '', rail: getComputedStyle(document.querySelector('.rail')).backdropFilter, card: getComputedStyle(document.querySelector('.card.glass')).backdropFilter, other: getComputedStyle(document.querySelector('.card:not(.glass)')).backdropFilter })`);
-    await b.eval(`location.hash = '#/settings'`); await sleep(500);
+    await b.eval(`location.hash = '#/settings/look'`); await sleep(500);
     let g = await gl(); ok(g.attr === '' && /blur/.test(g.card) && !/blur/.test(g.rail) && !/blur/.test(g.other), 'Glacier off: only the Settings card is glass: ' + JSON.stringify(g));
     await b.eval(`document.querySelector('[role=switch][aria-label="Glacier look"]').click()`); await sleep(300);
     g = await gl(); ok(g.attr === '', 'Glacier switched but not saved: nothing changes yet');
     await b.eval(`[...document.querySelectorAll('.set-save button')].find(x => x.textContent === 'Save changes').click()`); await sleep(700);
     g = await gl(); ok(g.attr === 'on' && /blur/.test(g.rail) && /blur/.test(g.card) && /blur/.test(g.other), 'Glacier on after Save changes: side bar and cards are glass too: ' + JSON.stringify(g));
     await b.eval(`location.hash = '#/gallery'`); await sleep(900);
-    ok(await b.eval(`getComputedStyle(document.querySelector('.g-tab:not(.play)')).backdropFilter`).then(x => /blur/.test(x)) && await b.eval(`!/blur/.test(getComputedStyle(document.querySelector('.muse')).backdropFilter)`), 'the gallery menu is glass, the photo cards are not');
-    await b.eval(`location.hash = '#/settings'`); await sleep(500);
+    const lite = await b.eval(`document.documentElement.dataset.fx === 'lite'`);   // 5.1: no graphics chip (headless Edge) = lite: small glass is dropped on purpose (fx.css)
+    ok(await b.eval(`getComputedStyle(document.querySelector('.g-tab:not(.play)')).backdropFilter`).then(x => lite ? !/blur/.test(x) : /blur/.test(x)) && await b.eval(`!/blur/.test(getComputedStyle(document.querySelector('.muse')).backdropFilter)`), 'the gallery menu is glass (not at the lite level), the photo cards are not');
+    await b.eval(`location.hash = '#/settings/look'`); await sleep(500);
     await b.eval(`document.querySelector('[role=switch][aria-label="Glacier look"]').click(); [...document.querySelectorAll('.set-save button')].find(x => x.textContent === 'Save changes').click()`); await sleep(700);
     g = await gl(); ok(g.attr === '' && !/blur/.test(g.rail) && /blur/.test(g.card), 'Glacier off again: the app is as before, the Settings card stays glass');
     await b.eval(`(() => { const p = JSON.parse(localStorage.getItem('velora.prefs') || '{}'); p.theme = 'light'; localStorage.setItem('velora.prefs', JSON.stringify(p)); location.reload(); })()`); await sleep(2500);
@@ -642,7 +643,7 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
   });
 
   await test('Settings (4.5.5): the Gallery switches are split in two cards, each with Save; phone-only pages are not offered on the PC', async () => {
-    await b.eval(`location.hash = '#/settings'`); await sleep(700);
+    await b.eval(`location.hash = '#/settings/gallery'`); await sleep(700);
     const s = await b.eval(`({ heads: [...document.querySelectorAll('h2.section-title')].map(h => h.textContent).filter(t => /^Gallery/.test(t)).join('|'), cards: document.querySelectorAll('#set-gallery section.card.glass').length, bars: document.querySelectorAll('#set-gallery .set-save').length, sw: [...document.querySelectorAll('[role=switch]')].map(x => x.getAttribute('aria-label')).join('|') })`);
     ok(s.heads === 'Gallery · Ways to look|Gallery · Tools', 'two Gallery headings: ' + s.heads);
     ok(s.cards === 2 && s.bars === 2, 'two glass cards, a Save bar in each: ' + JSON.stringify({ c: s.cards, b: s.bars }));
@@ -654,16 +655,16 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
     await b.eval(`location.hash = '#/gallery/pulse'`); await sleep(1000);
     ok(await b.eval(`!document.querySelector('.pu-stage') && !!document.querySelector('.mgrid .muse')`), 'the address of a phone-only page opens the gallery home on the PC');
     // one change shows on both bars, either Save keeps it
-    await b.eval(`location.hash = '#/settings'`); await sleep(600);
+    await b.eval(`location.hash = '#/settings/gallery'`); await sleep(600);
     await b.eval(`['Sky', 'Select several'].forEach(n => document.querySelector('[role=switch][aria-label="' + n + '"]').click())`); await sleep(300);
     const bars = await b.eval(`[...document.querySelectorAll('.set-save')].map(x => x.querySelector('.set-msg').textContent + ':' + !x.querySelector('.btn.primary').disabled).join('|')`);
-    ok(bars === '2 changes not saved yet:true|2 changes not saved yet:true|2 changes not saved yet:true', 'every Save bar (Look and both Gallery cards, 5.0) knows about both changes: ' + bars);
+    ok(bars === '2 changes not saved yet:true|2 changes not saved yet:true', 'both Gallery Save bars know about both changes (5.1.1: Look is its own page): ' + bars);
     await b.eval(`document.querySelectorAll('.set-save .btn.primary')[1].click()`); await sleep(600);
     await b.eval(`location.hash = '#/gallery'`); await sleep(800);
     ok(!/Sky/.test(await b.eval(`[...document.querySelectorAll('.g-tab')].map(a => a.textContent.trim()).join(',')`)), 'Sky switched off in Settings: gone from the menu');
     await b.eval(`location.hash = '#/gallery/sky'`); await sleep(900);
     ok(await b.eval(`!document.querySelector('.sk-stage') && !!document.querySelector('.mgrid .muse')`), 'and its address opens the home page');
-    await b.eval(`location.hash = '#/settings'`); await sleep(600);
+    await b.eval(`location.hash = '#/settings/gallery'`); await sleep(600);
     await b.eval(`['Sky', 'Select several'].forEach(n => document.querySelector('[role=switch][aria-label="' + n + '"]').click()); document.querySelector('.set-save .btn.primary').click()`); await sleep(600);
     ok(await b.eval(`['Sky', 'Select several'].every(n => document.querySelector('[role=switch][aria-label="' + n + '"]').getAttribute('aria-checked') === 'true')`), 'switched back on and saved');
   });
@@ -714,6 +715,38 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
     ok(errs.length === 0, 'console errors: ' + errs.join(' | '));
   });
 
+  await test('Memory book (5.1.1): a hardcover with boards, spine and framed pages; it opens, turns and keeps photos uncropped', async () => {
+    await b.eval(`location.hash = '#/gallery/book'`);
+    for (let i = 0; i < 40 && !await b.eval(`!!document.querySelector('.bk-leaf')`); i++) await sleep(200);
+    await sleep(2200);                                                                      // the closed book opens by itself
+    const s = await b.eval(`({ boards: document.querySelectorAll('.book .bk-board').length, spine: !!document.querySelector('.book .bk-spine'), light: !!document.querySelector('.book .bk-light'),
+      floor: !!document.querySelector('.bk-tilt .bk-floor'), frames: document.querySelectorAll('.bk-face .bk-frame').length, where: document.querySelector('.bk-where').textContent,
+      boardL: getComputedStyle(document.querySelector('.bk-board.l')).display, wide: document.documentElement.scrollWidth <= innerWidth + 1 })`);
+    ok(s.boards === 2 && s.spine && s.light && s.floor && s.frames >= 1, 'the hardcover is there: ' + JSON.stringify(s));
+    ok(s.where === 'The first page' && s.boardL !== 'none', 'the book opened by itself, both boards show: ' + JSON.stringify(s));
+    await b.eval(`document.querySelector('.bk-arrow.next').click()`); await sleep(1600);
+    ok(/^Pages 2/.test(await b.eval(`document.querySelector('.bk-where').textContent`)), 'the next arrow turns the page');
+    // a photo keeps its own shape (never cropped): the image box has the photo's own proportions
+    const shape = await b.eval(`[...document.querySelectorAll('.bk-face:not(.k-cover) .bk-mat img')].filter(i => i.style.width).slice(0, 4).map(i => Math.abs(parseFloat(i.style.width) / parseFloat(i.style.height) - i.getAttribute('width') / i.getAttribute('height')))`);
+    ok(shape.length > 0 && shape.every(d => d < .05), 'photos keep their own shape: ' + JSON.stringify(shape));
+    // 5.1.2 (owner): the book shows made-up dates, never the photos' own; the same book keeps them, another book changes them
+    const dd = await b.eval(`(async () => {
+      const B = await import('/app/js/gallery/book.js');
+      const list = Array.from({ length: 40 }, (_, i) => ({ key: 'k' + i, t: Date.UTC(2020, 0, 1 + i, 12) }));   // made-up photos with their own dates
+      const a = B.randomDates(list, 7), a2 = B.randomDates(list, 7), c = B.randomDates(list, 8);
+      const v = [...a.values()];
+      return { n: list.length, same: v.every((t, i) => t === [...a2.values()][i]), differs: v.some((t, i) => t !== [...c.values()][i]),
+        inRange: v.every(t => t >= Date.UTC(2016, 0, 1) - 864e5 && t <= Date.now() + 864e5), notOwn: list.filter(p => p.t > 0 && a.get(p.key) === p.t).length,
+        alt: [...document.querySelectorAll('.bk-mat img')].every(i => i.alt === 'Photo') };
+    })()`);
+    ok(dd.same && dd.differs && dd.inRange && dd.notOwn === 0 && dd.alt, 'the book uses made-up dates (2016 to today), stable per book: ' + JSON.stringify(dd));
+    // no graphics chip here (headless): the calm book - nothing bends, peeks or drifts
+    const calm = await b.eval(`({ gpu: document.documentElement.dataset.gpu, light: getComputedStyle(document.querySelector('.bk-light')).display })`);
+    ok(calm.gpu !== 'off' || calm.light === 'none', 'without a graphics chip the drifting light is off: ' + JSON.stringify(calm));
+    const errs = errorsExceptPhone(b);
+    ok(errs.length === 0, 'console errors: ' + errs.join(' | '));
+  });
+
   await test('Select several (4.5.5): Ctrl-click picks, the bar counts, Heart / View / Clear, Escape clears; the switch turns it off', async () => {
     const tile = i => `document.querySelectorAll('.mgrid ~ * .gm, .gm')[${i}]`;
     const ctrl = i => b.eval(`${tile(i)}.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }))`);
@@ -746,12 +779,12 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
     await b.eval(`location.hash = '#/gallery'`); await sleep(900);
     ok(await b.eval(`!document.querySelector('.sel-bar')`), 'leaving the page clears the selection');
     // the switch
-    await b.eval(`location.hash = '#/settings'`); await sleep(600);
+    await b.eval(`location.hash = '#/settings/gallery'`); await sleep(600);
     await b.eval(`document.querySelector('[role=switch][aria-label="Select several"]').click(); document.querySelector('.set-save .btn.primary').click()`); await sleep(500);
     await b.eval(`location.hash = '#/gallery/muse/Karina'`); await sleep(1500);
     await ctrl(0); await sleep(700);
     ok(await b.eval(`!document.querySelector('.sel-bar')`), 'switched off in Settings: Ctrl-click picks nothing');
-    await b.eval(`location.hash = '#/settings'`); await sleep(600);
+    await b.eval(`location.hash = '#/settings/gallery'`); await sleep(600);
     await b.eval(`document.querySelector('[role=switch][aria-label="Select several"]').click(); document.querySelector('.set-save .btn.primary').click()`); await sleep(500);
     await b.eval(`document.querySelector('.viewer') && history.back()`); await sleep(400);
     const errs = errorsExceptPhone(b);

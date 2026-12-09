@@ -1,0 +1,110 @@
+<!doctype html>
+<!-- Velora - tools/policy-pdf/policy.html (5.1.1; 5.1.2 adds the contents list): the page tools/make-policy-pdf.ps1 prints to app/docs/velora-policy.pdf.
+     The script fills in the policy (AppPolicy.Json), the version, the date, the font and the logo; Edge prints it (headless).
+     Every page: the Velora mark as a faint watermark in the middle, "D@77" small in the bottom corner, the page number. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>The Velora policy</title>
+<style>
+  @font-face { font-family: 'Roboto Flex'; src: url('data:font/woff;base64,/*FONT*/') format('woff'); font-weight: 100 1000; font-style: normal; }
+  @page {
+    size: A4; margin: 20mm 18mm 22mm 18mm;
+    @bottom-left { content: "The Velora policy  \00B7  version /*VERSION*/  \00B7  page " counter(page) " of " counter(pages); font: 400 7.5pt 'Roboto Flex', 'Segoe UI', sans-serif; color: #8a8199; }
+    @bottom-right { content: "D@77"; font: 600 7pt 'Roboto Flex', 'Segoe UI', sans-serif; letter-spacing: .14em; color: #b7aec6; }
+  }
+  @page :first { @bottom-left { content: ""; } }
+  :root { --ink: #1d1726; --ink-2: #4a4258; --ink-3: #8a8199; --line: #e6e0ef; --violet: #6b4fd8; --pink: #d9479b; --blue: #2d86e6; --soft: #f6f3fb; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: 'Roboto Flex', 'Segoe UI', sans-serif; font-size: 10pt; line-height: 1.5; color: var(--ink); font-variation-settings: 'opsz' 12; }
+
+  /* the watermark: the Velora mark, faint, in the middle of every page */
+  .wm { position: fixed; left: 50%; top: 50%; width: 118mm; height: 118mm; transform: translate(-50%, -50%) rotate(-8deg); opacity: .11; z-index: -1; }
+  .wm img { width: 100%; height: 100%; }
+
+  /* the first page */
+  .cover { display: grid; grid-template-columns: auto 1fr; gap: 9mm; align-items: center; padding: 4mm 0 8mm; border-bottom: 1.2pt solid var(--ink); }
+  .cover img { width: 30mm; height: 30mm; border-radius: 6mm; box-shadow: 0 2mm 6mm rgba(60, 30, 120, .18); }
+  .brand { font-size: 10pt; font-weight: 300; letter-spacing: .42em; color: var(--ink-2); margin: 0 0 1.5mm; }
+  h1 { font-size: 30pt; line-height: 1.05; font-weight: 650; margin: 0; letter-spacing: -.01em; font-variation-settings: 'opsz' 72; }
+  h1 em { font-style: normal; color: var(--violet); }
+  .meta { margin: 2.5mm 0 0; color: var(--ink-3); font-size: 9pt; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; margin: 7mm 0 6mm; }
+  .stat { padding: 3.5mm 4mm; border: .6pt solid var(--line); border-radius: 3mm; background: var(--soft); }
+  .stat b { display: block; font-size: 18pt; line-height: 1.1; font-weight: 650; font-variation-settings: 'opsz' 40; }
+  .stat span { font-size: 8.5pt; color: var(--ink-2); }
+  .intro { font-size: 10.5pt; color: var(--ink-2); margin: 0 0 5mm; max-width: 160mm; }
+
+  h2 { font-size: 13pt; font-weight: 650; margin: 0 0 1mm; display: flex; align-items: center; gap: 3mm; font-variation-settings: 'opsz' 30; }
+  .letter { display: inline-grid; place-items: center; width: 7.5mm; height: 7.5mm; border-radius: 2mm; color: #fff; font-size: 10pt; font-weight: 700;
+            background: linear-gradient(135deg, var(--pink), var(--violet) 60%, var(--blue)); }
+  .what { margin: 0 0 3mm 10.5mm; color: var(--ink-2); font-size: 9.5pt; }
+  section { margin: 0 0 7mm; }
+  section > h2, section > .what { break-after: avoid; page-break-after: avoid; }   /* 5.1.2: a group title never sits alone at a page bottom */
+  .box { break-inside: avoid; padding: 4mm 5mm; border-radius: 3mm; border: .6pt solid var(--line); background: var(--soft); }
+  .box h2 { margin-bottom: 2mm; }
+  ol.order { margin: 0; padding-left: 6mm; columns: 2; column-gap: 8mm; font-size: 9.5pt; }
+  ol.order li { margin: 0 0 1mm; break-inside: avoid; }
+  .kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; margin-top: 3mm; font-size: 8.8pt; color: var(--ink-2); }
+  .kinds b { display: block; color: var(--ink); font-size: 9pt; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 9.3pt; }
+  thead { display: table-header-group; }
+  th { text-align: left; font-size: 7.5pt; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); padding: 0 2mm 1.5mm; border-bottom: .8pt solid var(--ink); }
+  td { padding: 2mm; vertical-align: top; border-bottom: .5pt solid var(--line); }
+  tr { break-inside: avoid; }
+  td.id { width: 11mm; font-weight: 700; color: var(--violet); white-space: nowrap; }
+  td.kind { width: 29mm; white-space: nowrap; }
+  .tag { display: inline-block; padding: .4mm 2.2mm; border-radius: 9mm; font-size: 7.8pt; font-weight: 600; }
+  .tag.checked { color: #1f7a4e; background: #e3f5ec; }
+  .tag.tested { color: #3d55b8; background: #e7ebfb; }
+  .tag.owner { color: #8a4a12; background: #fbeee0; }
+  /* 5.1.2: the contents list on page 1 */
+  .toc { break-inside: avoid; margin: 0 0 7mm; }
+  .toc h2 { margin-bottom: 2mm; }
+  .toc ol { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 8mm; }
+  .toc li { display: flex; align-items: baseline; gap: 2.5mm; padding: 1.3mm 0; border-bottom: .5pt dotted #cfc6dd; break-inside: avoid; font-size: 9.5pt; }
+  .toc li .l { width: 5mm; font-weight: 700; color: var(--violet); }
+  .toc li .t { flex: 1; }
+  .toc li .c { color: var(--ink-3); font-size: 8.5pt; font-variant-numeric: tabular-nums; }
+  .end { margin-top: 8mm; padding-top: 3mm; border-top: .6pt solid var(--line); font-size: 8.5pt; color: var(--ink-3); }
+</style>
+</head>
+<body>
+<div class="wm"><img src="data:image/svg+xml;base64,/*MARK*/" alt=""></div>
+<main id="doc"></main>
+<script>
+  const P = /*POLICY*/null;
+  const VERSION = '/*VERSION*/', DATE = '/*DATE*/', LOGO = 'data:image/svg+xml;base64,/*LOGO*/';
+  const KIND = { checked: 'Checked live', tested: 'Proven by tests', owner: 'House rule' };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const all = P.groups.flatMap(g => g.rules);
+  const n = k => all.filter(r => r.kind === k).length;
+  let html = `
+    <header class="cover"><img src="${LOGO}" alt="Velora">
+      <div><p class="brand">VELORA</p><h1>The Velora <em>policy</em></h1>
+      <p class="meta">Version ${esc(VERSION)} &middot; ${esc(DATE)} &middot; the rules the whole app follows</p></div></header>
+    <div class="stats">
+      <div class="stat"><b>${all.length}</b><span>rules in ${P.groups.length} groups</span></div>
+      <div class="stat"><b>${n('checked')}</b><span>checked live by the app on itself</span></div>
+      <div class="stat"><b>${n('tested')}</b><span>proven by tests before every release</span></div>
+      <div class="stat"><b>${n('owner')}</b><span>house rules for how Velora is built</span></div></div>
+    <p class="intro">Velora keeps your folders locked and shows your photos - on this PC, and only on your own paired phone. These are the promises it keeps while it does that. In the app, Settings &rarr; Policy shows whether they all hold right now.</p>
+    <nav class="toc"><h2>Contents</h2><ol>${P.groups.map(g => `<li><span class="l">${esc(g.id)}</span><span class="t">${esc(g.title)}</span><span class="c">${g.rules.length} ${g.rules.length === 1 ? 'rule' : 'rules'}</span></li>`).join('')}</ol></nav>
+    <section class="box"><h2>When two rules meet</h2><p class="what" style="margin-left:0">The higher one wins.</p>
+      <ol class="order">${P.order.map(o => `<li>${esc(o)}</li>`).join('')}</ol>
+      <div class="kinds"><div><b>Checked live</b>The app checks it on itself while it runs, with the real numbers it uses.</div>
+        <div><b>Proven by tests</b>Velora's tests prove it before every version is installed.</div>
+        <div><b>House rule</b>How Velora is built, installed and published - kept by hand.</div></div></section>`;
+  for (const g of P.groups) {
+    html += `<section><h2><span class="letter">${esc(g.id)}</span>${esc(g.title)}</h2><p class="what">${esc(g.what)}</p>
+      <table><thead><tr><th>Rule</th><th>What Velora promises</th><th>How it is kept</th></tr></thead><tbody>
+      ${g.rules.map(r => `<tr><td class="id">${esc(r.id)}</td><td>${esc(r.text)}</td><td class="kind"><span class="tag ${esc(r.kind)}">${esc(KIND[r.kind] || r.kind)}</span></td></tr>`).join('')}
+      </tbody></table></section>`;
+  }
+  html += `<p class="end">Made by Velora's build tools from the same rules the app checks (core/AppPolicy.cs). Nothing personal is in this document: no folder, photo or device names.</p>`;
+  document.getElementById('doc').innerHTML = html;
+</script>
+</body>
+</html>

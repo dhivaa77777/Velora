@@ -7,6 +7,7 @@ import { post, get } from '../core/api.js';
 import { toast } from '../core/ui.js';
 import { S, enc, src } from './lib.js';
 import { burst } from './fx.js';
+import { busyWhile, context2d } from '../core/gpu.js';           // 5.1: the GPU support engine
 
 export const LOOKS = [['none', 'Original'], ['vivid', 'Vivid'], ['film', 'Film'], ['noir', 'Noir'], ['glow', 'Glow'], ['dream', 'Dream'], ['cool', 'Cool'], ['warm', 'Warm'], ['fade', 'Fade']];
 export const LOOK_FILTER = {
@@ -30,7 +31,9 @@ function download(url, name) {
 
 /* ---------- SAVE ---------- */
 let saving = false;
-export async function savePhoto(p, withLook) {
+// 5.1: a graphics switch waits while a photo is being saved or added (core/gpu.js busyWhile)
+export function savePhoto(p, withLook) { return busyWhile(savePhotoNow(p, withLook)); }
+async function savePhotoNow(p, withLook) {
   if (saving || !S.lib || !S.lib.canSave) return;
   saving = true;
   const done = note('Saving…');
@@ -43,7 +46,7 @@ export async function savePhoto(p, withLook) {
     const im = new Image();
     im.onload = () => {
       const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
-      const x = c.getContext('2d'); x.filter = LOOK_FILTER[lk]; x.drawImage(im, 0, 0);
+      const x = context2d(c, { readBack: true });   // 5.1: the look is drawn by the graphics chip when one draws x.filter = LOOK_FILTER[lk]; x.drawImage(im, 0, 0);
       c.toBlob(b => {
         const u = URL.createObjectURL(b);
         download(u, d.name.replace(/\.[^.]+$/, '') + ' (' + lk + ').jpg');
@@ -59,7 +62,8 @@ export async function savePhoto(p, withLook) {
 /* ---------- ADD ---------- */
 let tray = null, watching = null;
 const PHOTO = /\.(jpe?g|jfif|png|gif|bmp|webp|tiff?|heic|heif)$/i;
-export async function addPhotos(muse, files) {
+export function addPhotos(muse, files) { return busyWhile(addPhotosNow(muse, files)); }
+async function addPhotosNow(muse, files) {
   files = [...(files || [])].filter(f => /^image\//.test(f.type) || PHOTO.test(f.name));
   if (!files.length) { toast('Only photos can be added.', true); return; }
   if (!tray) { tray = h('div.add-tray', { role: 'status', 'aria-live': 'polite' }); document.body.append(tray); }

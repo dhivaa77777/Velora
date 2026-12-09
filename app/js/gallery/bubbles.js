@@ -5,6 +5,7 @@ import { h, icon } from '../core/dom.js';
 import { onLeave } from '../core/router.js';
 import { display, tierFor } from './lib.js';
 import { reduced, tint, pick } from './fx.js';
+import * as Gpu from '../core/gpu.js';                                // 5.1: the GPU support engine
 import { pool, shuffled, fitStage, stageTip } from './live.js';
 import { attach } from '../core/images.js';
 import { musicFor } from './music.js';
@@ -54,8 +55,9 @@ export function page(root, _arg, ctx) {
     total.textContent = 'Popped ' + popped;
     total.classList.remove('bump'); void total.offsetWidth; total.classList.add('bump');   // 5.0.1: the counter bumps
     const bx = b.x, by = b.y;
-    for (let i = 0; i < 12; i++) {                                           // little droplets
-      const a = i / 12 * 6.283 + Math.random() * .4, dd = 34 + Math.random() * 46;
+    const nd = Gpu.rich(12);
+    for (let i = 0; i < nd; i++) {                                           // little droplets (more on a strong card)
+      const a = i / nd * 6.283 + Math.random() * .4, dd = 34 + Math.random() * 46;
       const s = h('i.bb-drop', { style: { left: bx + 'px', top: by + 'px', '--dx': Math.cos(a) * dd + 'px', '--dy': Math.sin(a) * dd + 'px', '--c': b.el.style.getPropertyValue('--c') } });
       stage.append(s); setTimeout(() => s.remove(), 650);
     }

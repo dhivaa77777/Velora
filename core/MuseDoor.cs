@@ -30,9 +30,10 @@ namespace SecureFolder
         private const string CookieName = "sfmuse";
         private const int SmallPx = 480, GridPx = 1000, MediumPx = 1800, LargePx = 2560;   // t: small tiles, g: big tiles, m: hero/spotlight, l: fallback for /o/
         // /o/ = the ORIGINAL file itself (viewer, reel, zoom, "save with look") whenever the browser can show it
-        private const long CacheCap = 256L * 1024 * 1024;     // memory for small + medium copies
+        private static readonly long CacheCap = TotalCache();     // memory for small + medium copies: 1/16 of the RAM, 64-256 MB (5.1, Machine.cs)
+        private static long TotalCache() { long total, free; Machine.Memory(out total, out free); return Machine.CacheBytes(total); }
 
-        private static readonly string[] Exts = { ".jpg", ".jpeg", ".jfif", ".png", ".bmp", ".gif", ".webp", ".tif", ".tiff", ".heic", ".heif" };
+        internal static readonly string[] Exts = { ".jpg", ".jpeg", ".jfif", ".png", ".bmp", ".gif", ".webp", ".tif", ".tiff", ".heic", ".heif" };
 
         private sealed class Photo
         {
@@ -71,7 +72,7 @@ namespace SecureFolder
         private readonly Dictionary<string, int> byPath = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, int> byKey = new Dictionary<string, int>(StringComparer.Ordinal);
         private LibraryStore store;                                     // .velora inside the folder (Library.cs)
-        private volatile int warmDone, warmTotal;
+        private int warmDone, warmTotal;                                 // 5.1: several warm-up workers count with Interlocked (not volatile: CS0420)
         private long lastActiveTicks;
         /// <summary>When someone last really used a gallery page (laptop or phone: touched, scrolled, typed, while it was on screen).</summary>
         /// <summary>Counts as activity now (a gallery that has just been opened: see Agent.StartMuse).</summary>
@@ -130,6 +131,7 @@ namespace SecureFolder
             acceptThread.Name = "MuseDoor";
             acceptThread.Start();
             if (gate) return;                                            // no folder: nothing to watch or read
+            LoadChoice();
             store = new LibraryStore(root);
             StartWatcher();                                              // before the scan, so nothing that arrives meanwhile is missed
             arrivalTimer = new Timer(Tick, null, 1000, 700);
@@ -150,6 +152,7 @@ namespace SecureFolder
             if (gate) throw new InvalidOperationException("A gate cannot be mounted.");
             mounted = true;
             Port = serverPort;
+            LoadChoice();                                                // 5.1.1: subfolders left out in Settings > Gallery folders
             store = new LibraryStore(root);
             StartWatcher();
             arrivalTimer = new Timer(Tick, null, 1000, 700);

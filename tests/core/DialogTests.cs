@@ -80,5 +80,52 @@ namespace VeloraTests
             }
             finally { Theme.Apply(wasDark); Program.AppRoot = saved; }
         }
+
+        /// <summary>5.2.1: the Protect a folder window in Velora's look - a step rail, Velora buttons, rounded fields, no stray
+        /// "-" label; every step drawn in dark and light (VELORA_SNAP saves wizard-dark-1.png ... wizard-light-4.png).</summary>
+        public static void Test_ProtectWizard_UsesTheVeloraLook()
+        {
+            string saved = Program.AppRoot;
+            string tmp = Path.Combine(Path.GetTempPath(), "velora-tests", "brand-root"); Directory.CreateDirectory(Path.Combine(tmp, "brand", "png"));
+            string src = Path.Combine(Runner.SourceDir, "..", "..", "assets", "brand");
+            File.Copy(Path.Combine(src, "png", "icon-96.png"), Path.Combine(tmp, "brand", "png", "icon-96.png"), true);
+            foreach (string f in Directory.GetFiles(src, "*.ico")) File.Copy(f, Path.Combine(tmp, "brand", Path.GetFileName(f)), true);
+            Program.AppRoot = tmp;
+            string snap = Environment.GetEnvironmentVariable("VELORA_SNAP");
+            bool wasDark = Theme.Dark;
+            System.Reflection.MethodInfo go = typeof(AddFolderForm).GetMethod("GoTo", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            try
+            {
+                foreach (bool dark in new[] { true, false })
+                {
+                    Theme.Apply(dark);
+                    using (AddFolderForm w = new AddFolderForm(new System.Collections.Generic.List<FolderInfo>()))
+                    {
+                        Runner.True(w.AcceptButton is VeloraButton && ((VeloraButton)w.AcceptButton).Primary, "Next is Velora's Veil button");
+                        int rails = 0, stray = 0;
+                        foreach (Control c in All(w)) { if (c is StepRail) rails++; if (c is Label && c.Visible && c.Text.Trim() == "-") stray++; }
+                        Runner.Equal(1, rails, "the steps are drawn as a rail");
+                        Runner.Equal(0, stray, "no stray '-' label");
+                        for (int i = 0; i < 4; i++)
+                        {
+                            go.Invoke(w, new object[] { i });
+                            using (Bitmap b = Draw(w))
+                            {
+                                Color corner = b.GetPixel(b.Width - 4, b.Height - 4), want = Theme.Back;
+                                Runner.True(Math.Abs(corner.R - want.R) < 6 && Math.Abs(corner.G - want.G) < 6 && Math.Abs(corner.B - want.B) < 6, (dark ? "dark" : "light") + " step " + (i + 1) + ": Velora's background");
+                                if (!string.IsNullOrEmpty(snap)) { Directory.CreateDirectory(snap); b.Save(Path.Combine(snap, "wizard-" + (dark ? "dark" : "light") + "-" + (i + 1) + ".png"), System.Drawing.Imaging.ImageFormat.Png); }
+                            }
+                        }
+                        w.Hide();
+                    }
+                }
+            }
+            finally { Theme.Apply(wasDark); Program.AppRoot = saved; }
+        }
+
+        private static System.Collections.Generic.IEnumerable<Control> All(Control root)
+        {
+            foreach (Control c in root.Controls) { yield return c; foreach (Control d in All(c)) yield return d; }
+        }
     }
 }

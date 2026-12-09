@@ -8,3 +8,63 @@ html[data-fx="calm"] { --gl-blur: blur(12px) saturate(1.2); }
 html[data-fx="calm"] body::before { animation: none !important; }
 html[data-fx="calm"] .nav a[aria-current="page"] { animation: none !important; }
 html[data-fx="calm"][data-neon="on"] { --ne-glow: 0 0 0 1px var(--ne-edge); --ne-glow-s: none; --ne-text: none; }
+/* 5.1: no usable graphics chip (core/gpu.js): the CPU draws everything, so blur is lighter, nothing drifts behind the glass,
+   and the Memory book turns its pages flat (book.css). The look - theme, add-ons, accent - stays the same. */
+html[data-gpu="off"] { --gl-blur: blur(10px) saturate(1.2); --gl-blur-s: none; }
+html[data-gpu="off"] body::before { animation: none !important; }
+
+/* 5.1 graphics: the soft fade while the window moves to another graphics chip (core/gpu.js, AppWindow.cs) */
+html.gpu-switching body::after { content: "Switching graphics chip…"; position: fixed; inset: 0; z-index: 2147483000; display: grid; place-items: center;
+  background: var(--bg); color: var(--text-2); font: 500 15px var(--font-ui); letter-spacing: .04em; animation: gpu-fade .4s var(--ease-out) both; }
+@keyframes gpu-fade { from { opacity: 0; } }
+
+/* 5.1 Settings · This window · Graphics: the choices, the recommendation first */
+.gfx-opts { display: grid; gap: 8px; margin: var(--s3) 0; }
+.gfx-opt { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; cursor: pointer; color: var(--text);
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface-2); transition: border-color var(--d-fast), background var(--d-fast); }
+.gfx-opt:hover { border-color: var(--line-strong); }
+.gfx-opt[aria-pressed="true"] { border-color: var(--acc); background: color-mix(in srgb, var(--acc) 10%, var(--surface-2)); }
+.gfx-dot { flex: none; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 2px solid var(--line-strong); }
+.gfx-opt[aria-pressed="true"] .gfx-dot { border-color: var(--acc); background: radial-gradient(circle, var(--acc) 45%, transparent 50%); }
+.gfx-txt { display: grid; gap: 3px; }
+.gfx-txt b { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; }
+.gfx-txt small { color: var(--text-2); line-height: 1.4; }
+.gfx-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 650; letter-spacing: .04em;
+  background: var(--veil); color: var(--on-acc); }
+.gfx-badge .ico { width: 12px; height: 12px; }
+.gfx-now { white-space: nowrap; }
+/* 5.1: the graphics policy (core/GpuPolicy.cs): waiting / set-aside notes, the rules with the one used now marked, recent changes */
+.gfx-wait { margin: var(--s2) 0 0; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--acc) 8%, transparent); color: var(--text-2); }
+.gfx-fold { margin: var(--s2) 0 0; border-top: 1px solid var(--line); padding-top: var(--s2); }
+.gfx-fold > summary { cursor: pointer; font-weight: 600; padding: 6px 0; color: var(--text-2); }
+.gfx-fold > summary:hover, .gfx-fold[open] > summary { color: var(--text); }
+.gfx-fold .gfx-opts { margin-top: var(--s2); }
+.gfx-sub { margin-top: var(--s3); }
+.gfx-rules { margin: 6px 0 0; padding-left: 0; list-style: none; display: grid; gap: 6px; }
+.gfx-rules li { padding: 6px 10px; border-radius: 8px; color: var(--text-2); line-height: 1.4; }
+.gfx-rules li b { display: inline-block; min-width: 2.4em; color: var(--text); }
+.gfx-rules li.now { background: color-mix(in srgb, var(--acc) 12%, transparent); color: var(--text); }
+.gfx-rules li .gfx-badge { margin-left: 8px; }
+
+.gfx-hist ul { margin: 6px 0 0; padding-left: 18px; color: var(--text-2); }
+.gfx-hist small { color: var(--text-3, var(--text-2)); }
+
+
+/* 5.1 a SEPARATE graphics card draws (html[data-gpu="strong"]): richer motion - the backdrop breathes deeper */
+html[data-gpu="strong"] body::before { filter: saturate(1.25); }
+
+/* 5.1: Settings > Policy (core/AppPolicy.cs): one summary row, then folded groups; each rule says how it is kept */
+.plc-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.plc-state { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.plc-state .ico { width: 14px; height: 14px; }
+.plc-state.ok { color: var(--ok, #4fc38a); background: color-mix(in srgb, var(--ok, #4fc38a) 14%, transparent); }
+.plc-state.bad { color: var(--danger, #ff6b7a); background: color-mix(in srgb, var(--danger, #ff6b7a) 14%, transparent); margin-left: 8px; }
+.plc-fold > summary { font-weight: 500; }
+.plc-sum b { font-weight: 600; color: var(--text); }
+.plc-order { margin: 6px 0 0; padding-left: 22px; color: var(--text-2); display: grid; gap: 4px; }
+.plc-kind { display: inline-block; margin-left: 8px; font-size: 11px; color: var(--text-3, var(--text-2)); white-space: nowrap; }
+.plc-kind.checked { color: var(--ok, #4fc38a); }
+.plc-kind.bad { color: var(--danger, #ff6b7a); white-space: normal; }
+/* 5.1.1: a broken rule is named under the policy's head (the rest of the rules live in the policy PDF) */
+.plc-broken { list-style: none; margin: 0 0 var(--s3); padding: 0; display: grid; gap: 6px; font-size: var(--t-sm); }
+.plc-broken li { display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }

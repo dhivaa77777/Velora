@@ -6,6 +6,7 @@ import { h, icon } from '../core/dom.js';
 import { onLeave } from '../core/router.js';
 import { S, isSheet, photosOf, display, tierFor } from './lib.js';
 import { reduced, tint } from './fx.js';
+import * as Gpu from '../core/gpu.js';                                // 5.1: the GPU support engine
 import { shuffled, seeded, screenBottom } from './live.js';
 import { musicFor } from './music.js';
 
@@ -41,7 +42,7 @@ export function page(root, _arg, ctx) {
   setTimeout(() => hint.classList.add('gone'), 7000);
   const g = cv.getContext('2d');
   const sky = layout(muses);
-  const field = Array.from({ length: 90 }, (_, i) => { const r = seeded(i * 977 + 5); return { x: r(), y: r(), z: .15 + r() * .5, s: .5 + r() * 1.1 }; });
+  const field = Array.from({ length: Gpu.rich(90) }, (_, i) => { const r = seeded(i * 977 + 5); return { x: r(), y: r(), z: .15 + r() * .5, s: .5 + r() * 1.1 }; });
   let W = 0, H = 0, dpr = 1, cam = { x: 0, y: 0, z: .5 }, goal = null, focus = null, dead = false, raf = 0, t0 = 0, mx = 0, my = 0;
   const pointers = new Map(); let pinch0 = 0, z0 = 1, drag = null;
   const imgs = new Map();
@@ -49,7 +50,7 @@ export function page(root, _arg, ctx) {
 
   const extent = Math.max(...sky.map(c => Math.hypot(c.cx, c.cy) + c.spread)) + 60;
   const wholeZoom = () => Math.max(.12, Math.min(W, H) / 2 / extent);
-  function size() { dpr = Math.min(2, devicePixelRatio || 1); W = stage.clientWidth; H = stage.clientHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  function size() { dpr = Gpu.sharpness(2); W = stage.clientWidth; H = stage.clientHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0); }
   // the sky fills the window down to its bottom edge (or the phone's tab bar); measured from the page, not the screen, so a page
   // still sliding in (or scrolled) does not leave it short; measured again once the page has settled
   const fit = () => {

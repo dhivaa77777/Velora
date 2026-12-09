@@ -3,7 +3,8 @@
    muse, Add photos (button or drop anywhere). */
 import { h, icon } from '../core/dom.js';
 import { onLeave } from '../core/router.js';
-import { S, photosOf, museOrder, isFav, reshuffle, display, enc, tierFor, on, ref } from './lib.js';
+import { S, photosOf, museOrder, isFav, reshuffle, display, enc, tierFor, on, ref, isSheet } from './lib.js';
+import { viewOn } from './modes.js';
 import { img, reveal, countUp, tint, burst, count } from './fx.js';
 import { addPhotos, dropInto } from './saveadd.js';
 import { peekable, pinchGrid } from './touch.js';
@@ -54,6 +55,7 @@ export function page(root, name, ctx) {
         h('div.row', { style: { marginTop: '18px' } },
           h('a.btn.primary', { href: '#/gallery/reel/' + ref(m.name) }, icon('playFill'), 'Play slideshow'),
           h('a.btn', { href: '#/gallery/deck/' + ref(m.name) }, icon('layers'), 'Swipe deck'),
+          viewOn('book') && !isSheet(m) ? h('a.btn', { href: '#/gallery/book/' + ref(m.name), title: 'A photo book of ' + display(m.name) + ', in random order' }, icon('book'), 'Memory book') : null,
           h('button.btn', { type: 'button', onclick: e => { burst(e); reshuffle(); } }, icon('dice'), 'Shuffle'),
           h('button.btn', { type: 'button', onclick: () => { const l = filtered(); if (l.length) ctx.open(l, Math.floor(Math.random() * l.length)); } }, icon('sparkle'), 'Random photo'),
           S.lib.canAdd ? h('button.btn', { type: 'button', onclick: () => picker.click(), title: 'Add photos to this muse' }, icon('plus'), 'Add photos') : null),

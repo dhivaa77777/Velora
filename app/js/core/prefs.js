@@ -13,11 +13,21 @@ export const SCHEMA = {
   shake: ONOFF,
   glacier: ['off', 'on'],
   neon: ['off', 'on'],                                 // 5.0 Neon add-on (mixes with Glacier and with Dark / Light)
+  accent: ['veil', 'jade', 'red', 'blue', 'amber', 'pink'],   // 5.1 accent colour (css/theme/accent.css); Veil = Velora's own
   orbit: ONOFF,
   canvas_layout: ['people', 'time', 'colour'],
   assist_calm: ONOFF                                   // 5.0 Phone Assist: low battery / Data Saver -> calmer effects (default on)
 };
 const ONOFF_PREFIX = /^(view|tool)_[a-z0-9_]+$/;       // gallery pages and tools: on/off each (modes.js)
+/** 5.1: the accent colours for Settings - [value, name, swatch (the Dark trio as a gradient)]. Veil is first (the default). */
+export const ACCENTS = [
+  ['veil', 'Veil', 'linear-gradient(135deg, #ffb3dc, #b89cff 50%, #7cc0ff)'],
+  ['jade', 'Jade', 'linear-gradient(135deg, #a6f5c9, #3ddcb4 50%, #5cb6ff)'],
+  ['red', 'Red', 'linear-gradient(135deg, #ffb020, #ff5c70 50%, #ff8fb8)'],
+  ['blue', 'Blue', 'linear-gradient(135deg, #7cf2ff, #5cb6ff 50%, #9aa5ff)'],
+  ['amber', 'Amber', 'linear-gradient(135deg, #ff8f73, #ffc247 50%, #ffe066)'],
+  ['pink', 'Pink', 'linear-gradient(135deg, #ffb3dc, #ff6fb5 50%, #c49cff)']
+];
 export const DEFAULTS = { theme: 'system', motion: 'system', text: '1' };   // what prefs() always contained in 4.x
 
 const listeners = new Set();

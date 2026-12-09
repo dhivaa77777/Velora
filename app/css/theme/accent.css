@@ -1,0 +1,38 @@
+/* Velora - css/theme/accent.css (5.1 Theme Engine): the ACCENT COLOUR, Settings > Look (PC and phone, each device its own).
+   Veil (blush / lilac / sky) is Velora's own and the default: with it nothing here applies, so it looks exactly as before.
+   Every other accent swaps the three brand colours (and their deep shades for Light), so buttons, links, the Veil
+   gradient, Glacier's drifting glow, Neon's lights and the canvas pages all follow at once. Each accent has:
+     dark trio      --blush --lilac --sky              (--lilac is the main accent in Dark)
+     deep trio      --blush-deep --lilac-deep --sky-deep  (Light: --lilac-deep is the accent, at least 4.5:1 on white)
+     neon trio      --ne-a --ne-b --ne-c for Dark and for Light (Neon add-on)
+   Hearts and favourites keep their own pink (--love), whatever the accent. Photos are never tinted. */
+:root { --love: #ffb3dc; }
+
+html[data-accent="jade"]  { --blush: #a6f5c9; --lilac: #3ddcb4; --sky: #5cb6ff; --blush-deep: #1f8a4c; --lilac-deep: #0a7a5f; --sky-deep: #1769c2; }
+html[data-accent="red"]   { --blush: #ffb020; --lilac: #ff5c70; --sky: #ff8fb8; --blush-deep: #9a5800; --lilac-deep: #c41d3a; --sky-deep: #b0236f; }
+html[data-accent="blue"]  { --blush: #7cf2ff; --lilac: #5cb6ff; --sky: #9aa5ff; --blush-deep: #087ea6; --lilac-deep: #1769c2; --sky-deep: #4a55d6; }
+html[data-accent="amber"] { --blush: #ff8f73; --lilac: #ffc247; --sky: #ffe066; --blush-deep: #c2410c; --lilac-deep: #8f5600; --sky-deep: #7a5c00; }
+html[data-accent="pink"]  { --blush: #ffb3dc; --lilac: #ff6fb5; --sky: #c49cff; --blush-deep: #d9479b; --lilac-deep: #b5206b; --sky-deep: #7a54f2; }
+
+/* the glow at the top of every page, the scrollbar and the canvas highlight follow the accent (Dark, then Light) */
+html[data-accent] { --bg-glow: radial-gradient(900px 600px at 50% -10%, color-mix(in srgb, var(--lilac) 20%, #0b0910) 0%, transparent 70%); --cv-hi: color-mix(in srgb, var(--blush) 70%, #ffffff); }
+html[data-accent][data-theme-resolved] { --sb-thumb-hover: color-mix(in srgb, var(--acc) 75%, transparent); }
+html[data-accent][data-theme-resolved="light"] { --bg-glow: radial-gradient(900px 600px at 50% -10%, color-mix(in srgb, var(--lilac) 16%, #ffffff) 0%, transparent 70%); --cv-hi: var(--lilac-deep); }
+
+/* Neon in the accent's own hues (bright at night, deeper ink by day) */
+html[data-neon="on"][data-accent="jade"]  { --ne-a: #1affc6; --ne-b: #3aa0ff; --ne-c: #b6ff3a; }
+html[data-neon="on"][data-accent="red"]   { --ne-a: #ff3b5c; --ne-b: #ffb020; --ne-c: #ff4fd8; }
+html[data-neon="on"][data-accent="blue"]  { --ne-a: #3aa0ff; --ne-b: #22e6ff; --ne-c: #8a7dff; }
+html[data-neon="on"][data-accent="amber"] { --ne-a: #ffc21a; --ne-b: #ff5a36; --ne-c: #ffe14d; }
+html[data-neon="on"][data-accent="pink"]  { --ne-a: #ff4fb0; --ne-b: #c46bff; --ne-c: #ff8a5c; }
+html[data-neon="on"][data-accent="jade"][data-theme-resolved="light"]  { --ne-a: #00846a; --ne-b: #0b5fc0; --ne-c: #4d7c0f; }
+html[data-neon="on"][data-accent="red"][data-theme-resolved="light"]   { --ne-a: #c0122f; --ne-b: #9a5800; --ne-c: #b0127f; }
+html[data-neon="on"][data-accent="blue"][data-theme-resolved="light"]  { --ne-a: #0b5fc0; --ne-b: #087ea6; --ne-c: #4f46e5; }
+html[data-neon="on"][data-accent="amber"][data-theme-resolved="light"] { --ne-a: #8a5a00; --ne-b: #c2410c; --ne-c: #7a5c00; }
+html[data-neon="on"][data-accent="pink"][data-theme-resolved="light"]  { --ne-a: #b0125f; --ne-b: #7c3aed; --ne-c: #c2410c; }
+
+/* Settings: the accent picker (a swatch in each button) */
+.accent-pick { flex-wrap: wrap; }
+.accent-pick button { display: inline-flex; align-items: center; gap: 8px; }
+.accent-pick .swatch { width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35), 0 0 0 1px rgba(0, 0, 0, .25); }
+.accent-pick button[aria-pressed="true"] .swatch { box-shadow: 0 0 0 2px var(--surface-1), 0 0 0 4px var(--acc); }

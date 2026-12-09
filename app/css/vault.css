@@ -125,6 +125,7 @@
 .set-nav a { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: var(--s3); align-items: center; padding: 10px 12px; border-radius: var(--r-md); color: var(--text-2); text-decoration: none; transition: background var(--d-fast), color var(--d-fast); }
 .set-nav a .ico { width: 20px; height: 20px; }
 .set-nav a > span { min-width: 0; }
+.set-nav a:has(.set-badge:not([hidden])) { grid-template-columns: 22px minmax(0, 1fr) auto; }   /* 5.1.1: the "not saved" count sits at the end of its topic */
 .set-nav a b { display: block; font-weight: 600; color: inherit; }
 .set-nav a small { display: block; font-size: var(--t-xs); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .set-nav a:hover { background: var(--surface-2); color: var(--text); }
@@ -164,3 +165,55 @@ html[data-glacier="on"] .set-item { background: var(--gl-sheen), var(--gl-tint),
 html[data-neon="on"] .set-item { border-color: var(--ne-edge); box-shadow: var(--shadow-1), var(--ne-glow); }
 html[data-neon="on"] .set-ico { color: var(--ne-a); box-shadow: inset 0 0 0 1px var(--ne-edge); }
 @media (prefers-reduced-motion: reduce) { .set-item:active { transform: none; } }
+
+/* 5.1.1 Settings > Gallery folders (topics.js galleryFoldersCard) */
+.gf-intro { margin: 0 0 var(--s3); }
+.gf-item { padding: var(--s3) 0; border-top: 1px solid var(--line); }
+.gf-item:first-of-type { border-top: 0; }
+.gf-folder { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: var(--s3); align-items: center; }
+.gf-folder .what { display: grid; gap: 2px; min-width: 0; }
+.gf-folder .what b { overflow-wrap: anywhere; }
+.gf-folder .what span { color: var(--text-2); font-size: var(--t-sm); }
+.gf-ico { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--r-md); background: color-mix(in srgb, var(--acc) 14%, transparent); color: var(--acc); }
+.gf-ico .ico { width: 18px; height: 18px; }
+.gf-item.off .gf-ico { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text-2); }
+.gf-locked { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin: var(--s2) 0 0 calc(36px + var(--s3)); }
+.gf-subs { margin: var(--s2) 0 0 calc(36px + var(--s3)); }
+.gf-list { list-style: none; margin: var(--s2) 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px var(--s3); }   /* 5.1.2: room for the picture count */
+.gf-sub { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: var(--r-sm, 8px); cursor: pointer; min-width: 0; }
+.gf-sub:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.gf-sub input { width: 18px; height: 18px; accent-color: var(--acc); flex: none; }
+.gf-sub span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gf-sub span { flex: 1 1 auto; min-width: 0; }
+.gf-count { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gf-all { display: flex; gap: var(--s2); margin-top: var(--s2); }
+
+/* 5.1.1 (owner's phone screenshots): Settings tidied on a phone.
+   - A row whose control is more than a switch or a short label (buttons, the policy state, pickers) puts the control
+     UNDER its words, so the words get the full width instead of a squeezed column.
+   - The accent colours sit in a neat 3-column grid instead of overlapping in one line.
+   - The Save bar sits at the end of its card; only while something is NOT saved does it stay in view at the bottom -
+     and then the music button moves up above it, so the two never cover each other. */
+@media (max-width: 760px) {
+  .setting:not(:has(> .sw, > span.muted, > .seg)) { flex-direction: column; align-items: stretch; gap: var(--s3); }
+  .setting:not(:has(> .sw, > span.muted, > .seg)) > :not(.what) { align-self: flex-start; max-width: 100%; }
+  .setting > .seg.accent-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; border-radius: var(--r-lg); padding: 4px; }
+  .setting > .seg.accent-pick button { justify-content: flex-start; gap: 8px; padding: 0 10px; min-height: 40px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-radius: var(--r-md); }
+  .set-save { position: static; }
+  .set-save.dirty { position: sticky; }
+  body:has(.set-save.dirty) .music-dock { bottom: calc(66px + 72px + env(safe-area-inset-bottom)); }
+  .plc-head { justify-content: flex-start; }
+}
+
+/* 5.1.2 (owner: "colors are not properly applied for everything"): the accent now marks every CHOSEN thing, not only
+   switches and icons - the chosen part of a 3-way switch (Theme, Motion, Text size, Shake...), the topic you are on,
+   the icon tile of each topic; "Save changes" looks switched off while there is nothing to save. Phone topic lines
+   show two lines instead of cutting the words off. */
+.seg button[aria-pressed="true"] { background: color-mix(in srgb, var(--acc) 22%, var(--surface-3)); color: var(--text); box-shadow: var(--shadow-1), inset 0 0 0 1px color-mix(in srgb, var(--acc) 55%, transparent); }
+.seg button { transition: background var(--d-fast), color var(--d-fast), box-shadow var(--d-fast); }
+.set-save .btn.primary:disabled { background: var(--surface-2); color: var(--text-3); box-shadow: none; opacity: 1; border-color: var(--line); }
+.set-ico { background: color-mix(in srgb, var(--acc) 12%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acc) 22%, transparent); }
+.set-txt small { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.set-nav a[aria-current="page"] { background: color-mix(in srgb, var(--acc) 16%, var(--surface-2)); color: var(--text); box-shadow: inset 3px 0 0 var(--acc); }
+.set-nav a[aria-current="page"] .ico { color: var(--acc); }
+.set-back { color: var(--acc); }

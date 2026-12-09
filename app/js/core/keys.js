@@ -43,7 +43,7 @@ export function fullButton(cls) {
 const KEYS = [
   ['?', 'This list of keys'], ['[', 'Hide / show the side bar'], ['F11', 'Full screen'],
   ['H', 'Gallery home'], ['W', 'The Wall'], ['C', 'The Canvas (Windows)'], ['O', 'Orbit (when switched on in Settings)'], ['T', 'Timeline'], ['V', 'Favourites'],
-  ['S', 'Surprise: a random muse'], ['R', 'Shuffle: deal a new random order'], ['P', 'Play the reel (on a muse page)'],
+  ['S', 'Surprise: a random muse'], ['R', 'Shuffle: deal a new random order'], ['P', 'Play the reel (on a muse page)'], ['B', 'Memory book (her own book on a muse page)'],
   ['← →', 'Previous / next photo'], ['Space', 'Play / pause (viewer, reel)'], ['Double-click, wheel, + −', 'Zoom in the viewer (drag to move)'],
   ['1–9', 'Looks in the viewer'], ['L', 'Favourite the photo (heart)'], ['M', 'Music on / off (everywhere)'], ['D', 'Save the photo'], ['I', 'Photo info'], ['F', 'Viewer full screen'], ['Esc', 'Close']];
 
@@ -77,6 +77,7 @@ export function startKeys(actions) {
     }
     else if (k === 's') actions.surprise(e);
     else if (k === 'r') { if (hash.startsWith('#/gallery') && !hash.startsWith('#/gallery/reel')) actions.shuffle(e); else return; }
+    else if (k === 'b') { if (!viewOn('book')) return; const m = /^#\/gallery\/muse\/([^/]+)$/.exec(hash); go('#/gallery/book' + (m ? '/' + m[1] : '')); }
     else if (k === 'p') { const m = /^#\/gallery\/muse\/([^/]+)$/.exec(hash); if (m) go('#/gallery/reel/' + m[1]); else return; }
     else return;
     e.preventDefault();

@@ -1,7 +1,7 @@
 /* Velora - js/gallery/wall.js: THE WALL. A living mosaic of every muse; one tile at a time turns over in 3D to a new photo. */
 import { h, icon } from '../core/dom.js';
 import { onLeave } from '../core/router.js';
-import { S, allPhotos, photosOf, reshuffle, display } from './lib.js';
+import { S, allPhotos, photosOf, reshuffle, display, ref } from './lib.js';
 import { want, attach } from '../core/images.js';
 import { tint, pick, count, burst, reduced } from './fx.js';
 
@@ -17,9 +17,11 @@ export function page(root, _arg, ctx) {
     tile.face = h('img', { alt: '', draggable: 'false', decoding: 'async' });
     tile.face.onload = () => tile.face.classList.add('in');
     attach(tile.face, 't', tile.p, { lazy: false });
-    tile.label = h('span', display(tile.p.muse));
+    tile.label = h('span', { title: 'Open this person' + String.fromCharCode(8217) + 's page' }, display(tile.p.muse));
     tile.el = h('button.wt', { type: 'button', style: { '--i': i % 14 }, 'aria-label': 'Open a photo of ' + display(tile.p.muse),
-      onclick: () => { const l = photosOf(S.byName.get(tile.p.muse)); ctx.open(l, l.indexOf(tile.p), tile.el); } }, tile.face, tile.label);
+      onclick: e => { const m = S.byName.get(tile.p.muse);
+        if (e.target === tile.label && m) { location.hash = '#/gallery/muse/' + ref(m.name); return; }   // 5.1: the name opens her page (all photos, Memory book)
+        const l = photosOf(m); ctx.open(l, l.indexOf(tile.p), tile.el); } }, tile.face, tile.label);
     tiles.push(tile); grid.append(tile.el);
   }
   ctx.list = all;

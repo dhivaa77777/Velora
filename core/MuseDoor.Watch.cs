@@ -38,7 +38,7 @@ namespace SecureFolder
             List<Photo> onDisk = new List<Photo>();
             HashSet<string> paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             List<string> muses = new List<string>();
-            foreach (string d in Directory.GetDirectories(root)) if (!Skip(d, Path.GetFileName(d))) muses.Add(d);
+            foreach (string d in Directory.GetDirectories(root)) if (!Skip(d, Path.GetFileName(d)) && !HiddenSub(Path.GetFileName(d))) muses.Add(d);
             // only the PATHS first (cheap); a photo is read only when the gallery does not know it yet
             foreach (string d in muses) foreach (string f in Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories)) if (MuseOf(f) != null && Array.IndexOf(Exts, Path.GetExtension(f).ToLowerInvariant()) >= 0) paths.Add(f);
             foreach (string f in SafeFiles(root)) paths.Add(f);
@@ -104,7 +104,7 @@ namespace SecureFolder
             foreach (string part in parts) if (part.StartsWith(".") || part.Equals(Vault.VaultName, StringComparison.OrdinalIgnoreCase)) return null;
             if (parts.Length == 1) return "Unsorted";
             string top = parts[0];
-            return Skip(Path.Combine(root, top), top) ? null : top;
+            return Skip(Path.Combine(root, top), top) || HiddenSub(top) ? null : top;   // 5.1.1: unticked subfolders stay out
         }
 
         /// <summary>

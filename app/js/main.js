@@ -71,6 +71,8 @@ function shell() {
   start(main);
   live();
   if (isPhone()) import('./core/phone-assist.js').then(m => m.start()).catch(() => { /* the app works without it */ });
+  // 5.1: the laptop's window - draw with the graphics chip when the installer and this window both find a usable one
+  else import('./core/gpu.js').then(m => m.start(state.hello)).catch(() => { /* full effects, as before */ });
   // the music dock (one player for the whole app) and the per-page / per-person music
   Promise.all([import('./sound/ui.js'), import('./sound/context.js')]).then(([ui, ctx]) => { ui.mountDock(document.querySelector('.shell')); ctx.watch(); }).catch(() => { /* no music is better than no app */ });
   try { const u = sessionStorage.getItem('velora.updated'); if (u) { sessionStorage.removeItem('velora.updated'); toast('Velora was updated to ' + u + '.'); } } catch { }

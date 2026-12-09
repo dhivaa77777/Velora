@@ -20,6 +20,7 @@ namespace SecureFolder
             ToolStripMenuItem open = new ToolStripMenuItem("Open Velora", null, (s, e) => OpenVeloraWindow("#/home"));
             open.Font = new System.Drawing.Font(open.Font, System.Drawing.FontStyle.Bold);
             m.Items.Add(open);
+            if (Resting) { open.Enabled = false; m.Items.Add(new ToolStripMenuItem("Resting: battery low and not charging - plug in") { Enabled = false }); }   // 5.1 battery rest
             if (helperDown) m.Items.Add(new ToolStripMenuItem("Helper not running") { Enabled = false });
             if (guarded.Count > 0) m.Items.Add(new ToolStripSeparator());
             foreach (Guarded g in guarded)

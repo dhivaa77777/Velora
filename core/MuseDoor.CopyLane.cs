@@ -43,7 +43,9 @@ namespace SecureFolder
         private byte[] CopyNow(int id, Photo p, int px, out string type)
         {
             type = "image/jpeg";
-            string ck = id + ":" + px;
+            // 5.1.1: by the photo's own code and time, not its place in the list - a re-read of the folder (a subfolder
+            // ticked or unticked in Settings > Gallery folders) changes the places, and a place could then show another photo
+            string ck = p.Key + ":" + px + ":" + p.Mtime;
             Making m; bool mine;
             lock (cacheLock)
             {

@@ -122,7 +122,7 @@ await test('Back and forward restore the view', async () => {
   await b.eval(`location.hash = '#/settings'`); await sleep(400);
   await b.eval(`location.hash = '#/devices'`); await sleep(400);
   await b.eval(`history.back()`); await sleep(500);
-  ok(await b.eval(`document.querySelector('main h1').textContent`) === 'Settings', 'back -> Settings');
+  ok(await b.eval(`location.hash.startsWith('#/settings') && !!document.querySelector('.set-nav')`), 'back -> Settings');
   await b.eval(`history.forward()`); await sleep(500);
   ok(await b.eval(`document.querySelector('main h1').textContent`) === 'Devices', 'forward -> Devices');
 });
@@ -178,6 +178,7 @@ await test('Keyboard: focus moves to the page heading, focus ring visible', asyn
 
 await test('Dialog traps focus and Escape closes it', async () => {
   await b.eval(`location.hash = '#/settings'`); await sleep(400);
+  await b.eval(`location.hash = '#/settings/device'`); await sleep(500);
   await b.eval(`[...document.querySelectorAll('button')].find(x => x.textContent.includes('Sign out')).click()`); await sleep(300);
   ok(await b.eval(`!!document.querySelector('.dialog') && document.querySelector('.dialog').contains(document.activeElement)`), 'focus inside the dialog');
   await b.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });

@@ -25,7 +25,8 @@ export async function lookTests(b, test, ok, BASE, errorsExceptPhone) {
       ok(dark.resolved === 'dark' && dark.bg === '#0b0910' && dark.acc === '#b89cff', 'Dark colours as in 4.x (' + dark.bg + ', ' + dark.acc + ')');
       ok(light.resolved === 'light' && light.bg === '#f6f2fa', 'Light colours as in 4.x (' + light.bg + ')');
       ok(glass.glacier === 'on' && glass.gEngine === 'full' && /blur/.test(glass.cardBlur), 'Glacier: same attributes and frosted cards as 4.5.3 (' + glass.cardBlur + ')');
-      ok(!dark.neon && !dark.fx, 'no Neon and no effects level unless asked');
+      const noChip = await b.eval(`document.documentElement.dataset.gpu === 'off'`);   // 5.1: a browser drawing in software (headless Edge) gets the lite level from the GPU engine
+      ok(!dark.neon && (noChip ? dark.fx === 'lite' : !dark.fx), 'no Neon, and no effects level unless asked (or lite with no graphics chip: ' + dark.fx + ')');
       ok(wrong.theme === 'system', 'a theme that is not System / Dark / Light becomes System (' + wrong.theme + ')');
     } finally { await restore(); }
   });
@@ -89,7 +90,7 @@ export async function lookTests(b, test, ok, BASE, errorsExceptPhone) {
   await test('5.0 Settings: a Neon look switch beside Glacier, saved with the same Save bar', async () => {
     try {
       await setLook({ neon: 'off' });
-      await b.eval(`location.hash = '#/settings'`); await sleep(800);
+      await b.eval(`location.hash = '#/settings/look'`); await sleep(800);
       ok(await b.eval(`!!document.querySelector('[role=switch][aria-label="Neon look"]') && !!document.querySelector('[role=switch][aria-label="Glacier look"]')`), 'both switches shown');
       await b.eval(`document.querySelector('[role=switch][aria-label="Neon look"]').click()`); await sleep(200);
       ok(await b.eval(`!document.documentElement.dataset.neon`), 'nothing changes before Save');

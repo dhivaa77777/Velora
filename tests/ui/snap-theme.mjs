@@ -17,6 +17,6 @@ try {
   await b.eval(`[...document.querySelectorAll('.fcard button')].find(x => x.textContent.includes('Open'))?.click()`);
   for (let i = 0; i < 80; i++) { await sleep(250); if (await b.eval(`!!document.querySelector('.mgrid .muse')`)) break; }
   for (const p of list) { await b.eval(`location.hash = '#/gallery${p ? '/' + p : ''}'`); await sleep(2500); await b.shot(dir + '/' + theme + '-' + (p || 'muses') + '.png'); }
-  await b.eval(`location.hash = '#/settings'`); await sleep(800); await b.shot(dir + '/' + theme + '-settings.png'); await b.eval(`document.querySelector('.card.glass').scrollIntoView({block:'center'}); document.querySelector('[role=switch][aria-label="Wall"]').click()`); await sleep(600); await b.shot(dir + '/' + theme + '-settings-gallery.png');
+  await b.eval(`location.hash = '#/settings/gallery'`); await sleep(800); await b.shot(dir + '/' + theme + '-settings.png'); await b.eval(`document.querySelector('.card.glass').scrollIntoView({block:'center'}); document.querySelector('[role=switch][aria-label="Wall"]').click()`); await sleep(600); await b.shot(dir + '/' + theme + '-settings-gallery.png');
 } finally { await b.close(); }
 process.exit(0);

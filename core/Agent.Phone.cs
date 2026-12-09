@@ -16,7 +16,7 @@ namespace SecureFolder
 
         private void EnsurePhone()
         {
-            if (exiting) return;
+            if (exiting || Resting) return;                                  // 5.1 battery rest: the door stays closed (the pairings stay)
             if (phone == null)
             {
                 try
@@ -29,6 +29,12 @@ namespace SecureFolder
                     if (muse != null) muse.Phone = phone;
                 }
                 catch (Exception ex) { Program.Trace("phone setup failed: " + ex.Message); phone = null; return; }
+            }
+            // 5.1: after a battery rest the door is built again around the SAME pairings
+            if (phoneServer == null)
+            {
+                try { phoneServer = new PhoneServer(phone, () => server); phoneDirty = true; }
+                catch (Exception ex) { Program.Trace("phone door could not start again: " + ex.Message); return; }
             }
             // Velora 4.5.2: the door follows the networks by EVENT (Windows says when an address or connection changes) instead of
             // asking Windows' network-profile service (WMI) every 4 seconds all day. It still looks again when Phones is switched
@@ -48,7 +54,8 @@ namespace SecureFolder
             if (phoneDirty || on != phoneWasOn || (on && age > TimeSpan.FromSeconds(listening ? 30 : 10)))
             {
                 phoneDirty = false; phoneWasOn = on; phoneLast = DateTime.UtcNow;
-                ThreadPool.QueueUserWorkItem(_ => { try { phoneServer.Refresh(); } catch (Exception ex) { Program.Trace("phone refresh: " + ex.Message); } });
+                PhoneServer door = phoneServer;
+                ThreadPool.QueueUserWorkItem(_ => { try { if (door != null) door.Refresh(); } catch (Exception ex) { Program.Trace("phone refresh: " + ex.Message); } });
             }
         }
 

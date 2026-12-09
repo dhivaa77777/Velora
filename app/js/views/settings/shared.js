@@ -101,7 +101,12 @@ export function sync() {
     b.msg.textContent = n ? (n === 1 ? '1 change not saved yet' : n + ' changes not saved yet') : 'Everything is saved';
     b.el.classList.toggle('dirty', n > 0); b.save.disabled = b.discard.disabled = !n;
   }
+  // 5.1.1: the topic list's badges follow at once (Discard, a switch turned back)
+  for (const el of document.querySelectorAll('.set-badge[data-for]')) { const k = unsaved(el.dataset.for); el.textContent = String(k); el.hidden = !k; }
 }
 
-/** How many changes are waiting (for the topic list's badge). */
-export function unsaved() { return Object.keys(draft).length; }
+/** How many changes are waiting (for the topic list's badge); with a topic: only that topic's (look = the add-ons, gallery = the rest). */
+export function unsaved(topic) {
+  const ids = Object.keys(draft);
+  return topic === 'look' ? ids.filter(id => LOOKS.includes(id)).length : topic === 'gallery' ? ids.filter(id => !LOOKS.includes(id)).length : ids.length;
+}

@@ -32,14 +32,14 @@ function New-Dry([string]$name, [switch]$NoPhone) {
 function Invoke-Update([string]$d, [hashtable]$envs) {
     foreach ($k in 'VELORA_INSTALL_TEST_FAIL', 'VELORA_INSTALL_TEST_CERT', 'VELORA_INSTALL_TEST_CUT', 'VELORA_INSTALL_TEST_BADBACKUP') { Remove-Item "env:$k" -ErrorAction SilentlyContinue }
     if ($envs) { foreach ($k in $envs.Keys) { Set-Item "env:$k" $envs[$k] } }
-    $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'update.ps1') -DryRun $d 2>&1 | Out-String
+    $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $here 'scripts\update.ps1') -DryRun $d 2>&1 | Out-String
     $code = $LASTEXITCODE
     if ($envs) { foreach ($k in $envs.Keys) { Remove-Item "env:$k" -ErrorAction SilentlyContinue } }
     return @{ Out = $out; Code = $code }
 }
 function Backups([string]$d) { @(Get-ChildItem (Join-Path $d 'ProgramData\VeloraRollback') -Directory -Filter 'velora-before-update-*' -ErrorAction SilentlyContinue) }
 function Note([string]$d) { Join-Path $d 'ProgramData\VeloraRollback\update-pending.txt' }
-$newLauncher = Hash (Join-Path $here 'Velora.ps1')
+$newLauncher = Hash (Join-Path $here 'scripts\Velora.ps1')
 
 $cases = [ordered]@{}
 $cases['normal'] = {

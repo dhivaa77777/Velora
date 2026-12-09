@@ -19,6 +19,7 @@ namespace SecureFolder
             tick++;
             RefreshSoon();                       // every 2 s: also catches wrong attempts quickly
             AutoLockIdle();
+            if (RestTick()) return;              // 5.1 battery rest (Agent.Rest.cs): only the folders' security runs
             EnsureServer();                      // the Velora app always finds an answer at 127.0.0.1:<app port>
             EnsurePhone();                       // the phone door (Agent.Phone.cs)
             if (muse != null && muse.Quiet > MuseQuiet) CloseMuse("The gallery page stopped answering for " + (int)MuseQuiet.TotalSeconds + " seconds (its tab or the browser was closed, or the tab was in the background).");

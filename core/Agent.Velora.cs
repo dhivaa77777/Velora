@@ -35,7 +35,7 @@ namespace SecureFolder
         /// <summary>Called every 2 s (Heartbeat): keeps the server up.</summary>
         private void EnsureServer()
         {
-            if (server != null || exiting || DateTime.UtcNow < serverRetry) return;
+            if (server != null || exiting || Resting || DateTime.UtcNow < serverRetry) return;   // 5.1: never while resting (BatteryRest B1)
             string app = Path.Combine(Program.AppRoot, "app");
             if (!File.Exists(Path.Combine(app, "index.html"))) app = Path.Combine(Program.AppRoot, "muse");   // until the new app is installed
             if (!File.Exists(Path.Combine(app, "index.html"))) { serverRetry = DateTime.UtcNow.AddMinutes(1); return; }
@@ -66,12 +66,14 @@ namespace SecureFolder
         /// <summary>Opens Velora's own window (WebView2) at a view such as "#/vault"; if that is not possible, the default browser.</summary>
         private void OpenVeloraWindow(string route)
         {
+            if (RefusedWhileResting()) return;                               // 5.1 battery rest: a plain message instead
             EnsureServer();
             VeloraServer s = server;
             if (s == null) { Notify("Velora's app could not start (see the earlier message).", ToolTipIcon.Error); return; }
             string entry = s.NewWindowEntry();
             bool shown = false;
-            try { shown = AppWindow.Show(entry, route, () => { VeloraServer v = server; if (v != null) v.EndSessions("window"); }); }
+            try { shown = AppWindow.Show(entry, route, () => { VeloraServer v = server; if (v != null) v.EndSessions("window"); },
+                () => { VeloraServer v = server; if (v == null) return null; v.EndSessions("window"); return v.NewWindowEntry(); }); }   // 5.1: a graphics switch restarts the window's browser part
             catch (Exception ex) { Program.Trace("app window: " + ex.Message); }
             if (shown) return;
             string url = entry + (route != null ? "&to=" + Uri.EscapeDataString(route) : "");
@@ -104,7 +106,7 @@ namespace SecureFolder
 
         internal static string EdgeAppArgs(string url, string profile)
         {
-            return "--app=\"" + url + "\" --user-data-dir=\"" + profile + "\" --disable-extensions --no-default-browser-check " + AppWindow.LocalOnlyArguments;
+            return "--app=\"" + url + "\" --user-data-dir=\"" + profile + "\" --disable-extensions --no-default-browser-check " + AppWindow.LocalOnlyArguments + GpuEngine.WindowArguments;
         }
 
         private void Changed() { VeloraServer s = server; if (s != null) s.Changed(); }
@@ -150,6 +152,7 @@ namespace SecureFolder
             sb.Append(",\"panicKey\":").Append(Http.Json(PanicKey.Describe(hotkeySpec)));
             sb.Append(",\"pcLock\":").Append(FolderInfo.PcLock ? "true" : "false");
             sb.Append(",\"phone\":").Append(phone != null && phone.Enabled ? "true" : "false");
+            sb.Append(",\"rest\":").Append(RestJson());                    // 5.1 battery rest (read only: it cannot be switched off)
             sb.Append(",\"folders\":[");
             bool first = true;
             foreach (Guarded g in guarded)
@@ -161,6 +164,7 @@ namespace SecureFolder
                 sb.Append(",\"name\":").Append(Http.Json(f.Name));
                 sb.Append(",\"state\":").Append(Http.Json(g.Missing || f.Missing ? "missing" : g.Authorized ? "open" : "locked"));
                 sb.Append(",\"gallery\":").Append(museFolder == g ? "true" : "false");
+                sb.Append(",\"inGallery\":").Append(GalleryChoice.Shows(Http.FolderId(g.Root)) ? "true" : "false");   // 5.1.1: Settings > Gallery folders
                 sb.Append(",\"hardened\":").Append(f.Hardened ? "true" : "false");
                 sb.Append(",\"encrypted\":").Append(f.Encrypted ? "true" : "false");
                 sb.Append(",\"hidden\":").Append(f.HideLocked ? "true" : "false");

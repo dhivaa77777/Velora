@@ -177,7 +177,7 @@ namespace SecureFolder
         }
 
         private int open;
-        private const int MaxOpen = 48;
+        internal const int MaxOpen = 48;
 
         private void Serve(TcpClient c, string address)
         {

@@ -173,6 +173,7 @@ namespace SecureFolder
             if (r != null) { if (g != null && !g.Missing) AttachPasteGuard(g); return r; }
             if (g != null) StopGuard(g);
             OneLock.CleanupAfterRemove(f.FolderPath);                           // 4.2: a fully normal folder again (no hidden leftovers)
+            try { GalleryChoice.Forget(Http.FolderId(f.FolderPath)); } catch (Exception ex) { Program.Trace("gallery folders: forget failed (" + ex.Message + ")"); }   // 5.1.1: no trace left
             Refresh();
             snapshot = guarded.ConvertAll(x => x.Info);
             return null;

@@ -44,13 +44,14 @@ export function show(dlg, { onDismiss = null, mustAnswer = false, focus = null }
   if (!mustAnswer) dlg.prepend(h('div.grab', { 'aria-hidden': 'true' }));
   const scrim = h('div.scrim' + (mustAnswer ? '.must' : ''), { onpointerdown: e => { downOnScrim = e.target === scrim; },
     onclick: e => { if (e.target === scrim && downOnScrim && !mustAnswer) dismiss('outside'); } }, dlg);
-  let downOnScrim = false, closed = false, watcher = null;
+  let downOnScrim = false, closed = false, watcher = null, unKeyboard = null;
   const entry = { dlg, scrim, dismiss: r => dismiss(r) };
 
   function close() {
     if (closed) return; closed = true;
     boxes.delete(entry);
     if (watcher) { try { watcher.destroy(); } catch { /* */ } watcher = null; watchers--; }
+    if (unKeyboard) unKeyboard();
     scrim.remove();
     restore();
   }
@@ -101,6 +102,9 @@ export function show(dlg, { onDismiss = null, mustAnswer = false, focus = null }
   // a short sheet does not scroll: the whole sheet can be dragged; a long one only by its handle (the rest scrolls)
   if (dlg.scrollHeight <= dlg.clientHeight + 1) dlg.classList.add('drag-all');
   watch();
+  // 5.2.2: the phone keyboard. The page asks the browser to shrink when it opens (index.html interactive-widget);
+  // where a browser ignores that, the box is lifted by the part of the screen the keyboard covers, so the field stays in view.
+  unKeyboard = followKeyboard(scrim, dlg);
   const first = focus || dlg.querySelector('input:not([type=hidden]), .actions .btn.primary, .actions .btn.danger, button, [href]');
   if (first) first.focus({ preventScroll: true }); else { dlg.tabIndex = -1; dlg.focus({ preventScroll: true }); }
   return { dlg, scrim, close };
@@ -162,6 +166,20 @@ export function input({ title, text, label, value = '', ok = 'Save', cancel = 'C
 export function closeAll(reason = 'lock') { for (const b of [...boxes]) b.dismiss(reason); }
 
 /** For tests and diagnostics: how many boxes are open, closed by a lock, and Back-button watchers in use. */
+function followKeyboard(scrim, dlg) {
+  const vv = window.visualViewport;
+  if (!vv) return null;
+  const fit = () => {
+    const covered = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    scrim.style.bottom = covered > 40 ? covered + 'px' : '';
+    dlg.style.maxHeight = covered > 40 ? Math.round(vv.height * .94) + 'px' : '';
+    const f = document.activeElement;
+    if (covered > 40 && f && dlg.contains(f) && f.matches('input, textarea')) f.scrollIntoView({ block: 'center' });
+  };
+  vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit);
+  return () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); };
+}
+
 export function stats() { return { open: boxes.size, lockCloses, watchers, sheet: asSheet() }; }
 
 // security: a lock closes every box at once

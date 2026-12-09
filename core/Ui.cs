@@ -96,6 +96,7 @@ namespace SecureFolder
                 DwmSetWindowAttribute(f.Handle, 38, ref backdrop, 4); // DWMWA_SYSTEMBACKDROP_TYPE: 2 = Mica (title bar), 1 = none
             }
             catch { }
+            TaskbarId.ForWindow(f);                                        // 5.1: the Velora logo on the taskbar (TaskbarId.cs)
         }
 
         [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] private static extern int SetWindowTheme(IntPtr hwnd, string app, string idList);
@@ -368,6 +369,31 @@ namespace SecureFolder
         }
     }
 
+    /// <summary>5.2.1: the Velora mark sitting on a soft round glow (window headers).</summary>
+    internal sealed class MarkHalo : Panel
+    {
+        public MarkHalo(Control mark)
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor | ControlStyles.AllPaintingInWmPaint, true);
+            BackColor = Color.Transparent; Size = new Size(mark.Width + 16, mark.Height + 16);
+            mark.Location = new Point(8, 8); Controls.Add(mark);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath gp = new GraphicsPath())
+            {
+                gp.AddEllipse(0, 0, Width - 1, Height - 1);
+                using (PathGradientBrush pg = new PathGradientBrush(gp))
+                {
+                    pg.CenterColor = Color.FromArgb(Theme.Dark ? 110 : 80, Theme.Lilac);
+                    pg.SurroundColors = new Color[] { Color.FromArgb(0, Theme.Lilac) };
+                    e.Graphics.FillEllipse(pg, 0, 0, Width - 1, Height - 1);
+                }
+            }
+        }
+    }
+
     /// <summary>A short Veil-coloured line (blush - lilac - sky), the brand's underline.</summary>
     internal sealed class VeilLine : Control
     {
@@ -489,7 +515,7 @@ namespace SecureFolder
                     PictureBox pb = new PictureBox();
                     using (Image im = Image.FromFile(png)) pb.Image = new Bitmap(im);          // a copy: the file is never kept open
                     pb.SizeMode = PictureBoxSizeMode.Zoom; pb.Size = new Size(42, 42); pb.BackColor = Color.Transparent;
-                    mark = pb;
+                    mark = new MarkHalo(pb);                                                       // 5.2.1: a soft glow behind the mark
                 }
             }
             catch { }
@@ -537,6 +563,28 @@ namespace SecureFolder
             fb.Margin = new Padding(0, 0, 0, 6);
             Stack.Controls.Add(fb);
             return tb;
+        }
+
+        /// <summary>5.2.1: a rounded password field with an eye button, and a "Caps Lock is on" line that shows only while it is.</summary>
+        protected PasswordBox AddPasswordField(string label, int width)
+        {
+            if (label != null)
+            {
+                Label l = new Label();
+                l.Text = label; l.AutoSize = true; l.Font = Theme.Small; l.ForeColor = Theme.SubText;
+                l.Margin = new Padding(2, 8, 0, 3);
+                Stack.Controls.Add(l);
+            }
+            PasswordBox pb = new PasswordBox(width > 0 ? width : ContentWidth);
+            pb.Margin = new Padding(0, 0, 0, 2);
+            Stack.Controls.Add(pb);
+            Label caps = new Label();
+            caps.Text = "Caps Lock is on"; caps.AutoSize = true; caps.Font = Theme.Small; caps.Visible = false;
+            caps.ForeColor = Theme.Dark ? Color.FromArgb(255, 210, 122) : Color.FromArgb(176, 112, 0); caps.Margin = new Padding(4, 2, 0, 2);
+            Stack.Controls.Add(caps);
+            EventHandler check = (s, e) => caps.Visible = pb.Box.Focused && Control.IsKeyLocked(Keys.CapsLock);
+            pb.Box.GotFocus += check; pb.Box.LostFocus += check; pb.Box.KeyUp += (s, e) => check(s, e);
+            return pb;
         }
 
         protected CheckBox AddShowToggle(params TextBox[] boxes)

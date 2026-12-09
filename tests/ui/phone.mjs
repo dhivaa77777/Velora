@@ -353,7 +353,7 @@ export async function phoneTests(test, ok, BASE) {
     // Settings: two cards, a switch for each, and a page switched off disappears
     await p.eval(`location.hash = '#/settings/gallery'`); await sleep(1300);
     const st = await p.eval(`({ heads: [...document.querySelectorAll('h2.section-title')].map(h => h.textContent).filter(t => /^Gallery/.test(t)).join('|'), sw: [...document.querySelectorAll('[role=switch]')].map(x => x.getAttribute('aria-label')) })`);
-    const need = ['Moments', 'Pulse', 'Tunnel', 'Bubbles', 'Sky', 'Compare', 'Select several', 'Keep the screen on', 'Music button steps aside'];
+    const need = ['Moments', 'Pulse', 'Tunnel', 'Bubbles', 'Sky', 'Compare', 'Memory book', 'Select several', 'Keep the screen on', 'Music button steps aside'];   // 5.1: the Memory book on the phone too
     ok(st.heads === 'Gallery · Ways to look|Gallery · Live and tools' && need.every(n => st.sw.includes(n)) && !st.sw.includes('Canvas'), 'Settings on the phone: two Gallery parts with every switch (and no Canvas): ' + JSON.stringify(st));
     await p.eval(`document.querySelector('[role=switch][aria-label="Pulse"]').click(); document.querySelector('.set-save .btn.primary').click()`); await sleep(900);
     await p.eval(`location.hash = '#/gallery'`); await sleep(1000);
@@ -414,7 +414,7 @@ export async function phoneTests(test, ok, BASE) {
   await test('5.0 Settings (phone): a list of topics, each opens its own page with a way back; Save battery', async () => {
     await p.eval(`location.hash = '#/settings'`); await sleep(1200);
     const l = await p.eval(`({ items: [...document.querySelectorAll('.set-item')].map(a => ({ t: a.querySelector('b').textContent, h: Math.round(a.getBoundingClientRect().height) })), wide: document.documentElement.scrollWidth <= innerWidth + 1, sw: document.querySelectorAll('[role=switch]').length })`);
-    ok(l.items.map(x => x.t).join('|') === 'Look|Gallery|Music|This phone|About & updates', 'the phone topics (no Security - a phone only opens folders): ' + l.items.map(x => x.t).join('|'));
+    ok(l.items.map(x => x.t).join('|') === 'Look|Gallery|Gallery folders|Music|This phone|Policy|About & updates', 'the phone topics (no Security - a phone only opens folders): ' + l.items.map(x => x.t).join('|'));
     ok(l.items.every(x => x.h >= 60), 'every topic is a big row to touch (' + l.items.map(x => x.h).join(',') + ')');
     ok(l.wide && l.sw === 0, 'the list fits the screen and holds no switches itself');
     const r = await p.eval(`(() => { const a = document.querySelector('.set-item[data-topic="device"]').getBoundingClientRect(); return { x: a.left + a.width / 2, y: a.top + a.height / 2 }; })()`);

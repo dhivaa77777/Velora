@@ -6,6 +6,7 @@ import { h } from '../core/dom.js';
 import { onLeave } from '../core/router.js';
 import { tierFor } from './lib.js';
 import { reduced, tint } from './fx.js';
+import * as Gpu from '../core/gpu.js';                                // 5.1: the GPU support engine
 import { pool, shuffled, fitStage, stageTip } from './live.js';
 import { want } from '../core/images.js';
 import { musicFor } from './music.js';
@@ -40,7 +41,7 @@ export function page(root, _arg, ctx) {
   items.forEach(it => load(it.p));
 
   function size() {
-    dpr = Math.min(2, devicePixelRatio || 1); W = stage.clientWidth; H = stage.clientHeight;
+    dpr = Gpu.sharpness(2); W = stage.clientWidth; H = stage.clientHeight;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   const fit = fitStage(stage, { after: () => size() });
@@ -51,8 +52,9 @@ export function page(root, _arg, ctx) {
     // speed lines from the middle
     const sp = Math.min(1, v / MAXV);
     g.save(); g.translate(W / 2, H / 2); g.lineCap = 'round';
-    for (let i = 0; i < 28; i++) {
-      const a = i / 28 * Math.PI * 2 + (i % 3) * .05, r0 = Math.min(W, H) * (.12 + ((i * 37) % 10) / 40), len = (8 + sp * 160) * (.4 + (i % 5) / 5);
+    const ns = Gpu.rich(28);                                  // speed streaks: more on a strong card (the GPU engine)
+    for (let i = 0; i < ns; i++) {
+      const a = i / ns * Math.PI * 2 + (i % 3) * .05, r0 = Math.min(W, H) * (.12 + ((i * 37) % 10) / 40), len = (8 + sp * 160) * (.4 + (i % 5) / 5);
       g.strokeStyle = 'rgba(255,255,255,' + (.05 + sp * .28).toFixed(3) + ')'; g.lineWidth = 1 + sp * 1.5;
       g.beginPath(); g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); g.lineTo(Math.cos(a) * (r0 + len), Math.sin(a) * (r0 + len)); g.stroke();
     }
