@@ -49,6 +49,7 @@ async function show(focus) {
   leave();
   current = { mod, params, live: !!mod.live, name };
   currentKey = hash;
+  document.documentElement.dataset.section = SECTION[name] || name;   // 5.2.3: lets CSS know the section (the copyright line is not shown in the gallery)
   for (const a of document.querySelectorAll('[data-section]')) { if (a.dataset.section === SECTION[name]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   draw(focus);
   if (!mod.keepsScroll) scrollTo(0, 0);

@@ -73,7 +73,7 @@ Full details: [docs/PRIVACY.md](docs/PRIVACY.md).
 | `lib\` | Microsoft WebView2 (the window's browser engine). |
 | `tests\`, `tools\` | Tests and developer scripts. |
 | `docs\` | Privacy and developer notes. |
-| `LICENSE`, `LICENSE-DETAILS.md` | The MIT License, and what it means in plain words. |
+| `LICENSE`, `USING-THE-CODE.md` | The MIT License, and what it means in plain words. |
 
 ## For developers
 See [docs/DEV.md](docs/DEV.md):
@@ -84,7 +84,7 @@ See [docs/DEV.md](docs/DEV.md):
 Tests only use throwaway folders under `%TEMP%` and never touch a real protected folder.
 
 ## License
-Velora is free and open source under the **[MIT License](LICENSE)**. You may use, copy, change and share it, including commercially, as long as the copyright and license note stay with it. It comes with no warranty. Plain-language details and the third-party parts (Microsoft WebView2, the Roboto Flex font) are in **[LICENSE-DETAILS.md](LICENSE-DETAILS.md)**.
+Velora is free and open source under the **[MIT License](LICENSE)**. You may use, copy, change and share it, including commercially, as long as the copyright and license note stay with it. It comes with no warranty. Plain-language details and the third-party parts (Microsoft WebView2, the Roboto Flex font) are in **[USING-THE-CODE.md](USING-THE-CODE.md)**.
 
 ## Contributors
 * **[dhivaa77777](https://github.com/dhivaa77777)**: owner

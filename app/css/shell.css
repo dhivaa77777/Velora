@@ -106,3 +106,7 @@
 .dialog .tp-mark { width: 64px; height: 64px; margin: 0 auto var(--s3); }
 @media (max-width: 760px) { .dialog .tp-mark { width: 44px; height: 44px; margin-bottom: var(--s2); } }
 @media (max-height: 560px) { .dialog .tp-mark { display: none; } }
+
+/* 5.2.3 (owner): the copyright line - very small, at the foot of every PC page except the gallery (the phone never draws it) */
+.copyright { margin: 0; padding: 14px var(--s5) 18px; text-align: center; font-size: 10.5px; letter-spacing: .02em; color: var(--text-3); opacity: .75; user-select: none; }
+html[data-section="gallery"] .copyright { display: none; }

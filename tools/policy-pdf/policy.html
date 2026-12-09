@@ -11,6 +11,7 @@
   @page {
     size: A4; margin: 20mm 18mm 22mm 18mm;
     @bottom-left { content: "The Velora policy  \00B7  version /*VERSION*/  \00B7  page " counter(page) " of " counter(pages); font: 400 7.5pt 'Roboto Flex', 'Segoe UI', sans-serif; color: #8a8199; }
+    @bottom-center { content: "\00A9  2026 dhivaa77777  \00B7  MIT License"; font: 400 7pt 'Roboto Flex', 'Segoe UI', sans-serif; color: #8a8199; }
     @bottom-right { content: "D@77"; font: 600 7pt 'Roboto Flex', 'Segoe UI', sans-serif; letter-spacing: .14em; color: #b7aec6; }
   }
   @page :first { @bottom-left { content: ""; } }
@@ -103,7 +104,7 @@
       ${g.rules.map(r => `<tr><td class="id">${esc(r.id)}</td><td>${esc(r.text)}</td><td class="kind"><span class="tag ${esc(r.kind)}">${esc(KIND[r.kind] || r.kind)}</span></td></tr>`).join('')}
       </tbody></table></section>`;
   }
-  html += `<p class="end">Made by Velora's build tools from the same rules the app checks (core/AppPolicy.cs). Nothing personal is in this document: no folder, photo or device names.</p>`;
+  html += `<p class="end">Made by Velora's build tools from the same rules the app checks (core/AppPolicy.cs). Nothing personal is in this document: no folder, photo or device names.</p><p class="end">\u00a9 2026 dhivaa77777. Velora is free and open source under the MIT License.</p>`;
   document.getElementById('doc').innerHTML = html;
 </script>
 </body>

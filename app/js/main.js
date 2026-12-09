@@ -62,7 +62,9 @@ function shell() {
     h('div', { style: { minWidth: 0 } },
       h('header.topbar', h('a.brand', { href: '#/home' }, mark('open', 'mark'), h('b', 'Velora')), h('span.spacer'),
         fullButton(), h('a.btn.ghost.sm', { href: '#/settings', 'aria-label': 'Settings', 'data-section': 'settings' }, icon('settings'))),
-      main),
+      main,
+      // 5.2.3 (owner): a very small copyright line on the PC - Home, Vault, Activity, Devices, Settings; never in the gallery, never on the phone
+      isPhone() ? null : h('p.copyright', '\u00a9 2026 dhivaa77777 \u00b7 Velora is open source under the MIT License')),
     // a phone shows the gallery only (of the folders chosen for phones on the laptop), its own Settings and a Lock button
     // (5.0: Settings added between them - Gallery and Lock keep their places at the edges, under the thumbs)
     isPhone() ? h('nav.tabbar.phone-tabs', { 'aria-label': 'Sections' }, navLink(NAV[1]), navLink(NAV[5]),

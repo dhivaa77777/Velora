@@ -1,4 +1,4 @@
-# Velora license details
+# Using Velora's code (license in plain words)
 
 Velora's own code is under the **MIT License**. The legal text is in [LICENSE](LICENSE). It is kept word for word as the standard MIT License, so GitHub and other tools recognise it. This page explains it in plain words and lists the parts of Velora that come from others.
 
