@@ -114,7 +114,8 @@ let uid = 0;
 const ids = () => 'dlg-' + (++uid);
 
 /** confirm({ title, text, ok, cancel, danger }) -> Promise<boolean> (the same as 4.x). */
-export function confirm({ title, text, ok = 'OK', cancel = 'Cancel', danger = false }) {
+/* 6.0 (WP-30): twoStep: true - the red button stays off for two seconds with a countdown, so a hurried tap can never remove or sign out by accident. */
+export function confirm({ title, text, ok = 'OK', cancel = 'Cancel', danger = false, twoStep = false }) {
   return new Promise(resolve => {
     const t = ids();
     let box;
@@ -123,6 +124,11 @@ export function confirm({ title, text, ok = 'OK', cancel = 'Cancel', danger = fa
     const dlg = h('div', { 'aria-labelledby': t },
       h('h2', { id: t }, title), text ? h('p.muted', text) : null,
       h('div.actions', h('button.btn.ghost', { type: 'button', onclick: () => done(false) }, cancel), okBtn));
+    if (twoStep) {
+      let left = 2; okBtn.disabled = true; okBtn.textContent = ok + ' (' + left + ')';
+      const tm = setInterval(() => { left--; if (left <= 0) { clearInterval(tm); okBtn.disabled = false; okBtn.textContent = ok; } else okBtn.textContent = ok + ' (' + left + ')'; }, 1000);
+      const stop = () => clearInterval(tm); okBtn.addEventListener('click', stop); dlg.addEventListener('remove', stop);
+    }
     box = show(dlg, { onDismiss: () => done(false), focus: okBtn });
   });
 }

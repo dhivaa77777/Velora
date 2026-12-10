@@ -23,7 +23,7 @@ namespace SecureFolder
             if (g.MuseWanted) return;                                    // its password is already being asked
             if (activeDialog != null)
             {
-                try { Theme.ForceForeground(activeDialog); } catch { }
+                try { Theme.ForceForeground(activeDialog); } catch (System.Exception dx) { Diag.Note("Agent.Muse", dx); }
                 Notify("Answer the Velora window that is already open first.", ToolTipIcon.Info);
                 return;
             }
@@ -71,7 +71,7 @@ namespace SecureFolder
             Guarded g = museFolder;
             muse = null; museFolder = null;
             VeloraServer srv = server;
-            if (srv != null) srv.Unmount(); else try { d.Dispose(); } catch { }
+            if (srv != null) srv.Unmount(); else try { d.Dispose(); } catch (System.Exception dx) { Diag.Note("Agent.Muse", dx); }
             if (g != null)
             {
                 g.MuseOpen = false;

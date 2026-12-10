@@ -50,7 +50,8 @@ ss = '<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlfo
 z = zipfile.ZipFile(sys.argv[1], 'w'); z.writestr('xl/sharedStrings.xml', ss); z.writestr('xl/worksheets/sheet1.xml', sheet); z.close()
 '@
 Set-Content -Path "$t\mk.py" -Value $mk -Encoding ascii
-python "$t\mk.py" "$t\rename_mapping_test.xlsx"
+# 6.1: the bare "python" on this PC is the Microsoft Store stub (it prints "Python was not found"); the "py" launcher is the real one
+if (Get-Command py -ErrorAction SilentlyContinue) { & py -3 "$t\mk.py" "$t\rename_mapping_test.xlsx" } else { & python "$t\mk.py" "$t\rename_mapping_test.xlsx" }
 
 # Velora's fingerprint index for the scratch photos (the gallery makes this when the folder is open)
 $wv = Join-Path $root 'lib\webview2\Microsoft.Web.WebView2.Core.dll'; [void][Reflection.Assembly]::LoadFrom($wv)

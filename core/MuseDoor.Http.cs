@@ -46,7 +46,7 @@ namespace SecureFolder
                         if (!keep) return;
                     }
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("MuseDoor.Http", dx); }
             }
         }
 
@@ -104,6 +104,8 @@ namespace SecureFolder
             if (r.Method != "GET" && r.Method != "HEAD" && r.Method != "POST") { Send(s, r, 405, "text/plain", Encoding.UTF8.GetBytes("Not allowed"), keep, null); return; }
             if (!HostOk(r)) { Send(s, r, 421, "text/plain", Encoding.UTF8.GetBytes("Wrong host"), false, null); return; }
             if (PublicRoute(r, s, keep)) return;                         // the app frame + the open/claim handshake (MuseDoor.Gate.cs)
+            // 6.0 (WP-08): a request another website started in the browser (it says so itself) is refused; the page's own requests say same-origin
+            if (string.Equals(Header(r, "Sec-Fetch-Site"), "cross-site", StringComparison.OrdinalIgnoreCase) && r.Path != "/open") { Send(s, r, 403, "text/plain", Encoding.UTF8.GetBytes("Refused"), false, null); return; }
             if (gate)
             {
                 // the gate has no folder: everything else is "locked"
@@ -119,7 +121,9 @@ namespace SecureFolder
                 if (PhoneAdmin(r, s, keep)) return;                      // the laptop's phone settings (MuseDoor.Phone.cs)
                 if (r.Path == "/api/save") { Save(s, r, keep); return; }
                 if (r.Path == "/api/favs") { Fav(s, r, keep); return; }
+                if (r.Path == "/api/marks") { Marks(s, r, keep); return; }
                 if (r.Path == "/api/add") { AddPhoto(s, r, keep); return; }
+                if (r.Path == "/api/cast") { CastSend(s, r, keep); return; }                    // 6.2 (Cast to laptop; MuseDoor.Cast.cs)
                 Send(s, r, 404, "application/json", Encoding.UTF8.GetBytes("{\"error\":\"unknown\"}"), keep, null);
                 return;
             }
@@ -166,7 +170,28 @@ namespace SecureFolder
             }
             if (r.Path.StartsWith("/api/file/")) { Download(s, r, r.Path.Substring(10), keep); return; }
             if (r.Path == "/api/added") { Added(s, r, keep); return; }
+            if (r.Path == "/api/datehints") { DateHintsReply(s, r, keep); return; }              // 6.1 (Date Detective; MuseDoor.Dates.cs)
+            if (r.Path == "/api/places") { PlacesReply(s, r, keep); return; }                 // 6.0 (Places page; Library: MuseDoor.Places.cs)
+            if (r.Path == "/api/cast") { CastAsk(s, r, keep); return; }                         // 6.2 (Cast to laptop; MuseDoor.Cast.cs)
             if (r.Path.StartsWith("/o/")) { Original(s, r, keep); return; }
+            if (r.Path.StartsWith("/z/"))
+            {
+                // 6.0 (WP-12): the zoomed-in part of one photo: /z/<key>?x=&y=&w=&h=&px= (fractions of the picture; px at most 2400)
+                int zid; Photo zp = Find(r.Path.Substring(3), out zid);
+                double zx, zy, zw, zh; int zpx;
+                var inv = System.Globalization.CultureInfo.InvariantCulture;
+                if (zp == null || !double.TryParse(Arg(r, "x"), System.Globalization.NumberStyles.Float, inv, out zx) || !double.TryParse(Arg(r, "y"), System.Globalization.NumberStyles.Float, inv, out zy)
+                    || !double.TryParse(Arg(r, "w"), System.Globalization.NumberStyles.Float, inv, out zw) || !double.TryParse(Arg(r, "h"), System.Globalization.NumberStyles.Float, inv, out zh)
+                    || !int.TryParse(Arg(r, "px"), out zpx) || zw <= 0 || zh <= 0 || zx < 0 || zy < 0 || zx + zw > 1.001 || zy + zh > 1.001) { NotFound(s, r, keep); return; }
+                zpx = Math.Max(256, Math.Min(2400, zpx));
+                byte[] zimg = null;
+                encoders.WaitOne();
+                try { zimg = closed ? null : Region(zp, zx, zy, zw, zh, zpx); } catch (Exception zex) { Program.Trace("muse region failed: " + zex.Message); }
+                finally { encoders.Release(); }
+                if (zimg == null) { NotFound(s, r, keep); return; }
+                Send(s, r, 200, "image/jpeg", zimg, keep, null);
+                return;
+            }
             if (r.Path.StartsWith("/t/") || r.Path.StartsWith("/g/") || r.Path.StartsWith("/m/") || r.Path.StartsWith("/l/"))
             {
                 int id;

@@ -267,6 +267,9 @@ namespace SecureFolder
         {
             if (!Directory.Exists(f.FolderPath)) return new List<string>();
             bool wasOpen = unlocked.Contains(f);
+            // 6.0 (WP-01): odd things in the folder (links, hard links, extra streams) are counted first; only counts are logged, never names.
+            try { SafetyReport sr = Safety.Scan(f.FolderPath, 20000); if (sr.Total > 0) Activity(f, "Safety check before locking", sr.Summary()); }
+            catch (Exception ex) { Log("safety scan skipped: " + ex.Message); }
             LockResult r = vaults[f].Lock();
             if (r.Complete) unlocked.Remove(f);
             AfterLock(f, vaults[f], r);

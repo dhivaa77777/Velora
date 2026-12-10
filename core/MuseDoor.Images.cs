@@ -16,6 +16,29 @@ namespace SecureFolder
     internal sealed partial class MuseDoor
     {
         // ---------------- making a copy (5.0: when and how often a copy is made lives in MuseDoor.CopyLane.cs) ----------------
+        /// <summary>6.0 (WP-12): only the part of the photo you are looking at, at full detail (a zoomed-in view). The rectangle is given as
+        /// fractions of the upright picture; the file is read only where it is needed. A photo stored sideways is not served this way (null).</summary>
+        private static byte[] Region(Photo p, double fx, double fy, double fw, double fh, int px)
+        {
+            if (p.Rotate > 1) return null;
+            using (FileStream fs = new FileStream(p.Path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                BitmapFrame fr = BitmapFrame.Create(fs, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
+                int W = fr.PixelWidth, H = fr.PixelHeight;
+                if ((long)W * H > 150L * 1000 * 1000) return null;
+                int x = (int)Math.Max(0, Math.Min(W - 16, Math.Round(fx * W))), y = (int)Math.Max(0, Math.Min(H - 16, Math.Round(fy * H)));
+                int w = (int)Math.Max(16, Math.Min(W - x, Math.Round(fw * W))), h = (int)Math.Max(16, Math.Min(H - y, Math.Round(fh * H)));
+                BitmapSource src = new CroppedBitmap(fr, new System.Windows.Int32Rect(x, y, w, h));
+                double k = (double)px / Math.Max(w, h);
+                if (k < 1) { TransformedBitmap tb = new TransformedBitmap(); tb.BeginInit(); tb.Source = src; tb.Transform = new ScaleTransform(k, k); tb.EndInit(); src = tb; }
+                if (src.Format != PixelFormats.Bgr24 && src.Format != PixelFormats.Bgr32) src = new FormatConvertedBitmap(src, PixelFormats.Bgr24, null, 0);
+                JpegBitmapEncoder enc = new JpegBitmapEncoder();
+                enc.QualityLevel = 92;
+                enc.Frames.Add(BitmapFrame.Create(src));
+                using (MemoryStream ms = new MemoryStream()) { enc.Save(ms); return ms.ToArray(); }
+            }
+        }
+
         private static byte[] Shrink(Photo p, int px)
         {
             using (FileStream fs = new FileStream(p.Path, FileMode.Open, FileAccess.Read, FileShare.Read))

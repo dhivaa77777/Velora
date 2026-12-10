@@ -2,16 +2,19 @@
    refresh, back and forward always restore it. Views are loaded on first use. "live" views redraw when Velora's
    status changes. A view may clean up after itself (onLeave) and may take over its own address changes (handles). */
 import { clear } from './dom.js';
-import { subscribe } from './store.js';
+import { subscribe, state, isPhone } from './store.js';
 
 const routes = [
   [/^#\/?$/, 'home'], [/^#\/home$/, 'home'],
   [/^#\/vault$/, 'vault'], [/^#\/vault\/([0-9a-f]{16})$/, 'folder'],
   [/^#\/activity$/, 'activity'], [/^#\/activity\/([0-9a-f]{16})$/, 'activity'],
-  [/^#\/devices$/, 'devices'], [/^#\/settings$/, 'settings'], [/^#\/settings\/([a-z-]+)$/, 'settings'], [/^#\/protect$/, 'protect'],
+  [/^#\/devices$/, 'devices'], [/^#\/beam$/, 'beam'], [/^#\/settings$/, 'settings'], [/^#\/settings\/([a-z-]+)$/, 'settings'], [/^#\/protect$/, 'protect'],
   [/^#\/gallery(\/.*)?$/, 'gallery']
 ];
-const SECTION = { home: 'home', vault: 'vault', folder: 'vault', activity: 'activity', devices: 'devices', settings: 'settings', protect: 'vault', gallery: 'gallery' };
+const SECTION = { home: 'home', vault: 'vault', folder: 'vault', activity: 'activity', devices: 'devices', beam: 'beam', beamhold: 'gallery', settings: 'settings', protect: 'vault', gallery: 'gallery' };
+
+/** 6.3 (Beam): while a transfer runs the phone's gallery is not available (the laptop keeps the hotspot for the transfer): a hold page stands in for it. */
+const held = () => isPhone() && !!(state.status && state.status.beam && state.status.beam.running);
 
 let outlet, current = null, currentKey = '', leaving = [];
 
@@ -31,7 +34,10 @@ export function start(el) {
     if (current && current.mod.handles && current.mod.handles(hash)) { currentKey = hash; return; }
     show(true);
   });
-  subscribe(() => { if (current && current.live) draw(false); });
+  subscribe(() => {
+    if (current && (current.name === 'gallery' || current.name === 'beamhold') && (current.name === 'beamhold') !== held()) { show(false); return; }   // the hold starts / lifts
+    if (current && current.live) draw(false);
+  });
   show(false);
 }
 
@@ -44,7 +50,8 @@ async function show(focus) {
   let name = 'home', params = [];
   for (const [re, n] of routes) { const m = re.exec(hash); if (m) { name = n; params = m.slice(1); break; } }
   // a phone shows only the gallery (and its own appearance settings); everything else stays on the laptop
-  if (location.protocol === 'https:' && name !== 'gallery' && name !== 'settings') { location.replace('#/gallery'); return; }
+  if (location.protocol === 'https:' && name !== 'gallery' && name !== 'settings' && name !== 'beam') { location.replace('#/gallery'); return; }
+  if (name === 'gallery' && held()) name = 'beamhold';
   const mod = await import('../views/' + name + '.js');
   leave();
   current = { mod, params, live: !!mod.live, name };

@@ -34,7 +34,7 @@ namespace SecureFolder
                 if (!g.Missing)
                 {
                     it.DropDownItems.Add("Open in the gallery" + (g.MuseOpen ? "  (open)" : ""), null, (s, e) => Post(() => OpenMuse(gg.Info)));
-                    it.DropDownItems.Add("Open in File Explorer", null, (s, e) => { try { Process.Start("explorer.exe", "\"" + gg.Root + "\""); } catch { } });
+                    it.DropDownItems.Add("Open in File Explorer", null, (s, e) => { try { Process.Start("explorer.exe", "\"" + gg.Root + "\""); } catch (System.Exception dx) { Diag.Note("Agent.Tray", dx); } });
                     if (g.Authorized) it.DropDownItems.Add("Lock now", null, (s, e) => Post(() => LockFolder(gg.Info)));
                 }
                 it.DropDownItems.Add("Folder page...", null, (s, e) => OpenVeloraWindow("#/vault/" + id));
@@ -71,8 +71,8 @@ namespace SecureFolder
             public void LockFolder(FolderInfo f) { On(() => a.LockFolder(f)); }
             public void LockEverything() { On(a.LockEverything); }
             // Not waited for: the password window it may show belongs to the app, and the dashboard stays usable meanwhile.
-            public void Browse(FolderInfo f) { try { a.ui.BeginInvoke((Action)(() => a.Browse(f))); } catch { } }
-            public void OpenMuse(FolderInfo f) { try { a.ui.BeginInvoke((Action)(() => a.OpenMuse(f))); } catch { } }
+            public void Browse(FolderInfo f) { try { a.ui.BeginInvoke((Action)(() => a.Browse(f))); } catch (System.Exception dx) { Diag.Note("Agent.Tray", dx); } }
+            public void OpenMuse(FolderInfo f) { try { a.ui.BeginInvoke((Action)(() => a.OpenMuse(f))); } catch (System.Exception dx) { Diag.Note("Agent.Tray", dx); } }
             public bool MuseOpen(FolderInfo f) { Guarded m = a.museFolder; return m != null && m.Root.Equals(f.FolderPath, StringComparison.OrdinalIgnoreCase); }
         }
 
@@ -97,7 +97,7 @@ namespace SecureFolder
 
         private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
         {
-            if (e.Reason == SessionSwitchReason.SessionLock || e.Reason == SessionSwitchReason.ConsoleDisconnect || e.Reason == SessionSwitchReason.RemoteDisconnect)
+            if ((e.Reason == SessionSwitchReason.SessionLock && ProtectOptions.On("lockscreen")) || e.Reason == SessionSwitchReason.ConsoleDisconnect || e.Reason == SessionSwitchReason.RemoteDisconnect)   // 6.0: Lock on Windows lock is a switch (default on)
                 Post(() => LockAll(false));
         }
 
@@ -117,7 +117,7 @@ namespace SecureFolder
         private void Notify(string text, ToolTipIcon icon, string route)
         {
             balloonRoute = route;
-            try { tray.ShowBalloonTip(6000, "Velora", text, icon); } catch { }
+            try { tray.ShowBalloonTip(6000, "Velora", text, icon); } catch (System.Exception dx) { Diag.Note("Agent.Tray", dx); }
         }
 
         private volatile string balloonRoute;

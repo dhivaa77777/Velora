@@ -17,7 +17,7 @@ namespace SecureFolder
         {
             Form b = g.BrowserForm;
             if (b == null) return;
-            try { b.BeginInvoke((Action)(() => b.Close())); } catch { }
+            try { b.BeginInvoke((Action)(() => b.Close())); } catch (System.Exception dx) { Diag.Note("Agent.Folders", dx); }
         }
         public bool HotkeyFree(string spec) { return panic.IsFree(spec); }
 
@@ -195,7 +195,7 @@ namespace SecureFolder
         private void Post(Action a)
         {
             if (exiting) return;
-            try { ui.BeginInvoke(a); } catch { }
+            try { ui.BeginInvoke(a); } catch (System.Exception dx) { Diag.Note("Agent.Folders", dx); }
         }
     }
 }

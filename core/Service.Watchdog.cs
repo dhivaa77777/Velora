@@ -31,7 +31,7 @@ namespace SecureFolder
                         if (agentGone && unlocked.Count > 0)
                         {
                             if (!goneLogged) { Log("agent stopped responding - locking all folders"); Activity(null, "All locked: app stopped", "The Velora app in your session stopped answering (closed, crashed or ended in Task Manager). The protected helper locked every open folder within seconds and restarted the app."); goneLogged = true; }
-                            foreach (FolderConfig f in new List<FolderConfig>(unlocked)) { try { LockOne(f); } catch { } }
+                            foreach (FolderConfig f in new List<FolderConfig>(unlocked)) { try { LockOne(f); } catch (System.Exception dx) { Diag.Note("Service.Watchdog", dx); } }
                         }
                         if (!agentGone) goneLogged = false;
                         snapshot = new List<KeyValuePair<FolderConfig, Vault>>(vaults);
@@ -75,7 +75,7 @@ namespace SecureFolder
                             psi.UseShellExecute = false; psi.CreateNoWindow = true;
                             Process.Start(psi);
                         }
-                        catch { }
+                        catch (System.Exception dx) { Diag.Note("Service.Watchdog", dx); }
                     }
                 }
                 catch (Exception ex) { Log("watchdog: " + ex.Message); }
@@ -90,7 +90,7 @@ namespace SecureFolder
                 if (File.Exists(p) && new FileInfo(p).Length > 1024 * 1024) File.Delete(p);
                 File.AppendAllText(p, DateTime.Now.ToString("s") + "  " + msg + Environment.NewLine);
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Service.Watchdog", dx); }
         }
     }
 }

@@ -16,9 +16,11 @@ export const SCHEMA = {
   accent: ['veil', 'jade', 'red', 'blue', 'amber', 'pink'],   // 5.1 accent colour (css/theme/accent.css); Veil = Velora's own
   orbit: ONOFF,
   canvas_layout: ['people', 'time', 'colour'],
-  assist_calm: ONOFF                                   // 5.0 Phone Assist: low battery / Data Saver -> calmer effects (default on)
+  assist_calm: ONOFF,                                  // 5.0 Phone Assist: low battery / Data Saver -> calmer effects (default on)
+  anim: ['full', 'gentle', 'off'],                     // 6.0 Animation level for every Effect (absent = Full on a PC, Gentle on a phone; see core/features.js)
+  datasaver: ['auto', 'on', 'off']                     // 6.0 phone: smaller photos on a slow link (absent = auto)
 };
-const ONOFF_PREFIX = /^(view|tool)_[a-z0-9_]+$/;       // gallery pages and tools: on/off each (modes.js)
+const ONOFF_PREFIX = /^(view|tool|feat)_[a-z0-9_]+$/;       // gallery pages and tools: on/off each (modes.js); 6.0: feat_ = the switch registry (features.js)
 /** 5.1: the accent colours for Settings - [value, name, swatch (the Dark trio as a gradient)]. Veil is first (the default). */
 export const ACCENTS = [
   ['veil', 'Veil', 'linear-gradient(135deg, #ffb3dc, #b89cff 50%, #7cc0ff)'],

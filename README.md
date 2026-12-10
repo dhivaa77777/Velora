@@ -20,6 +20,7 @@ Velora is a free, open-source app for **Windows 10 and 11**. Everything stays on
 * **Encrypts while locked (optional).** AES-256 encryption, with the key protected by your password. This keeps the files safe even from a Windows administrator, or from someone who takes out the disk.
 * **Shows a private gallery.** Open folders become a photo gallery with many ways to browse: Moments, Swipe, Timeline, Wall, Canvas, Memory book and more. Music is made on the device, or you can play your own songs.
 * **Works on your phone.** Pair the phone once with a QR code. It can then view your open folders over your own phone's hotspot, encrypted. This works only on Private networks, never on public Wi-Fi.
+* **Sends any file with Beam.** Move any file (videos, songs, ZIPs, 10 GB and more, many at once) between the PC and a paired phone, both ways, over the phone's hotspot. No internet and no cloud. The receiving device always says yes, every file is checked byte by byte, and a cut connection continues where it stopped. It is off until you switch it on in Settings.
 * **Looks the way you like.** Dark, Light or System theme, six accent colours, and the Glacier and Neon looks.
 
 ## What you need
@@ -58,6 +59,8 @@ To try the installer without changing anything: `powershell -NoProfile -Executio
 * Velora never stores a password, only a salted check of it. 3 wrong passwords in a row lock the folder for an hour.
 * If you forget the password of an encrypted folder and have no recovery code, nobody can open it, not even Velora.
 * The phone connection never opens on public networks, or on networks whose name contains a blocked word.
+* Beam files go only to or from your paired phones, are never written over an existing file, and programs that arrive are held aside until you release them. The Beam folder is never a protected folder.
+* The graphics chip is chosen once when the window opens; a change of power never switches it.
 
 Full details: [docs/PRIVACY.md](docs/PRIVACY.md).
 

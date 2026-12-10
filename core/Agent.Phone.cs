@@ -24,6 +24,7 @@ namespace SecureFolder
                     phone = new PhoneAccess();
                     phone.Confirm = ConfirmPhone;
                     phone.ConfirmReplace = ConfirmPhone;
+                    phone.Note = t => LogEvent(null, "Phone door: an address was paused", t);
                     phoneServer = new PhoneServer(phone, () => server);
                     if (server != null) server.Phone = phone;
                     if (muse != null) muse.Phone = phone;
@@ -49,7 +50,7 @@ namespace SecureFolder
             }
             CheckReconnect();
             bool on = false, listening = false;
-            try { on = phone.Enabled; listening = on && phone.Addresses != null && phone.Addresses().Count > 0; } catch { }
+            try { on = phone.Enabled; listening = on && phone.Addresses != null && phone.Addresses().Count > 0; } catch (System.Exception dx) { Diag.Note("Agent.Phone", dx); }
             TimeSpan age = DateTime.UtcNow - phoneLast;
             if (phoneDirty || on != phoneWasOn || (on && age > TimeSpan.FromSeconds(listening ? 30 : 10)))
             {
@@ -73,7 +74,7 @@ namespace SecureFolder
         private void CheckReconnect()
         {
             string key = ""; bool need = false;
-            try { need = phone != null && phone.Enabled && phone.NeedsReconnect(out key); } catch { }
+            try { need = phone != null && phone.Enabled && phone.NeedsReconnect(out key); } catch (System.Exception dx) { Diag.Note("Agent.Phone", dx); }
             if (!need) { reconnectFor = ""; reconnectSince = DateTime.MinValue; return; }
             if (key != reconnectFor) { reconnectFor = key; reconnectSince = DateTime.UtcNow; return; }          // a new address: give the phone a minute to find it
             if (DateTime.UtcNow - reconnectSince < TimeSpan.FromSeconds(60) || reconnectNoticed == key) return;
@@ -111,7 +112,7 @@ namespace SecureFolder
                         }
                     }
                     catch { answer = false; }
-                    try { ev.Set(); } catch { }
+                    try { ev.Set(); } catch (System.Exception dx) { Diag.Note("Agent.Phone", dx); }
                 });
                 done.WaitOne(TimeSpan.FromMinutes(2));
             }

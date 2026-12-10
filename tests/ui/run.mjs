@@ -10,6 +10,9 @@ import { lookTests } from './look.mjs';
 import { settingsTests } from './settings.mjs';
 import { dashboardTests } from './dashboard.mjs';
 import { imagesTests } from './images.mjs';
+import { v6Tests } from './v6.mjs';
+import { v62Tests } from './v62.mjs';
+import { beamTests } from './beam.mjs';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:8790';
 let pass = 0, fail = 0, skipped = 0;
@@ -30,7 +33,7 @@ async function test(name, fn) {
   results.push(line); console.log(line);
 }
 const ok = (c, what) => { if (!c) throw new Error(what); };
-const errorsExceptPhone = b => b.errors().filter(e => !/api\/v1\/phone|503/.test(e) && !/401.*\/api\/ping/.test(e) && !/404.*api\/v1\/music\/file\/\.\./.test(e) && !/ERR_FILE_NOT_FOUND blob:/.test(e));   // 5.0: the Image Hub test opens revoked blob: addresses on purpose   // the 404 is the My songs test's deliberate path request   // a 401 ping = the gallery noticing a lock (by design)
+const errorsExceptPhone = b => b.errors().filter(e => !/api\/v1\/phone|503/.test(e) && !/401.*\/api\/ping/.test(e) && !/404.*api\/v1\/music\/file\/\.\./.test(e) && !/ERR_FILE_NOT_FOUND blob:/.test(e) && !/api\/cast\?key=/.test(e))        // 6.2: the Cast test sends refused requests on purpose;   // 5.0: the Image Hub test opens revoked blob: addresses on purpose   // the 404 is the My songs test's deliberate path request   // a 401 ping = the gallery noticing a lock (by design)
 
 async function signedIn(opts) {
   const b = await launch(opts);
@@ -188,6 +191,8 @@ await test('Dialog traps focus and Escape closes it', async () => {
 
 await galleryTests(b, test, ok, BASE, errorsExceptPhone);
 await imagesTests(b, test, ok, BASE, errorsExceptPhone);
+await v6Tests(b, test, ok, BASE);
+await v62Tests(b, test, ok, BASE);
 await foundationTests(b, test, ok, BASE, errorsExceptPhone);
 await lookTests(b, test, ok, BASE, errorsExceptPhone);
 await settingsTests(b, test, ok, BASE, errorsExceptPhone);
@@ -210,6 +215,7 @@ await test('Phone layout: tab bar, no side rail, nothing wider than the screen',
 });
 
 await phoneTests(test, ok, BASE);
+await beamTests(test, ok, BASE, signedIn);                         // 6.3: Beam (file transfer), after the phone tests: it pairs its own phone and removes it again
 
 await test('Sign out ends the session', async () => {
   const s = await signedIn();

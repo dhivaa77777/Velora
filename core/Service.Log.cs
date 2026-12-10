@@ -60,7 +60,7 @@ namespace SecureFolder
                     lastSeal = seal;
                     File.WriteAllText(TailPath, seal);
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("Service.Log", dx); }
             }
         }
 

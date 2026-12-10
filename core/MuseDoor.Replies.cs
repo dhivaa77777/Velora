@@ -25,10 +25,17 @@ namespace SecureFolder
             // Velora: HEIC / TIFF get a FULL-RESOLUTION near-lossless copy (no size cap), kept in .velora so it is made once
             int id; Photo p = Find(r.Path.Substring(3), out id);
             if (p == null) { NotFound(s, r, keep); return; }
-            byte[] data;
-            try { data = File.ReadAllBytes(p.Path); } catch { NotFound(s, r, keep); return; }
-            string type = Sniff(data);
-            if (type == null)
+            // 6.0 (WP-54): a JPEG / PNG / GIF / WebP / BMP is streamed from the file in pieces (no whole file in memory; a range can be asked for);
+            // only the first bytes are read here to see what it is
+            byte[] data; string type;
+            try
+            {
+                byte[] head = new byte[16]; int got;
+                using (FileStream fs = new FileStream(p.Path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) got = fs.Read(head, 0, 16);
+                if (got >= 12) { byte[] h12 = new byte[got]; Array.Copy(head, h12, got); type = Sniff(h12); } else type = null;
+            }
+            catch { NotFound(s, r, keep); return; }
+            if (type != null) { Http.SendFile(s, r, p.Path, type, keep); return; }
             {
                 data = Copy(id, p, Math.Max(p.W, p.H), out type);
                 if (data == null) { NotFound(s, r, keep); return; }

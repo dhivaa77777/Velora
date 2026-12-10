@@ -83,10 +83,13 @@ export function page(root, _arg, ctx) {
 
   const warm = S.lib.warm && S.lib.warm[1] > 0 && S.lib.warm[0] < S.lib.warm[1]
     ? h('p.small.muted.g-warm', 'Preparing photos for instant browsing: ' + count(S.lib.warm[0]) + ' of ' + count(S.lib.warm[1]) + ' (only the first visit)') : null;
+  const shelfSlot = h('div.rv-slot');
+  import('./rediscover.js').then(m => m.shelf(ctx)).then(s => { if (s && shelfSlot.isConnected) shelfSlot.append(s); }).catch(() => { /* the shelves are optional */ });
   root.append(...[
     phone() ? storiesRow() : null,
     spot,
     memories(all, ctx),
+    shelfSlot,
     h('section.g-head', h('div', h('div.kicker', S.lib.folder), h('h1', 'The Muses'), h('p.muted', 'every visit deals a new random order'), warm), stats),
     h('div.g-tools', h('label.field', icon('search'), q), sel),
     grid].filter(Boolean));                                     // (the DOM's append would print "null")

@@ -24,22 +24,37 @@ export function ref(name) { return 'm' + hash(name).toString(16).padStart(8, '0'
 function hash(s) { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return x >>> 0; }
 export function shuffle(arr, r = Math.random) { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 let dealt = new Map();
+/* 6.0: ONE rule decides which photos the pages see (the filters, the tucked-away shelf). null = nothing is hidden, exactly as 5.2.3.
+   allPhotos() / photosOf() answer through it, so every page that uses them follows it without changes. The photos themselves are
+   never changed or removed - the rule only chooses what a page is handed. */
+let vis = null, shown = new Map();
+export function setVisibility(fn) {
+  const next = typeof fn === 'function' ? fn : null;
+  if (next === null && vis === null) return;                       // still nothing hidden: nothing to redo
+  vis = next;
+  shown = new Map(); allCache = null;
+  emit('filter');
+}
+export const visible = p => !vis || vis(p);
 export function photosOf(m) {
   const k = m.name + ':' + seed;
   if (!dealt.has(k)) dealt.set(k, shuffle(m.photos, rng(seed ^ hash(m.name))));
-  return dealt.get(k);
+  const all = dealt.get(k);
+  if (!vis) return all;
+  if (!shown.has(k)) shown.set(k, all.filter(vis));
+  return shown.get(k);
 }
 let allCache = null, museOrderCache = null;
 // 4.5.2 (owner's rule): the Contact Sheet folder is for the Muses section ONLY - allPhotos() is what Play all, the Wall, Favourites, the home page and every
 // new page use, so it never contains a Contact Sheet photo. (Its own Muse page reads the folder directly with photosOf.)
-export function allPhotos() { if (!allCache) allCache = shuffle(S.muses.filter(m => !SHEET.test(m.name || '')).flatMap(m => m.photos), rng(seed ^ 0x5eed)); return allCache; }
+export function allPhotos() { if (!allCache) { const l = shuffle(S.muses.filter(m => !SHEET.test(m.name || '')).flatMap(m => m.photos), rng(seed ^ 0x5eed)); allCache = vis ? l.filter(vis) : l; } return allCache; }
 /** The "Contact Sheet" folder (photos that are grids of many small photos): kept in the gallery and the grid, but never dealt
  *  into Swipe, Feed or Orbit - there a whole sheet is just a tiny crowd. */
 const SHEET = /^contact[ _-]*sheets?$/i;
 export const isSheet = m => !!m && SHEET.test(m.name || m.muse || '');
 export const noSheets = list => list.filter(p => !SHEET.test(p.muse));
 export function museOrder() { if (!museOrderCache) museOrderCache = shuffle(S.muses, rng(seed ^ 0xa11)); return museOrderCache; }
-export function reshuffle() { seed = newSeed(); dealt = new Map(); allCache = null; museOrderCache = null; emit('shuffle'); }
+export function reshuffle() { seed = newSeed(); dealt = new Map(); shown = new Map(); allCache = null; museOrderCache = null; emit('shuffle'); }
 
 /* ---------- reading the library ---------- */
 function index(d) {
@@ -52,7 +67,7 @@ function index(d) {
   });
   S.favs = new Set(d.favs || []);
   S.dups = (d.dups || []).map(g => g.map(k => S.byKey.get(k)).filter(Boolean)).filter(g => g.length > 1);
-  allCache = null; museOrderCache = null;
+  allCache = null; museOrderCache = null; shown = new Map();
 }
 
 export async function load(progress) {

@@ -61,10 +61,10 @@ namespace SecureFolder
                             string target = shell.CreateShortcut(lnk).TargetPath;
                             if (ExplorerMonitor.IsInside(target, root)) File.Delete(lnk);
                         }
-                        catch { }
+                        catch (System.Exception dx) { Diag.Note("Hygiene", dx); }
                     }
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("Hygiene", dx); }
             });
             t.IsBackground = true;
             t.SetApartmentState(ApartmentState.STA);

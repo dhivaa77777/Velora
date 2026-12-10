@@ -92,6 +92,58 @@ $cases['damaged backup'] = {
     Check (-not (Compare-Object $before @(Get-Sums "$d\Program Files\SecureFolder"))) 'every installed file is exactly as before'
     Check (-not (Test-Path (Note $d))) 'no update note was written'
 }
+$cases['own data backup (6.0)'] = {
+    $d = New-Dry 'owndata'
+    New-Item -ItemType Directory -Force "$d\ProgramData\SecureFolder", "$d\local\Velora", "$d\local\SecureFolder\phone" | Out-Null
+    Set-Content "$d\ProgramData\SecureFolder\settings.txt" 'made-up settings'
+    Set-Content "$d\local\Velora\protect.txt" 'cloudwarn=1'
+    Set-Content "$d\local\SecureFolder\phone\ca.dat" 'phone keys are never copied here'
+    $big = "$d\local\Velora\cache.big"; $fs = [IO.File]::Create($big); $fs.SetLength(70MB); $fs.Close()
+    $r = Invoke-Update $d
+    $b = Backups $d
+    Check ($r.Code -eq 0 -and $b.Count -eq 1) 'the update finishes with one backup'
+    $own = "$($b[0].FullName)\own-data"
+    Check ((Test-Path "$own\programdata\settings.txt") -and (Test-Path "$own\local-velora\protect.txt")) 'Velora''s own data is in the backup'
+    Check (-not (Test-Path "$own\local-secure\phone")) 'the phone keys are not copied into own-data (they have their own copy)'
+    Check (-not (Test-Path "$own\local-velora\cache.big")) 'a file over 64 MB (a cache) is left out'
+    Check (Test-Path "$own\own-data.sha256") 'the own-data fingerprint list exists'
+    Check ((Get-Content "$d\ProgramData\SecureFolder\settings.txt") -eq 'made-up settings') 'the original data file is untouched'
+    Check ((Test-Path "$d\Program Files\SecureFolder\files.sha256") -and ((Get-Content "$d\Program Files\SecureFolder\files.sha256" -First 1) -match '^[0-9A-Fa-f]{64}  ')) 'the installed-files list (files.sha256) was written'
+    Check ($r.Out -match '1b' -and $r.Out -match '2b') 'both new steps are logged'
+}
+$cases['go back (6.0)'] = {
+    $d = New-Dry 'goback'; $dst = "$d\Program Files\SecureFolder"; $ca = Hash "$d\phone\ca.dat"
+    $old = @(Get-Sums $dst); $oldVer = Get-Content "$dst\VERSION" -First 1
+    $r = Invoke-Update $d
+    Check ($r.Code -eq 0 -and $r.Out -match '2c') 'the update finishes and says how to go back'
+    Check ((Test-Path "$d\ProgramData\VeloraRollback\go-back.ps1") -and (Test-Path "$dst\go-back.ps1")) 'go-back.ps1 is installed and kept beside the saved versions'
+    Check ((Hash "$dst\go-back.ps1") -eq (Hash (Join-Path $here 'scripts\go-back.ps1'))) 'the new files are installed'
+    $ls = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$d\ProgramData\VeloraRollback\go-back.ps1" -List -DryRun $d 2>&1 | Out-String
+    Check ($ls -match 'whole') '-List shows the saved version as whole'
+    $g = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$d\ProgramData\VeloraRollback\go-back.ps1" -DryRun $d 2>&1 | Out-String
+    Check ($LASTEXITCODE -eq 0 -and $g -match 'is back and running') "going back finishes (exit $LASTEXITCODE)"
+    Check (-not (Compare-Object @(Get-Sums $dst) $old)) 'every file is exactly the previous Velora again'
+    Check ((Get-Content "$dst\VERSION" -First 1) -eq $oldVer) 'the version number is the old one'
+    Check (@(Get-ChildItem "$d\ProgramData\VeloraRollback" -Directory -Filter 'velora-before-goback-*').Count -eq 1) 'the version that was left is kept (going back can be undone)'
+    Check ((Hash "$d\phone\ca.dat") -eq $ca -and -not (Test-Path (Note $d))) 'phone certificate untouched, no note left'
+}
+$cases['go back: damaged save and failure'] = {
+    $d = New-Dry 'gobackbad'; $dst = "$d\Program Files\SecureFolder"
+    [void](Invoke-Update $d)
+    $now = @(Get-Sums $dst); $b = (Backups $d)[0].FullName
+    $g = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$d\ProgramData\VeloraRollback\go-back.ps1" -DryRun $d -From "$d\ProgramData\VeloraRollback" 2>&1 | Out-String
+    Check ($LASTEXITCODE -eq 1 -and $g -match 'Only a folder saved by an update') 'a folder that is not an update save is refused'
+    $orig = [IO.File]::ReadAllBytes("$b\VERSION"); Add-Content "$b\VERSION" 'x'
+    $g = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$d\ProgramData\VeloraRollback\go-back.ps1" -DryRun $d 2>&1 | Out-String
+    Check ($LASTEXITCODE -eq 1 -and $g -match 'NOT put back') 'a damaged save is refused'
+    Check (-not (Compare-Object @(Get-Sums $dst) $now)) 'nothing was changed after the refusal'
+    [IO.File]::WriteAllBytes("$b\VERSION", $orig)
+    $env:VELORA_GOBACK_TEST_FAIL = '1'
+    $g = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$d\ProgramData\VeloraRollback\go-back.ps1" -DryRun $d 2>&1 | Out-String
+    Remove-Item env:VELORA_GOBACK_TEST_FAIL
+    Check ($LASTEXITCODE -eq 1 -and $g -match 'Velora .* is back as it was') 'a failure half-way puts the version you had back'
+    Check (-not (Compare-Object @(Get-Sums $dst) $now)) 'the version in place is exactly the one before'
+}
 $cases['power cut while copying'] = {
     $d = New-Dry 'cutcopy'; $dst = "$d\Program Files\SecureFolder"; $ca = Hash "$d\phone\ca.dat"
     $r = Invoke-Update $d @{ VELORA_INSTALL_TEST_CUT = 'copying' }

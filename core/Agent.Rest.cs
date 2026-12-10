@@ -210,7 +210,7 @@ namespace SecureFolder
                 foreach (string line in File.ReadAllLines(RestFile))
                     if (line.StartsWith("state=", StringComparison.Ordinal)) return line.Substring(6).Trim();
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Agent.Rest", dx); }
             return "";
         }
 

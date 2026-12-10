@@ -101,7 +101,7 @@ namespace SecureFolder
                             dirs.Enqueue(sub);
                         }
                     }
-                    catch { }
+                    catch (System.Exception dx) { Diag.Note("Agent", dx); }
                 }
                 return r;
             }
@@ -211,7 +211,7 @@ namespace SecureFolder
             SystemEvents.SessionSwitch += OnSessionSwitch;
             SystemEvents.SessionEnding += (s, e) => LockAll(false);
             // Sleep / lid closed: lock everything (even if Windows is set not to ask for a sign-in on wake).
-            SystemEvents.PowerModeChanged += (s, e) => { if (e.Mode == PowerModes.Suspend) Post(() => LockAll(false)); };
+            SystemEvents.PowerModeChanged += (s, e) => { if (e.Mode == PowerModes.Suspend && ProtectOptions.On("lockscreen")) Post(() => LockAll(false)); };
             StartSettingsListener();
             Heartbeat();
             RecoverOutboxes();

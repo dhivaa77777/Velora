@@ -2,13 +2,18 @@
    from its tile, slides the way you move, and every photo has its own address (refresh / back keep it).
    Keys: arrows, Space autoplay, L favourite, D save, I info, F full screen, + - zoom, 1-9 looks, Esc close.
    Touch: swipe left/right, swipe down to close, pinch or double-tap to zoom, drag a zoomed photo. */
+import { attachExtras } from './extras.js';
+import * as Shader from './shader.js';
+import { effect } from '../core/features.js';
+import { viewed } from './rediscover.js';
 import { h, icon } from '../core/dom.js';
 import { S, src, display, on } from './lib.js';
 import { heart, flyFrom, tint, reduced } from './fx.js';
 import { LOOKS, LOOK_FILTER, look, setLook, savePhoto } from './saveadd.js';
 import { dateTime } from '../core/format.js';
 import { toggleFull } from '../core/keys.js';   // in Velora's window: the window goes full screen
-import { keepAwake } from './awake.js';          // 4.5.5: the screen stays on while the autoplay runs
+import { keepAwake } from './awake.js';
+import { sendButton } from './cast.js';       // 6.2: "Show on laptop" (phone)          // 4.5.5: the screen stays on while the autoplay runs
 
 let open = null;          // the viewer on screen: { close, showKey }
 export const isOpen = () => !!open;
@@ -27,9 +32,10 @@ export function openViewer(list, k, fromEl, nav) {
   let z = 1, px = 0, py = 0, drag = null, x0 = null, y0 = null, auto = null, awake = null, dir = 0, first = true;
   const fromRect = fromEl && fromEl.getBoundingClientRect ? fromEl.getBoundingClientRect() : null;
   const fav = heart(() => list[k], 'v-heart');
+  const ex = attachExtras(box, stage, pic, () => list[k]);          // 6.0: marks + full-detail zoom (each behind its Settings switch)
   const before = document.activeElement;
 
-  const apply = () => { pic.style.transform = `translate(${px}px,${py}px) scale(${z})`; box.classList.toggle('zoomed', z > 1); };
+  const apply = () => { pic.style.transform = `translate(${px}px,${py}px) scale(${z})`; box.classList.toggle('zoomed', z > 1); ex.zoom(z, px, py); };
   const resetZoom = () => { z = 1; px = py = 0; apply(); };
   function zoomAt(nz, cx, cy) {
     nz = Math.max(1, Math.min(6, nz));
@@ -43,19 +49,21 @@ export function openViewer(list, k, fromEl, nav) {
     k = (n + list.length) % list.length;
     const p = list[k];
     resetZoom(); tint(p);
+    const prev = dir && !first && effect('shader') > 0 ? Shader.grab(pic) : null;       // 6.0: the photo leaving, kept as a texture
     bg.src = src('t', p);
     pic.src = src('o', p);                                  // the original file, byte for byte
     pic.alt = display(p.muse) + ', photo ' + (k + 1) + ' of ' + list.length;
     const next = list[(k + 1) % list.length];
     pic.onload = () => {
       if (next && list[k] === p) new Image().src = src('o', next);   // then the next one, ready for a swipe
-      if (first) { first = false; flyFrom(pic, fromRect); return; }
+      if (first) { first = false; if (effect('expand') > 0 || !fromRect) flyFrom(pic, fromRect); return; }
+      if (prev) { const kind = effect('shader') > 1 ? Shader.KINDS[Math.floor(Math.random() * 3)] : 0; pic.style.opacity = '0'; Shader.run(stage, prev, pic, kind).then(() => { pic.style.opacity = ''; }); return; }
       if (dir && pic.animate && !reduced()) pic.animate([{ transform: `translateX(${dir * 70}px) scale(.96)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
     };
     counter.replaceChildren(h('b', display(p.muse)), ' · ' + (k + 1) + ' / ' + list.length);
     infoBox.replaceChildren(h('b', display(p.muse)), h('span', 'Photo ' + (k + 1) + ' of ' + list.length), h('span', p.w + ' × ' + p.h + ' px · ' + (p.h >= p.w ? 'portrait' : 'landscape')),
       p.t ? h('span', 'Taken ' + dateTime(p.t)) : null, h('span.muted', 'Shown in its original quality'));
-    fav.sync(); drawStrip();
+    fav.sync(); drawStrip(); ex.sync(); viewed(p);
     if (nav && !fromNav) nav.replace(p.key);
   }
   function drawStrip() {
@@ -110,7 +118,7 @@ export function openViewer(list, k, fromEl, nav) {
   function doClose(viaUser) {
     if (!open) return;
     open = null;
-    clearInterval(auto); if (awake) { awake(); awake = null; } removeEventListener('keydown', key, true); offLock(); fav.off();
+    clearInterval(auto); if (awake) { awake(); awake = null; } removeEventListener('keydown', key, true); offLock(); fav.off(); ex.off();
     if (document.fullscreenElement) try { document.exitFullscreen(); } catch { }
     document.documentElement.classList.remove('noscroll');
     if (!reduced() && box.isConnected) { box.classList.add('closing'); setTimeout(() => box.remove(), 220); } else box.remove();
@@ -160,7 +168,7 @@ export function openViewer(list, k, fromEl, nav) {
   box.append(bg, stage, infoBox, lookRow,
     h('div.v-bottom', strip, h('div.v-bar', counter, h('span.spacer'),
       btn('Previous photo', 'Previous (←)', () => show(k - 1), icon('back')), btn('Next photo', 'Next (→)', () => show(k + 1), icon('chevron')),
-      playBtn, fav,
+      playBtn, fav, sendButton(() => list[k]),
       S.lib && S.lib.canSave ? btn('Save', 'Save the original (D)', saveMenu, icon('download')) : null,
       btn('Photo info', 'Info (I)', () => box.classList.toggle('show-info'), icon('info')),
       btn('Full screen', 'Full screen (F)', fullscreen, icon('fullscreen')),

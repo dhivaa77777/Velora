@@ -18,12 +18,12 @@ namespace SecureFolder
         // ---------------- pipe requests ----------------
         private void Serve(NamedPipeServerStream s)
         {
-            Timer killer = new Timer(_ => { try { s.Dispose(); } catch { } }, null, 20000, Timeout.Infinite);   // never hang on a bad client
+            Timer killer = new Timer(_ => { try { s.Dispose(); } catch (System.Exception dx) { Diag.Note("Service.Requests", dx); } }, null, 20000, Timeout.Infinite);   // never hang on a bad client
             try
             {
                 StreamReader r = new StreamReader(s, new UTF8Encoding(false));
                 StreamWriter w = new StreamWriter(s, new UTF8Encoding(false));
-                string line = r.ReadLine();
+                string line = ReadBoundedLine(r);      // 6.0 (WP-53): one request line, at most 64 KB (a longer one is refused, not buffered)
                 string reply;
                 try
                 {
@@ -37,13 +37,26 @@ namespace SecureFolder
                 catch (Exception e) { Log("request failed: " + e); reply = Protocol.Encode("ERR", new string[] { "Internal error: " + e.Message }); }
                 w.WriteLine(reply);
                 w.Flush();
-                try { s.WaitForPipeDrain(); } catch { }
+                try { s.WaitForPipeDrain(); } catch (System.Exception dx) { Diag.Note("Service.Requests", dx); }
             }
-            catch { }
-            finally { killer.Dispose(); try { s.Dispose(); } catch { } }
+            catch (System.Exception dx) { Diag.Note("Service.Requests", dx); }
+            finally { killer.Dispose(); try { s.Dispose(); } catch (System.Exception dx) { Diag.Note("Service.Requests", dx); } }
         }
 
         private static readonly string[] None = new string[0];
+
+        private static string ReadBoundedLine(StreamReader r)
+        {
+            StringBuilder sb = new StringBuilder();
+            while (true)
+            {
+                int c = r.Read();
+                if (c < 0 || c == '\n') break;
+                if (sb.Length >= 65536) throw new HelperError("Bad request.");
+                if (c != '\r') sb.Append((char)c);
+            }
+            return sb.ToString();
+        }
 
         private static void Need(string[] a, int n)
         {
@@ -52,7 +65,8 @@ namespace SecureFolder
 
         private List<string> Handle(string cmd, string[] a, NamedPipeServerStream client)
         {
-            if (cmd == "PING") { lastPing = DateTime.UtcNow; return new List<string>(); }
+            // 6.0 (WP-53): only the Windows account that opened the folders can keep them open with a ping (another account's ping is ignored)
+            if (cmd == "PING") { string o = pingOwner; if (o == null || caller == null || string.Equals(o, caller, StringComparison.OrdinalIgnoreCase)) lastPing = DateTime.UtcNow; return new List<string>(); }
             if (broken && cmd != "LIST")
                 throw new HelperError("Velora's settings could not be read, so nothing can be opened or changed right now. Your folders stay locked. Reinstalling Velora (as administrator) or restoring the settings file fixes this.");
             switch (cmd)
@@ -69,6 +83,9 @@ namespace SecureFolder
                 case "IMPORTKIT": Need(a, 2); break;
                 case "ADD": Need(a, 8); break;
                 case "NETPRIVATE": Need(a, 2); break;
+                case "GETFMT": Need(a, 1); break;                                  // 6.1 Phase F: is the newer file format on for this folder?
+                case "SETFMT": Need(a, 3); break;                                  // 6.1 Phase F: switch it on or off (Open password needed)
+                case "CHECKVAULT": Need(a, 2); break;                               // 6.0 WP-04: verify only (Service.Check.cs)
             }
             // 4.5.3: mark one connected Public network Private (the phone door opens only on Private ones). Touches no folder, so no folder lock is taken.
             if (cmd == "NETPRIVATE") return NetPrivate(a);
@@ -197,6 +214,9 @@ namespace SecureFolder
                             Activity(f, text.Replace('\t', ' ').Replace('\n', ' '), detail);
                             return new List<string>();
                         }
+                    case "GETFMT": return GetFormat(a);
+                    case "SETFMT": return SetFormat(a);
+                    case "CHECKVAULT": return CheckVaultCmd(a);
                     case "EXPORTKIT": return ExportKit(a);
                     case "IMPORTKIT": return ImportKit(a, client);
                     default: throw new HelperError("Unknown command.");
@@ -227,7 +247,7 @@ namespace SecureFolder
         private static SecurityIdentifier CallerSid(NamedPipeServerStream client)
         {
             SecurityIdentifier sid = null;
-            try { client.RunAsClient(() => { sid = WindowsIdentity.GetCurrent().User; }); } catch { }
+            try { client.RunAsClient(() => { sid = WindowsIdentity.GetCurrent().User; }); } catch (System.Exception dx) { Diag.Note("Service.Requests", dx); }
             return sid;
         }
 
@@ -243,7 +263,7 @@ namespace SecureFolder
                 dek = f.DekByPw != null ? f.DekFromPassword(a[1]) : null;
                 if (dek != null) deks[f] = dek;                       // kept in memory so the next lock can encrypt
             }
-            if (f.HideLocked && f.HiddenByUs) { try { v.SetHidden(false); } catch { } }
+            if (f.HideLocked && f.HiddenByUs) { try { v.SetHidden(false); } catch (System.Exception dx) { Diag.Note("Service.Requests", dx); } }
             v.Damaged.Clear();
             v.KnownPlain = !f.Encrypted && dek == null;            // not encrypted: opening need not look at every file
             System.Diagnostics.Stopwatch opened = System.Diagnostics.Stopwatch.StartNew();
@@ -262,8 +282,10 @@ namespace SecureFolder
                 unlocked.Add(f);                                       // the items are back: it IS open, whatever happens next
                 try { cfg.Save(); } catch (Exception ex) { Log("could not save settings after opening: " + ex.Message); }
                 lastPing = DateTime.UtcNow;
+                if (caller != null) pingOwner = caller;
             }
             Activity(f, source != null ? "Opened from a phone" : "Opened", "\"" + f.Name + "\" was opened (unlocked) with its Open password" + (source != null ? ", typed on the paired phone \"" + source + "\" (not on this PC)." : ".") + (dek != null ? " Its encrypted files were decrypted." : "") + "\nFolder: " + f.FolderPath + "\nItems restored: " + restored.Count + "\nTime to restore: " + (unlockMs / 1000.0).ToString("0.0") + " s (" + Vault.UnlockTimings + ")");
+            if (vaults[f].UnlockLeft > 0) Activity(f, "Some items stayed inside", vaults[f].UnlockLeft + " item" + (vaults[f].UnlockLeft == 1 ? "" : "s") + " could not be moved out when \"" + f.Name + "\" opened (for example a file in use). They are safe inside the vault and come out the next time it opens. Nothing was deleted.");
             reply.AddRange(restored);
             return reply;
         }
@@ -278,7 +300,7 @@ namespace SecureFolder
                 v = vaults[f];
                 dek = f.DekByPw != null ? f.DekFromPassword(a[1]) : null;
             }
-            if (f.HiddenByUs) { try { v.SetHidden(false); } catch { } }
+            if (f.HiddenByUs) { try { v.SetHidden(false); } catch (System.Exception dx) { Diag.Note("Service.Requests", dx); } }
             v.KnownPlain = !f.Encrypted && dek == null;
             v.Dissolve(dek, CallerSid(client));
             lock (sync)
@@ -289,6 +311,29 @@ namespace SecureFolder
             }
             Activity(f, "Protection removed", "Protection was removed from \"" + f.Name + "\" in Settings (Open password entered). All its files were put back as a normal folder.\nFolder: " + f.FolderPath);
             Log("protection removed: " + f.FolderPath);
+            return new List<string>();
+        }
+
+        /// <summary>6.1 (Phase F): "1" when the folder will write the newer file format the next time it is locked, else "0".</summary>
+        private List<string> GetFormat(string[] a)
+        {
+            FolderConfig f = Find(a[0]);
+            List<string> r = new List<string>();
+            Vault v; r.Add(vaults.TryGetValue(f, out v) && v.Format2On ? "1" : "0");
+            return r;
+        }
+
+        /// <summary>6.1 (Phase F): opt-in switch for the newer file format. Needs the Open password, an encrypted folder and an OPEN folder.</summary>
+        private List<string> SetFormat(string[] a)
+        {
+            FolderConfig f = Find(a[0]);
+            Check(f, PwKind.Open, a[1]);
+            if (!f.Encrypted) throw new HelperError("The newer file format is only for folders with \"Encrypt the files while locked\" switched on.");
+            if (!unlocked.Contains(f)) throw new HelperError("Open the folder first (the file format can only be switched while it is unlocked).");
+            bool on = a[2] == "1";
+            vaults[f].SetFormat2(on);
+            Activity(f, on ? "Newer file format switched on" : "Newer file format switched off",
+                on ? "The encrypted files of this folder will be written in the newer format (checked piece by piece, and every file is read back and checked before it replaces the original) the next time the folder is locked. Files already locked stay readable." : "Files will be written in the older format the next time the folder is locked. Files already in the newer format stay readable.");
             return new List<string>();
         }
 
@@ -334,7 +379,7 @@ namespace SecureFolder
                 f.HideLocked = hide;
                 if (!isOpen && Directory.Exists(f.FolderPath))
                 {
-                    try { vaults[f].SetHidden(hide); f.HiddenByUs = hide; } catch { }
+                    try { vaults[f].SetHidden(hide); f.HiddenByUs = hide; } catch (System.Exception dx) { Diag.Note("Service.Requests", dx); }
                 }
             }
             cfg.Save();

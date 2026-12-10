@@ -45,6 +45,7 @@ namespace SecureFolder
         public const int DefaultPort = Ports.AppDefault;   // the real port is Ports.App (ports.txt, 5.0.5)
         public const string CookieName = "velora";
         private const int MaxBody = 80 * 1024 * 1024;
+        private const long MaxStream = 64L * 1024 * 1024;                            // 6.3 (Beam): the biggest streamed body (a chunk is 8 MB; a speed check up to 64 MB)
 
         private sealed class Session { public string Token, Kind; public DateTime Created, LastSeen; }
         internal static readonly TimeSpan BrowserIdle = TimeSpan.FromHours(8);
@@ -97,7 +98,7 @@ namespace SecureFolder
 
         public void Start()
         {
-            System.Threading.ThreadPool.QueueUserWorkItem(_ => { try { AppPolicy.StartCheck(); } catch { } });   // 5.1: the policy checks itself once (trace log)
+            System.Threading.ThreadPool.QueueUserWorkItem(_ => { try { AppPolicy.StartCheck(); } catch (System.Exception dx) { Diag.Note("Server", dx); } });   // 5.1: the policy checks itself once (trace log)
             TcpListener l = new TcpListener(IPAddress.Loopback, wantPort);
             l.ExclusiveAddressUse = true;
             try { l.Start(64); }
@@ -114,7 +115,7 @@ namespace SecureFolder
         {
             if (closed) return;
             closed = true;
-            try { if (listener != null) listener.Stop(); } catch { }
+            try { if (listener != null) listener.Stop(); } catch (System.Exception dx) { Diag.Note("Server", dx); }
             lock (gate)
             {
                 sessions.Clear(); entries.Clear();
@@ -136,7 +137,7 @@ namespace SecureFolder
             MuseDoor old;
             if (door.Phone == null) door.Phone = phone;
             lock (gate) { old = gallery; gallery = door; galleryFolder = folderId; }
-            if (old != null && old != door) try { old.Dispose(); } catch { }
+            if (old != null && old != door) try { old.Dispose(); } catch (System.Exception dx) { Diag.Note("Server", dx); }
             Changed();
         }
 
@@ -145,7 +146,7 @@ namespace SecureFolder
         {
             MuseDoor old;
             lock (gate) { old = gallery; gallery = null; galleryFolder = null; }
-            if (old != null) try { old.Dispose(); } catch { }
+            if (old != null) try { old.Dispose(); } catch (System.Exception dx) { Diag.Note("Server", dx); }
             Changed();
         }
 
@@ -176,9 +177,10 @@ namespace SecureFolder
             {
                 HttpReq r = Http.Read(s);
                 if (r == null) return;
-                if (r.Method == "POST" && !Http.ReadBody(s, r, MaxBody)) return;
+                if (r.Method == "POST" && (Streamed(r) ? !Http.OpenStream(s, r, MaxStream) : !Http.ReadBody(s, r, MaxBody))) return;
                 r.Remote = true; r.Self = self;
                 r.Device = access.DeviceFromCookie(Http.Header(r, "Cookie"));
+                if (r.Device != null) access.NoteGood();                                    // 6.1 (WP-17)
                 if (r.Device != null && access.NoteContact(r.Device, self)) Changed();   // 4.5.3: a paired phone has reached this address (it need not be re-paired here)
                 bool keep = !"close".Equals(Http.Header(r, "Connection"), StringComparison.OrdinalIgnoreCase);
                 if (!HostOk(r)) { Http.Send(s, r, 421, "text/plain", Encoding.UTF8.GetBytes("Wrong host"), false, null); return; }
@@ -190,13 +192,17 @@ namespace SecureFolder
                 }
                 else if (r.Path.StartsWith("/api/v1/"))
                 {
-                    if (r.Device == null && r.Path != "/api/v1/hello") { Http.JsonReply(s, r, 401, "{\"error\":\"This phone is not paired.\",\"unpaired\":true}", keep); }
+                    if (r.Device == null && r.Path != "/api/v1/hello") { access.NoteBad(); Http.JsonReply(s, r, 401, "{\"error\":\"This phone is not paired.\",\"unpaired\":true}", keep); }
                     // (4.4) as on the laptop's door: a POST must come from Velora's own page (same origin + the Velora header)
                     else if (r.Method == "POST" && (!SameOrigin(r) || Http.Header(r, "X-Velora") != "1")) { Http.JsonReply(s, r, 403, "{\"error\":\"refused\"}", keep); }
                     else Api(r, s, keep, r.Device != null ? "phone" : null, null);
+                    if (r.Stream != null && r.Stream.Left > 0 && r.Stream.Left <= 1024 * 1024) r.Stream.Drain();   // a small refused body is read off first, so the answer is not lost to a connection reset
+                    if (r.Stream != null && r.Stream.Left > 0) return;                      // 6.3: a body that was not read to the end: the connection cannot be reused
                 }
                 else
                 {
+                    // 6.3 (Beam): while a file transfer is moving, the gallery, the photos and the songs wait (the hotspot is for the transfer)
+                    if (r.Device != null && IsGalleryTraffic(r.Path) && BeamBusy) { Http.JsonReply(s, r, 423, "{\"beamBusy\":true,\"error\":\"A file transfer is running. The gallery waits for it.\"}", keep); if (!keep) return; continue; }
                     MuseDoor d; string gf; lock (gate) { d = gallery; gf = galleryFolder; }
                     if (d != null && !access.IsShared(gf)) d = null;              // an open folder NOT shared with phones: the phone gets nothing of it
                     if (!(d ?? frame).ServeRemoteOne(r, s, keep, access)) return;
@@ -230,13 +236,15 @@ namespace SecureFolder
                     {
                         HttpReq r = Http.Read(s);
                         if (r == null) return;
-                        if (r.Method == "POST" && !Http.ReadBody(s, r, MaxBody)) { Http.Send(s, r, 413, "text/plain", Encoding.UTF8.GetBytes("Too large"), false, null); return; }
+                        if (r.Method == "POST" && (Streamed(r) ? !Http.OpenStream(s, r, MaxStream) : !Http.ReadBody(s, r, MaxBody))) { Http.Send(s, r, 413, "text/plain", Encoding.UTF8.GetBytes("Too large"), false, null); return; }
                         bool keep = !"close".Equals(Http.Header(r, "Connection"), StringComparison.OrdinalIgnoreCase);
                         Handle(r, s, keep);
+                        if (r.Stream != null && r.Stream.Left > 0 && r.Stream.Left <= 1024 * 1024) r.Stream.Drain();   // a small refused body is read off first, so the answer is not lost to a connection reset
+                        if (r.Stream != null && r.Stream.Left > 0) return;
                         if (!keep) return;
                     }
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("Server", dx); }
             }
         }
 
@@ -333,111 +341,6 @@ namespace SecureFolder
         }
 
         private static void NotFound(Stream s, HttpReq r, bool keep) { Http.Send(s, r, 404, "text/plain", Encoding.UTF8.GetBytes("Not found"), keep, null); }
-
-        // ================= the API =================
-
-        private void Api(HttpReq r, Stream s, bool keep, string kind, Session ses)
-        {
-            string p = r.Path.Substring("/api/v1".Length);
-            if (p == "/hello" && r.Method != "POST")
-            {
-                MuseDoor d; lock (gate) d = gallery;
-                Http.JsonReply(s, r, 200, "{\"app\":\"Velora\",\"version\":" + Http.Json(version) + ",\"session\":" + Http.Json(kind)
-                    + ",\"gallery\":" + Http.Json(kind != null && d != null ? galleryFolder : null)
-                    // 5.1: what the installer found about this PC's graphics chip (GpuEngine.cs) - for the laptop's own window only
-                    + (kind != null && kind != "phone" ? ",\"gpu\":" + Http.Json(GpuEngine.InstallState) + ",\"gpuName\":" + Http.Json(GpuEngine.InstallName) : "") + "}", keep);
-                return;
-            }
-            // asking to be let in is the only thing a page without a session may do
-            if (p == "/prompts" && r.Method == "POST" && Http.Arg(r, "kind") == "session") { AskSession(r, s, keep, kind); return; }
-            if (p.StartsWith("/prompts/") && r.Method != "POST" && kind == null) { PromptReply(r, s, keep, null, p.Substring(9)); return; }
-            if (kind == null) { Http.JsonReply(s, r, 401, "{\"locked\":true}", keep); return; }
-
-            // 5.1: the Velora policy (core/AppPolicy.cs) - its rules and the live checks, for Settings > Policy (nothing personal)
-            if (p == "/policy" && r.Method != "POST") { Http.JsonReply(s, r, 200, AppPolicy.Json(kind != "phone"), keep); return; }
-
-            // 5.1.1: Settings > Gallery folders (core/GalleryChoice.cs). The laptop's own window only: folder and subfolder
-            // names never go to a phone, and a phone cannot change what the gallery shows.
-            if (p == "/gallery-folders") { GalleryFolders(r, s, keep, kind); return; }
-
-            if (p == "/status" && r.Method != "POST")
-            {
-                string st;
-                try { st = host.StatusJson(); } catch (Exception ex) { Http.JsonReply(s, r, 503, "{\"error\":" + Http.Json(ex.Message) + "}", keep); return; }
-                MuseDoor d; lock (gate) d = gallery;
-                string gf = d != null ? galleryFolder : null;
-                if (kind == "phone")
-                {
-                    // a phone sees ONLY the folders chosen for phones on the laptop (names of the others never leave it)
-                    PhoneAccess pa = phone;
-                    st = OnlyFolders(st, id => pa != null && pa.IsShared(id));
-                    if (gf != null && (pa == null || !pa.IsShared(gf))) gf = null;
-                }
-                bool typingOn = kind == "phone" && r.Remote && r.Device != null && phone != null && phone.CanType(r.Device);
-                Http.JsonReply(s, r, 200, "{\"session\":" + Http.Json(kind) + ",\"gallery\":" + Http.Json(gf) + ",\"v\":" + Interlocked.Read(ref version_) + ",\"typing\":" + (typingOn ? "true" : "false") + ",\"host\":" + st + "}", keep);
-                return;
-            }
-            if (p == "/events" && r.Method != "POST") { Events(r, s, keep); return; }
-            if (p == "/prompts" && r.Method == "POST") { AskOther(r, s, keep, kind, ses); return; }
-            if (p.StartsWith("/prompts/") && r.Method != "POST") { PromptReply(r, s, keep, ses, p.Substring(9)); return; }
-            if ((p == "/music/library" || p.StartsWith("/music/file/")) && r.Method != "POST") { MusicApi(r, s, keep, p); return; }      // 4.5.5: My songs (a session or a paired phone)
-            if (p == "/phone/unlock" && r.Method == "POST") { PhoneUnlock(r, s, keep); return; }
-            if (p == "/phone" || p.StartsWith("/phone/")) { PhoneApi(r, s, keep, p); return; }
-            if (r.Method == "POST" && p == "/lock-all") { Result(s, r, keep, host.LockAll()); Changed(); return; }
-            if (r.Method == "POST" && p.StartsWith("/folders/") && p.EndsWith("/lock"))
-            {
-                string id = p.Substring(9, p.Length - 9 - 5);
-                if (kind == "phone" && (phone == null || !phone.IsShared(id))) { Http.JsonReply(s, r, 403, "{\"error\":\"Not shared with phones.\"}", keep); return; }
-                Result(s, r, keep, host.Lock(id)); Changed(); return;
-            }
-            if (r.Method == "POST" && p == "/session/end")
-            {
-                if (ses != null) lock (gate) sessions.Remove(ses.Token);
-                Http.Send(s, r, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"), keep,
-                    new string[] { "Set-Cookie: " + CookieName + "=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0" });
-                return;
-            }
-            Http.JsonReply(s, r, 404, "{\"error\":\"unknown\"}", keep);
-        }
-
-        /// <summary>GET /api/v1/music/library (the list) and GET /api/v1/music/file/ID (one song, with Range). Only songs of the folders in music-folders.txt.</summary>
-        private void MusicApi(HttpReq r, Stream s, bool keep, string p)
-        {
-            MusicLibrary m = Music;
-            if (p == "/music/library") { Http.JsonReply(s, r, 200, m.Json(), keep); return; }
-            MusicTrack t = m.Find(p.Substring("/music/file/".Length));
-            if (t == null) { Http.JsonReply(s, r, 404, "{\"error\":\"not found\"}", keep); return; }
-            Http.SendFile(s, r, t.Path, t.Type, keep);
-        }
-
-        private static string Ms(DateTime t)
-        {
-            if (t == DateTime.MinValue) return "0";
-            return ((t.ToUniversalTime().Ticks - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks) / TimeSpan.TicksPerMillisecond).ToString();
-        }
-
-        private static void Result(Stream s, HttpReq r, bool keep, string err)
-        {
-            if (err == null) Http.JsonReply(s, r, 200, "{\"ok\":true}", keep);
-            else Http.JsonReply(s, r, 409, "{\"error\":" + Http.Json(err) + "}", keep);
-        }
-
-        private void Events(HttpReq r, Stream s, bool keep)
-        {
-            long since; long.TryParse(Http.Arg(r, "since"), out since);
-            DateTime until = DateTime.UtcNow.AddSeconds(25);
-            long v;
-            lock (evLock)
-            {
-                while ((v = version_) <= since && !closed)
-                {
-                    int left = (int)(until - DateTime.UtcNow).TotalMilliseconds;
-                    if (left <= 0) break;
-                    Monitor.Wait(evLock, left);
-                }
-            }
-            Http.JsonReply(s, r, 200, "{\"v\":" + v + "}", keep);
-        }
 
     }
 }

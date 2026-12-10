@@ -123,7 +123,7 @@ namespace SecureFolder
         internal static bool IsBlocked(NetworkInterface ni, string profileName, List<string> extra)
         {
             IPInterfaceProperties p = null;
-            try { p = ni.GetIPProperties(); } catch { }
+            try { p = ni.GetIPProperties(); } catch (System.Exception dx) { Diag.Note("NetGuard", dx); }
             string suffix = p == null ? "" : (p.DnsSuffix ?? "").Trim().ToLowerInvariant();
             List<string> gateways = new List<string>();
             if (p != null)

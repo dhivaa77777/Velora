@@ -9,18 +9,20 @@ import { prefs, setPref, toast, choose } from '../../core/ui.js';
 import { on } from '../../core/lifecycle.js';
 import { guardLeave } from '../../core/router.js';
 import { viewOn, modeKey, toolOn, toolKey } from '../../gallery/modes.js';
+import { featOn, featKey, serverSide } from '../../core/features.js';
+import { post } from '../../core/api.js';                 // 6.0 WP-80: the switch registry
 
-export function row(title, text, control) {
-  return h('div.setting', h('div.what', h('b', title), h('span', text)), control || null);
+export function row(title, text, control, find) {
+  return h('div.setting', find ? { 'data-find': find } : null, h('div.what', h('b', title), h('span', text)), control || null);
 }
 
 export function refreshView() { dispatchEvent(new HashChangeEvent('hashchange')); }
 
 /** A choice that applies at once (onPick may refuse by returning false). */
-export function seg(key, opts, label, onPick) {
+export function seg(key, opts, label, onPick, dflt) {
   const p = prefs();
   return h('div.seg', { role: 'group', 'aria-label': label }, opts.map(([v, t]) =>
-    h('button', { type: 'button', 'aria-pressed': String((p[key] ?? opts[0][0]) === v), onclick: async () => {
+    h('button', { type: 'button', 'aria-pressed': String((p[key] ?? dflt ?? opts[0][0]) === v), onclick: async () => {
       if (onPick && await onPick(v) === false) return;
       setPref(key, v); refreshView();
     } }, t)));
@@ -56,13 +58,19 @@ on('session-ended', () => { draft = {}; });
 
 function saveDraft() {
   const n = Object.keys(draft).length;
-  for (const id of Object.keys(draft)) setPref(keyOf(id), draft[id] ? 'on' : 'off');
+  for (const id of Object.keys(draft)) {
+    if (id.startsWith('feat:') && serverSide(id.slice(5))) {            // 6.0: the laptop keeps the protection switches itself
+      post('/api/v1/protect-options', { id: id.slice(5), on: draft[id] ? '1' : '0' }).catch(e => toast((e && e.message) || 'That protection setting could not be saved.', true));
+      continue;
+    }
+    setPref(keyOf(id), draft[id] ? 'on' : 'off');
+  }
   draft = {};
   toast(n === 1 ? 'Saved: 1 change.' : 'Saved: ' + n + ' changes.');
 }
 
-const cur = id => LOOKS.includes(id) ? prefs()[id] === 'on' : id.startsWith('tool:') ? toolOn(id.slice(5)) : viewOn(id);
-const keyOf = id => LOOKS.includes(id) ? id : id.startsWith('tool:') ? toolKey(id.slice(5)) : modeKey(id);
+const cur = id => LOOKS.includes(id) ? prefs()[id] === 'on' : id.startsWith('feat:') ? featOn(id.slice(5)) : id.startsWith('tool:') ? toolOn(id.slice(5)) : viewOn(id);
+const keyOf = id => LOOKS.includes(id) ? id : id.startsWith('feat:') ? featKey(id.slice(5)) : id.startsWith('tool:') ? toolKey(id.slice(5)) : modeKey(id);
 const want = id => id in draft ? draft[id] : cur(id);
 let rows = new Map(), bars = [];
 
@@ -77,6 +85,7 @@ export function switchRow([id, name, what]) {
     sync();
   } }, h('i'));
   const el = row(name, what + (id === 'orbit' ? ' Off until you switch it on.' : ''), sw);
+  el.dataset.find = id;                                                // 6.0: Settings search jumps to this row
   rows.set(id, [el, sw]);
   return el;
 }
@@ -109,4 +118,17 @@ export function sync() {
 export function unsaved(topic) {
   const ids = Object.keys(draft);
   return topic === 'look' ? ids.filter(id => LOOKS.includes(id)).length : topic === 'gallery' ? ids.filter(id => !LOOKS.includes(id)).length : ids.length;
+}
+
+/* ---------- 6.0: the search box jumps to a row (it opens a folded group first and lets the row glow for a moment) ---------- */
+let target = null;
+export function jumpTo(id) { target = id; }
+export function applyJump() {
+  if (!target) return;
+  const id = target; target = null;
+  const el = document.querySelector('[data-find="' + CSS.escape(id) + '"]');
+  if (!el) return;
+  for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
+  el.scrollIntoView({ block: 'center', behavior: 'auto' });
+  el.classList.add('found'); setTimeout(() => el.classList.remove('found'), 2400);
 }

@@ -18,8 +18,8 @@ import { keepAwake } from './awake.js';          // 4.5.5: the screen stays on w
 const STYLES = [['cinema', 'Cinema', 'film'], ['polaroid', 'Polaroid', 'layers'], ['duo', 'Duo', 'gallery']];
 
 export function page(root, name, ctx) {
-  const list = name === '*' ? allPhotos() : name === '♥' ? favPhotos() : S.byName.get(name) ? photosOf(S.byName.get(name)) : null;
-  const back = name === '*' ? '#/gallery' : name === '♥' ? '#/gallery/favs' : '#/gallery/muse/' + (S.byName.get(name) ? ref(S.byName.get(name).name) : enc(name));
+  const list = name === 'basket' ? (window.__veloraBasket || []).slice() : name === '*' ? allPhotos() : name === '♥' ? favPhotos() : S.byName.get(name) ? photosOf(S.byName.get(name)) : null;
+  const back = name === 'basket' ? '#/gallery' : name === '*' ? '#/gallery' : name === '♥' ? '#/gallery/favs' : '#/gallery/muse/' + (S.byName.get(name) ? ref(S.byName.get(name).name) : enc(name));
   if (!list || !list.length) { toast(name === '♥' ? 'No favourites yet.' : 'Nothing to play.'); setTimeout(() => go('#/gallery'), 0); return; }
   const order = shuffle(list);
   ctx.list = order;

@@ -158,7 +158,7 @@ namespace SecureFolder
                     if (IsFileSystemPath(loc + "\\")) r.Add(loc.Length == 2 ? loc + "\\" : loc);
                 }
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("ExplorerMonitor", dx); }
             return r;
         }
 
@@ -205,7 +205,7 @@ namespace SecureFolder
                             }
                             if (ejected) continue;
                             foreach (string root in refresh)
-                                if (places.Exists(p => IsInside(p, root))) { try { w.Refresh(); } catch { } break; }
+                                if (places.Exists(p => IsInside(p, root))) { try { w.Refresh(); } catch (System.Exception dx) { Diag.Note("ExplorerMonitor", dx); } break; }
                             tabs.AddRange(places);
                         }
                         catch { /* tab closing, Home page, etc. */ }
@@ -218,7 +218,7 @@ namespace SecureFolder
                 Dictionary<IntPtr, string> dialogs;
                 try { dialogs = FindFileDialogs(); } catch { dialogs = new Dictionary<IntPtr, string>(); }
                 Action<List<string>, Dictionary<IntPtr, string>> h = Polled;
-                if (h != null) { try { h(tabs, dialogs); } catch { } }
+                if (h != null) { try { h(tabs, dialogs); } catch (System.Exception dx) { Diag.Note("ExplorerMonitor", dx); } }
                 Thread.Sleep(300);
             }
         }

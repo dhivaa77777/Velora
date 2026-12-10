@@ -104,12 +104,33 @@ namespace VeloraDev
                         lock (folders) { f.State = "open"; f.Wrong = 0; f.Last = (DateTime.UtcNow.Ticks - 621355968000000000L) / 10000; }
                         MountSample(f);
                     }
+                    if (p.Kind == "beam-inbox" || p.Kind == "beam-pick") { BeamAnswer(p); Server.Changed(); return; }   // 6.3 Beam
                     string data = p.Kind == "activity" ? Activity(f) : null;
                     p.Finish("allowed", "", data);
                     Server.Changed();
                 });
                 return null;
             }
+            /// <summary>6.3 Beam: the stand-in for the laptop's folder and file windows (throwaway folders in %TEMP% only).</summary>
+            void BeamAnswer(VeloraPrompt p)
+            {
+                BeamEngine be = Server.Beam;
+                if (p.Kind == "beam-inbox")
+                {
+                    string inbox = Path.Combine(Path.GetTempPath(), "velora-dev-beam-inbox"); Directory.CreateDirectory(inbox);
+                    string why = be.SetInbox(inbox);
+                    p.Finish(why == null ? "allowed" : "error", why ?? "");
+                }
+                else
+                {
+                    string dir = Path.Combine(Path.GetTempPath(), "velora-dev-beam-send"); Directory.CreateDirectory(dir);
+                    string file = Path.Combine(dir, "hello from the laptop.bin");
+                    byte[] data = new byte[3 * 1024 * 1024 + 17]; new Random(5).NextBytes(data); File.WriteAllBytes(file, data);
+                    BeamBatch made; BeamResult res = be.Offer(new List<string> { file }, out made);
+                    p.Finish(res.Code == 200 ? "allowed" : "error", res.Code == 200 ? "" : res.Error);
+                }
+            }
+
             static string Activity(F f)
             {
                 DateTime t = DateTime.Now;
@@ -210,6 +231,11 @@ namespace VeloraDev
             VeloraServer s = new VeloraServer(h, string.IsNullOrEmpty(useApp) ? appDir : useApp, string.IsNullOrEmpty(useVersion) ? "4.0.0-dev" : useVersion, port);
             h.Server = s;
             s.Music = new MusicLibrary(SampleMusic());                       // 4.5.5: three short test tones (never a real song)
+            // 6.3 Beam: its settings, Inbox and files live in throwaway folders in %TEMP% (never the real Velora data)
+            string beamHome = Path.Combine(Path.GetTempPath(), "velora-dev-beam");
+            try { Directory.Delete(beamHome, true); } catch { }
+            try { Directory.Delete(Path.Combine(Path.GetTempPath(), "velora-dev-beam-inbox"), true); } catch { }
+            BeamEngine beam = new BeamEngine(beamHome); beam.AwakeEnabled = false; beam.ProtectedPaths = () => new List<string>(); s.Beam = beam;
             s.Start();
             string entry = s.NewWindowEntry();
             File.WriteAllText(urlFile, entry);

@@ -26,7 +26,7 @@ export async function lookTests(b, test, ok, BASE, errorsExceptPhone) {
       ok(light.resolved === 'light' && light.bg === '#f6f2fa', 'Light colours as in 4.x (' + light.bg + ')');
       ok(glass.glacier === 'on' && glass.gEngine === 'full' && /blur/.test(glass.cardBlur), 'Glacier: same attributes and frosted cards as 4.5.3 (' + glass.cardBlur + ')');
       const noChip = await b.eval(`document.documentElement.dataset.gpu === 'off'`);   // 5.1: a browser drawing in software (headless Edge) gets the lite level from the GPU engine
-      ok(!dark.neon && (noChip ? dark.fx === 'lite' : !dark.fx), 'no Neon, and no effects level unless asked (or lite with no graphics chip: ' + dark.fx + ')');
+      ok(!dark.neon && (noChip ? dark.fx === 'lite' : !dark.fx), 'no Neon, and no effects level unless asked (or lite with no graphics chip: fx=' + dark.fx + ' neon=' + dark.neon + ' noChip=' + noChip + ')');
       ok(wrong.theme === 'system', 'a theme that is not System / Dark / Light becomes System (' + wrong.theme + ')');
     } finally { await restore(); }
   });
@@ -75,15 +75,16 @@ export async function lookTests(b, test, ok, BASE, errorsExceptPhone) {
       await setLook({ theme: 'dark', glacier: 'on', neon: 'on' });
       const r = await run(`
         const R = await import('/app/js/core/resources.js');
+        const before = document.documentElement.dataset.fx || '';          // '' on a chip, 'lite' on a browser drawing in software (headless Edge)
         R.limit('test-look', 'calm'); await new Promise(r => setTimeout(r, 50));
         const calm = document.documentElement.dataset.fx || '', drift = getComputedStyle(document.body, '::before').animationName;
         R.limit('test-look', null); await new Promise(r => setTimeout(r, 50));
-        return { calm, drift, after: document.documentElement.dataset.fx || '' }`);
+        return { calm, drift, before, after: document.documentElement.dataset.fx || '' }`);
       ok(r.calm === 'calm', 'data-fx calm while the device asks for it');
       ok(r.drift === 'none', 'the drifting colour stops at calm');
-      ok(r.after === '', 'back to full when lifted');
+      ok(r.after === r.before, 'back to what it was (' + (r.before || 'full') + ') when lifted');
       await setLook({ theme: 'dark', glacier: 'off', neon: 'off', motion: 'off' });
-      ok(await b.eval(`!document.documentElement.dataset.fx`), 'Motion Off alone does not change the look (as in 4.x)');
+      ok(await b.eval(`(document.documentElement.dataset.fx || '') === ${JSON.stringify(r.before)}`), 'Motion Off alone does not change the look (as in 4.x)');
     } finally { await restore(); }
   });
 

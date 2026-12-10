@@ -17,7 +17,12 @@ import { openViewer, isOpen, close as closeViewer, showKey } from '../gallery/vi
 import { open as openFolder } from './vault.js';
 import { setupCard } from '../core/install.js';
 import { glance } from '../core/glance.js';
+import { featOn } from '../core/features.js';
+import { filterBar, basketPill } from '../gallery/filters.js';
 import { viewOn } from '../gallery/modes.js';
+import { toolPages, anyTool } from '../gallery/tools.js';
+import { receive } from '../gallery/cast.js';             // 6.2: the laptop shows a photo the phone cast
+import { mountWheel } from '../gallery/wheel.js';         // 6.2: the thumb wheel on long pages (phone)
 import { installSelect } from '../gallery/select.js';   // 4.5.5: press and hold a photo to pick several
 
 export const live = false;
@@ -26,15 +31,19 @@ export const keepsScroll = false;
 // 4.3: Look-alikes is hidden (owner's wish) - alike.js stays in the source, but no menu, no link, and an old address
 // opens the gallery home instead.
 const PAGES = { home: 'home', muse: 'muse', feed: 'feed', timeline: 'timeline', wall: 'wall', orbit: 'orbit', canvas: 'canvas', spectrum: 'spectrum', favs: 'favs', reel: 'reel', deck: 'deck',
-  moments: 'moments', pulse: 'pulse', tunnel: 'tunnel', bubbles: 'bubbles', sky: 'sky', compare: 'compare', book: 'book' };
-const SUBNAV = [['', 'Muses', 'gallery'], ['/moments', 'Moments', 'moments'], ['/deck', 'Swipe', 'layers'], ['/feed', 'Feed', 'film'], ['/pulse', 'Pulse', 'pulse'], ['/tunnel', 'Tunnel', 'tunnel'], ['/bubbles', 'Bubbles', 'bubbles'], ['/sky', 'Sky', 'sky'],
-  ['/timeline', 'Timeline', 'activity'], ['/wall', 'Wall', 'dice'], ['/canvas', 'Canvas', 'canvas'], ['/spectrum', 'Spectrum', 'spectrum'], ['/orbit', 'Orbit', 'orbit'], ['/compare', 'Compare', 'compare'], ['/book', 'Book', 'book'], ['/favs', 'Favourites', 'heart']];
+  moments: 'moments', shoot: 'shoot', sorter: 'sorter', pocket: 'pocket', bedside: 'bedside', pulse: 'pulse', tunnel: 'tunnel', bubbles: 'bubbles', sky: 'sky', compare: 'compare', book: 'book',
+  events: 'events', stats: 'stats', places: 'places', room: 'room', tools: 'tools', sketch: 'sketch', judge: 'judge', boards: 'boards', beatreel: 'beatreel', dates: 'dates' };
+const PLAY = new Set(['shoot', 'sorter', 'pocket', 'bedside']);                 // 6.2: pages that fill the screen themselves - no filter bar or basket over them
+const EXTRA = new Set(['events', 'stats', 'places', 'room', 'tools', ...toolPages.keys()]);          // 6.0 / 6.1: pages behind a Settings switch of their own (core/features.js)
+const extraOn = k => k === 'tools' ? anyTool() : featOn(toolPages.get(k) || k);
+const SUBNAV = [['', 'Muses', 'gallery'], ['/moments', 'Moments', 'moments'], ['/deck', 'Swipe', 'layers'], ['/feed', 'Feed', 'film'], ['/shoot', 'Shoot', 'target'], ['/sorter', 'Sorter', 'sorter'], ['/pocket', 'Pocket', 'sparkle'], ['/bedside', 'Bedside', 'moon'], ['/pulse', 'Pulse', 'pulse'], ['/tunnel', 'Tunnel', 'tunnel'], ['/bubbles', 'Bubbles', 'bubbles'], ['/sky', 'Sky', 'sky'],
+  ['/timeline', 'Timeline', 'activity'], ['/wall', 'Wall', 'dice'], ['/canvas', 'Canvas', 'canvas'], ['/spectrum', 'Spectrum', 'spectrum'], ['/orbit', 'Orbit', 'orbit'], ['/compare', 'Compare', 'compare'], ['/events', 'Events', 'calendar'], ['/stats', 'Stats', 'activity'], ['/places', 'Places', 'map'], ['/room', 'Room', 'gallery'], ['/tools', 'Tools', 'sparkle'], ['/book', 'Book', 'book'], ['/favs', 'Favourites', 'heart']];
 installSelect();
 
 let ctx = null;            // the page on screen: { base, list, key }
 
-const pageOk = k => !!PAGES[k] && viewOn(k);                                  // every way to look at the gallery is a switch in Settings (gallery/modes.js)
-const subnavItems = () => SUBNAV.filter(([href]) => viewOn(href.slice(1)));
+const pageOk = k => !!PAGES[k] && (EXTRA.has(k) ? extraOn(k) : viewOn(k));                                  // every way to look at the gallery is a switch in Settings (gallery/modes.js)
+const subnavItems = () => SUBNAV.filter(([href]) => EXTRA.has(href.slice(1)) ? extraOn(href.slice(1)) : viewOn(href.slice(1)));
 
 function parse(sub) {
   const s = sub || '';
@@ -105,12 +114,15 @@ export function render([sub]) {
       clear(root);
       if (front) root.append(front.el);                               // 5.0: the phone's glance line (laptop reachable, folders open)
       if (r.page !== 'reel' && r.page !== 'feed') root.append(subnav(r));
+      if (r.page !== 'reel' && r.page !== 'feed' && !PLAY.has(r.page) && featOn('filters')) { const fb = filterBar(); if (fb) root.append(fb); }   // 6.0: filters + selection basket (gallery/filters.js)
+      if (r.page !== 'reel' && r.page !== 'feed' && !PLAY.has(r.page) && featOn('basket')) { const bp = basketPill(); if (bp) root.append(bp); }
       const mod = await import('../gallery/' + r.page + '.js');
       if (!root.isConnected) return;
       mod.page(root, r.arg, {
         set list(l) { ctx.list = l; },
         open: (list, k, el) => { ctx.list = list; openViewer(list, k, el, nav(r.base)); }
       });
+      receive(); mountWheel();                                                    // 6.2: photos cast from a phone (laptop) and the thumb wheel (phone) - each behind its own switch
       if (r.key) openKey(r.key);
     } catch (e) {
       if (e.status === 401) { lockDown('page-401'); return; }
@@ -136,7 +148,7 @@ export function render([sub]) {
 }
 
 function subnav(r) {
-  const cur = r.page === 'home' || r.page === 'muse' ? '' : '/' + r.page;
+  const cur = r.page === 'home' || r.page === 'muse' ? '' : toolPages.has(r.page) ? '/tools' : '/' + r.page;
   const nav = h('nav.g-nav', { 'aria-label': 'Gallery' },
     subnavItems().map(([p, label, ic]) => h('a.g-tab', { href: '#/gallery' + p, 'aria-current': p === cur ? 'page' : null }, icon(ic), label)),
     h('button.g-tab', { type: 'button', title: 'Surprise: a random muse (S)', onclick: surprise }, icon('sparkle'), 'Surprise'),
@@ -164,6 +176,8 @@ function chooser(front) {
     front ? front.el : null,
     h('header.page-head', h('div', h('div.kicker', 'Gallery'), h('h1', 'Gallery'), h('p.sub', 'Open a folder to see its photos - always in their original quality.'))),
     phone ? setupCard(false) : null,
+    // 6.0 (WP-82): a plain screen instead of a blank page when every folder on the PC is locked
+    phone && featOn('pcwait') && list.length && !list.some(f => f.state === 'open') ? h('div.card.empty.pc-locked', h('h2', 'The PC folders are locked'), h('p', 'Nothing is wrong. Open a folder on the PC (Velora → Folders) and it appears here by itself, or open one below if this phone is allowed to type the password.')) : null,
     phone && !list.length ? h('div.card.empty', h('h2', 'No folder shared with this phone'), h('p', 'On the laptop: Velora → Devices → Folders on phones. Only the folders you switch on there appear here.')) : null,
     list.length ? h('div.folders', list.map(f => h('div.card.fcard',
       h('div.top', h('div.glyph', mark(f.state === 'open' ? 'open' : 'locked')), h('h3', f.name)),

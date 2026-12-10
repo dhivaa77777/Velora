@@ -7,7 +7,8 @@
 import { h, icon } from '../core/dom.js';
 import { isPhone } from '../core/store.js';
 import { topics, titleOf, iconOf } from './settings/topics.js';
-import { startRender, sync, unsaved } from './settings/shared.js';
+import { startRender, sync, unsaved, applyJump } from './settings/shared.js';
+import { searchBox } from './settings/search.js';                         // 6.0 WP-80: find any switch by name
 
 export const live = true;
 
@@ -18,6 +19,7 @@ export function render(params = []) {
   startRender();
   const view = phone ? phonePage(list, params[0]) : pcPage(list, params[0] || topicOf());
   sync();
+  requestAnimationFrame(() => requestAnimationFrame(applyJump));          // 6.0: a search result opens its group and lets the row glow
   return view;
 }
 
@@ -30,7 +32,7 @@ function pcPage(list, id) {
       x.id === 'look' || x.id === 'gallery' ? h('span.set-badge', { 'data-for': x.id, hidden: !unsaved(x.id) || null, title: 'Changes not saved yet' }, String(unsaved(x.id))) : null)));
   const pane = h('div.set-pane', h('section.set-topic', { id: 'set-' + t.id, 'aria-label': titleOf(t, false) }, t.cards(false)));
   return h('div.page.settings-page',
-    h('header.page-head', h('div', h('div.kicker', 'Settings'), h('h1', titleOf(t, false)))),
+    h('header.page-head', h('div', h('div.kicker', 'Settings'), h('h1', titleOf(t, false))), searchBox()),
     h('div.set-layout', nav, pane));
 }
 
@@ -40,6 +42,7 @@ function phonePage(list, id) {
   if (!t) {
     return h('div.page.settings-page.set-home',
       h('header.page-head', h('div', h('div.kicker', 'Settings'), h('h1', 'Settings'))),
+      searchBox(),
       h('nav.set-list', { 'aria-label': 'Settings topics' }, list.map(x =>
         h('a.set-item', { href: '#/settings/' + x.id, 'data-topic': x.id }, h('span.set-ico', icon(iconOf(x, true))),
           h('span.set-txt', h('b', titleOf(x, true)), h('small', x.summary())),

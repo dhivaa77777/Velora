@@ -46,7 +46,9 @@ async function savePhotoNow(p, withLook) {
     const im = new Image();
     im.onload = () => {
       const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight;
-      const x = context2d(c, { readBack: true });   // 5.1: the look is drawn by the graphics chip when one draws x.filter = LOOK_FILTER[lk]; x.drawImage(im, 0, 0);
+      // 5.1: the look is drawn by the graphics chip when one draws (6.0 WP-50: the code below was swallowed by this comment)
+      const x = context2d(c, { readBack: true });
+      x.filter = LOOK_FILTER[lk]; x.drawImage(im, 0, 0);
       c.toBlob(b => {
         const u = URL.createObjectURL(b);
         download(u, d.name.replace(/\.[^.]+$/, '') + ' (' + lk + ').jpg');

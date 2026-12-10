@@ -31,6 +31,39 @@ html[data-neon="on"][data-accent="blue"][data-theme-resolved="light"]  { --ne-a:
 html[data-neon="on"][data-accent="amber"][data-theme-resolved="light"] { --ne-a: #8a5a00; --ne-b: #c2410c; --ne-c: #7a5c00; }
 html[data-neon="on"][data-accent="pink"][data-theme-resolved="light"]  { --ne-a: #b0125f; --ne-b: #7c3aed; --ne-c: #c2410c; }
 
+/* 6.1 fix (owner, 10 Dec: "I changed the colour but the full app barely changed and the side bar did not change at all"):
+   until now an accent only recoloured buttons, links and the top glow - the dark / light SURFACES, the side bar and the logo stayed purple.
+   Now the surfaces carry a soft tint of the accent, the side bar's selected page takes the accent, and the logo is turned to the accent's hue.
+   Only with a non-Veil accent (Veil is untouched, so the default look is exactly as before) and not under Glacier (which owns the surfaces). */
+html[data-accent][data-theme-resolved="dark"]:not([data-glacier="on"]) {
+  --bg: color-mix(in srgb, var(--lilac) 6%, #08090b);
+  --surface-1: color-mix(in srgb, var(--lilac) 9%, #0f1012);
+  --surface-2: color-mix(in srgb, var(--lilac) 13%, #151618);
+  --surface-3: color-mix(in srgb, var(--lilac) 18%, #1c1e20);
+  --line: color-mix(in srgb, var(--lilac) 18%, rgba(255, 255, 255, .05));
+  --line-strong: color-mix(in srgb, var(--lilac) 30%, rgba(255, 255, 255, .1));
+  --stage: radial-gradient(120% 120% at 50% 0%, color-mix(in srgb, var(--lilac) 16%, #0c0d0f), #08090b);
+}
+html[data-accent][data-theme-resolved="light"]:not([data-glacier="on"]) {
+  --bg: color-mix(in srgb, var(--lilac-deep) 6%, #f8f8f9);
+  --surface-1: color-mix(in srgb, var(--lilac-deep) 2%, #ffffff);
+  --surface-2: color-mix(in srgb, var(--lilac-deep) 8%, #f6f6f7);
+  --surface-3: color-mix(in srgb, var(--lilac-deep) 14%, #f0f0f2);
+  --line: color-mix(in srgb, var(--lilac-deep) 16%, rgba(20, 20, 30, .05));
+  --line-strong: color-mix(in srgb, var(--lilac-deep) 28%, rgba(20, 20, 30, .1));
+}
+/* the side bar: the page you are on is marked in the accent (a bar and a tint), hover leans to it too, the health dots keep their own meaning */
+html[data-accent] .nav a[aria-current="page"] { background: color-mix(in srgb, var(--acc) 20%, var(--surface-2)); box-shadow: inset 3px 0 0 var(--acc); }
+html[data-accent] .nav a:hover:not([aria-current="page"]) { background: color-mix(in srgb, var(--acc) 10%, var(--surface-2)); }
+html[data-accent] .rail { background: color-mix(in srgb, var(--acc) 5%, var(--surface-1)); }
+html[data-accent] .rail .btn:not(.primary):hover { border-color: var(--acc); }
+/* the logo is a fixed picture: turn it to the accent's hue (the Veil mark is lilac, about 258 degrees) */
+html[data-accent="jade"] .brand .mark, html[data-accent="jade"] img.emblem { filter: hue-rotate(-92deg); }
+html[data-accent="red"] .brand .mark, html[data-accent="red"] img.emblem { filter: hue-rotate(94deg); }
+html[data-accent="blue"] .brand .mark, html[data-accent="blue"] img.emblem { filter: hue-rotate(-51deg); }
+html[data-accent="amber"] .brand .mark, html[data-accent="amber"] img.emblem { filter: hue-rotate(143deg); }
+html[data-accent="pink"] .brand .mark, html[data-accent="pink"] img.emblem { filter: hue-rotate(70deg); }
+
 /* Settings: the accent picker (a swatch in each button) */
 .accent-pick { flex-wrap: wrap; }
 .accent-pick button { display: inline-flex; align-items: center; gap: 8px; }

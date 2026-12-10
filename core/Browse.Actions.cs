@@ -62,7 +62,7 @@ namespace SecureFolder
                 if (e != null && (File.Exists(e.Path) || Directory.Exists(e.Path))) Process.Start("explorer.exe", "/select,\"" + e.Path + "\"");
                 else Process.Start("explorer.exe", "\"" + current + "\"");
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Browse.Actions", dx); }
         }
     }
 }

@@ -53,7 +53,7 @@ namespace SecureFolder
                     string f = Path.Combine(Program.AppRoot, InstallFile);
                     if (File.Exists(f)) ParseInstall(File.ReadAllLines(f), out installState, out installName);
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("GpuEngine", dx); }
             }
         }
 
@@ -88,11 +88,38 @@ namespace SecureFolder
         private static readonly Dictionary<string, List<double>> crashes = new Dictionary<string, List<double>>();
         private static readonly List<string[]> history = new List<string[]>();      // { time, from, to, rule, reason }
         private static bool eventsOn;
+        // 7.0 hardening H2: while Windows sleeps, wakes up or is locked its power readings blink and a window restart would fail or
+        // flash - no switch is made then (only the owner's own choice, a removed chip or a crashed chip may go through, G5).
+        private static bool asleep, sessionLocked; private static double holdUntil = -1;
+        internal const double WakeHold = 8, UnlockHold = 5;
+        /// <summary>The last switch was the owner's choice, a removed chip or a crashed chip (G5): the window must not wait for a quiet moment.</summary>
+        internal static bool LastWasImmediate;
+        /// <summary>True while a switch must wait for Windows to settle (asleep, just woke, locked, just unlocked).</summary>
+        internal static bool Settling(double now) { return asleep || sessionLocked || now < holdUntil; }
 
         private static double Now { get { return clock.Elapsed.TotalSeconds; } }
 
+        // 6.3.1 (10 Dec 2026): NO MORE AUTOMATIC SWITCHING WHEN THE POWER CHANGES. After a blue screen (PAGE_FAULT_IN_NONPAGED_AREA,
+        // nvlddmkm.sys - the NVIDIA driver) at the moment the power dropped, the engine no longer watches the charger / battery / Energy
+        // saver, no longer asks Windows for the chip list or the battery (DXGI / WMI) every few seconds, and never moves the window from
+        // one chip to the other while it runs. The chip is chosen ONCE when the window opens (the recommended one - the graphics card when
+        // there is one - or the owner's choice in Settings) and kept. Only the owner's own choice (Settings) or a chip that crashed twice
+        // can still change it. Set to true to bring the old behaviour back (the policy rules R7/G1-G7 are all still there and tested).
+        internal static readonly bool PowerSwitching = false;
+
+        /// <summary>The power the decision sees: the real one only when power switching is on; otherwise "no power rules" (R5).</summary>
+        private static GpuPower DecisionPower() { return PowerSwitching ? Power() : new GpuPower(); }
+
+        /// <summary>Same as Decide, with the words fixed for a laptop that does not switch by power.</summary>
+        private static GpuDecision DecideFor(string choice, List<GpuChip> chips, GpuPower power, bool flicker)
+        {
+            GpuDecision d = Decide(choice, chips, power, InstallState, setAside, flicker);
+            if (!PowerSwitching && d.Rule == "R5") d.Reason = d.Reason.Replace("a desktop PC, no power rules", "kept for the whole run - Velora does not switch chips when the power changes");
+            return d;
+        }
+
         /// <summary>Which chip should draw now (decided on first use, then kept up to date by the watcher).</summary>
-        public static GpuDecision Current { get { lock (sync) { if (current == null) { RefreshBattery(Now); current = Decide(Choice(), Chips(), Power(), InstallState, setAside, gate.Flickering); } return current; } } }
+        public static GpuDecision Current { get { lock (sync) { if (current == null) { if (PowerSwitching) RefreshBattery(Now); current = DecideFor(Choice(), Chips(), DecisionPower(), gate.Flickering); } return current; } } }
 
         /// <summary>The start arguments for a browser window that draws for Velora (no switching: the Edge fallback).</summary>
         public static string WindowArguments { get { return Current.Arguments; } }
@@ -114,6 +141,7 @@ namespace SecureFolder
 
         private static void Listen(bool on)
         {
+            if (!PowerSwitching) return;          // 6.3.1: no timer, no Windows power signals - the chip is chosen once (see PowerSwitching)
             if (on && watcher == null) watcher = new Timer(_ => Watch(false), null, 1000, 1000);
             if (!on && watcher != null) { watcher.Dispose(); watcher = null; }
             if (on == eventsOn) return;
@@ -124,11 +152,13 @@ namespace SecureFolder
                 {
                     Microsoft.Win32.SystemEvents.PowerModeChanged += OnPower;
                     Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplay;
+                    Microsoft.Win32.SystemEvents.SessionSwitch += OnSession;
                 }
                 else
                 {
                     Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPower;
                     Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplay;
+                    Microsoft.Win32.SystemEvents.SessionSwitch -= OnSession;
                 }
             }
             catch (Exception ex) { Program.Trace("gpu engine: Windows power signals not available (" + ex.Message + ") - the 1 s check covers it"); }
@@ -137,9 +167,19 @@ namespace SecureFolder
         private static void OnPower(object s, Microsoft.Win32.PowerModeChangedEventArgs e)
         {
             // plugged in / pulled out / Energy saver = StatusChange; after sleep the chips are listed again
-            if (e.Mode == Microsoft.Win32.PowerModes.Resume) lock (sync) chipsAt = -1000;
+            if (e.Mode == Microsoft.Win32.PowerModes.Suspend) lock (sync) asleep = true;
+            if (e.Mode == Microsoft.Win32.PowerModes.Resume) lock (sync) { chipsAt = -1000; asleep = false; holdUntil = Now + WakeHold; }
             batteryAt = -1000;
             ThreadPool.QueueUserWorkItem(_ => Watch(false));
+        }
+
+        private static void OnSession(object s, Microsoft.Win32.SessionSwitchEventArgs e)
+        {
+            lock (sync)
+            {
+                if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock) sessionLocked = true;
+                else if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock) { sessionLocked = false; holdUntil = Math.Max(holdUntil, Now + UnlockHold); }
+            }
         }
 
         private static void OnDisplay(object s, EventArgs e) { lock (sync) chipsAt = -1000; ThreadPool.QueueUserWorkItem(_ => Watch(false)); }
@@ -209,32 +249,34 @@ namespace SecureFolder
             // the slow reads from Windows (the battery driver, the chip list) happen OUTSIDE the decision lock,
             // so the window asking "which chip now?" never waits for Windows
             double t = Now;
-            if (force || t - batteryAt >= 5) { batteryAt = t; RefreshBattery(t); }
+            if (PowerSwitching && (force || t - batteryAt >= 5)) { batteryAt = t; RefreshBattery(t); }
             bool listChanged;
             if (force) chipsAt = -1000;
             List<GpuChip> chips = ChipsCached(t, out listChanged);
-            GpuPower p = Power();
+            GpuPower p = DecisionPower();
             lock (sync)
             {
                 gate.Power(p, t);
-                GpuDecision wanted = Decide(Choice(), chips, p, InstallState, setAside, gate.Flickering);
+                GpuDecision wanted = DecideFor(Choice(), chips, p, gate.Flickering);
                 if (current == null) { current = wanted; lastSummary = current.Rule + current.Reason + p.Words + GpuPolicy.BatteryEffects(p); now = current; tell = changed; }   // the first decision: told too
                 else
                 {
                     bool chipGone = current.Chip != null && (chips == null || !chips.Exists(c => c.Luid == current.Chip.Luid));
                     bool immediate = force || listChanged || chipGone || (current.Chip != null && setAside.Contains(current.Chip.Id));
-                    double wait; string why;
-                    if (gate.May(current, wanted, immediate, t, out wait, out why))
+                    double wait = 0; string why = "";
+                    bool settling = !immediate && wanted.Arguments != current.Arguments && Settling(t);   // H2
+                    if (!settling && gate.May(current, wanted, immediate, t, out wait, out why))
                     {
                         history.Add(new[] { DateTime.Now.ToString("HH:mm:ss"), Label(current), Label(wanted), wanted.Rule + "/" + why, wanted.Reason });
                         if (history.Count > 12) history.RemoveAt(0);
-                        gate.Switched(t);
+                        gate.Switched(t); LastWasImmediate = immediate;
                         current = wanted; waitingFor = ""; lastSummary = current.Rule + current.Reason + p.Words + GpuPolicy.BatteryEffects(p);
                         now = current; tell = changed;
                     }
                     else
                     {
-                        string w = wanted.Arguments == current.Arguments ? "" : why + " " + Math.Max(0, (int)Math.Ceiling(wait)) + " s";
+                        string w = wanted.Arguments == current.Arguments ? "" : settling ? "G7" : why + " " + Math.Max(0, (int)Math.Ceiling(wait)) + " s";
+                        if (settling) why = "G7";
                         // same chip: keep the newest reason (the power words change) - Settings is refreshed when it changes
                         if (wanted.Arguments == current.Arguments) current = wanted;
                         // Settings is told when the rule that holds a change starts or ends - not every second of the countdown
@@ -256,7 +298,7 @@ namespace SecureFolder
         /// <summary>Tests only: forget everything the watcher learned.</summary>
         internal static void ResetForTests()
         {
-            lock (sync) { current = null; chipsCache = null; chipsAt = -1000; chipsSig = ""; setAside.Clear(); crashes.Clear(); history.Clear(); waitingFor = ""; lastSummary = ""; }
+            lock (sync) { asleep = false; sessionLocked = false; holdUntil = -1; current = null; chipsCache = null; chipsAt = -1000; chipsSig = ""; setAside.Clear(); crashes.Clear(); history.Clear(); waitingFor = ""; lastSummary = ""; }
             ResetBatteryForTests();
         }
     }

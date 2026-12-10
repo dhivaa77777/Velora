@@ -41,6 +41,8 @@ export async function launch({ width = 1280, height = 820, mobile = false, args 
   };
   const send = (method, params = {}) => new Promise((ok, bad) => { const i = ++id; waiting.set(i, { ok, bad }); ws.send(JSON.stringify({ id: i, method, params })); setTimeout(() => { if (waiting.has(i)) { waiting.delete(i); bad(new Error(method + ' took over 30 s')); } }, 30000); });
   await send('Page.enable'); await send('Runtime.enable'); await send('Log.enable');
+  // 6.0: the one-time "how lively?" question (core/firstrun.js) would pop up over every test page; the tests say it was already answered, and the 4.x tests (which count tiles on the made-up look-alike photos) run with Stacks off; v6.mjs turns them on itself
+  await send('Page.addScriptToEvaluateOnNewDocument', { source: "try { localStorage.setItem('velora.firstrun', '1'); if (!localStorage.getItem('velora.prefs')) localStorage.setItem('velora.prefs', JSON.stringify({ feat_stacks: 'off' })); } catch (e) { }" });
   if (mobile) {
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: dpr, mobile: true });
     await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });

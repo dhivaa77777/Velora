@@ -126,7 +126,7 @@ namespace SecureFolder
                     string id = h.Id;
                     HoldingArea box = g.Paste.Hold;
                     string back = o.Src;
-                    ThreadPool.QueueUserWorkItem(_ => { try { box.ReleaseTo(id, back); } catch { } });
+                    ThreadPool.QueueUserWorkItem(_ => { try { box.ReleaseTo(id, back); } catch (System.Exception dx) { Diag.Note("Agent.Approvals", dx); } });
                 }
                 else delete.Add(h);
             }
@@ -152,7 +152,7 @@ namespace SecureFolder
                 ManualResetEvent ev = done;
                 Approval ap = new Approval();
                 ap.G = g; ap.Kind = PwKind.Copy; ap.MuseSave = paths;
-                ap.Done = ok => { answer = ok; try { ev.Set(); } catch { } };
+                ap.Done = ok => { answer = ok; try { ev.Set(); } catch (System.Exception dx) { Diag.Note("Agent.Approvals", dx); } };
                 Post(() => { approvals.Add(ap); ProcessApprovals(); });
                 DateTime give = DateTime.UtcNow.AddMinutes(5);
                 while (!done.WaitOne(1000))
@@ -249,21 +249,21 @@ namespace SecureFolder
                 if (allowed)
                 {
                     g.ApproveOut(x.Src);
-                    if (x.Id != null) { try { x.Box.Release(x.Id); } catch { } }
+                    if (x.Id != null) { try { x.Box.Release(x.Id); } catch (System.Exception dx) { Diag.Note("Agent.Approvals", dx); } }
                 }
                 else if (x.Moved)
                 {
                     if (g.Paste != null) g.Paste.Ignore(x.Src);
                     ThreadPool.QueueUserWorkItem(_ =>
                     {
-                        try { if (x.Id != null) x.Box.ReleaseTo(x.Id, x.Src); else Mover.MoveBack(x.Dest, x.Src); } catch { }
+                        try { if (x.Id != null) x.Box.ReleaseTo(x.Id, x.Src); else Mover.MoveBack(x.Dest, x.Src); } catch (System.Exception dx) { Diag.Note("Agent.Approvals", dx); }
                     });
                 }
                 else
                 {
                     ThreadPool.QueueUserWorkItem(_ =>
                     {
-                        try { if (x.Id != null) x.Box.Release(x.Id); } catch { }      // Velora never deletes (gap 44)
+                        try { if (x.Id != null) x.Box.Release(x.Id); } catch (System.Exception dx) { Diag.Note("Agent.Approvals", dx); }      // Velora never deletes (gap 44)
                     });
                 }
             }

@@ -79,7 +79,7 @@ namespace SecureFolder
                     if (ok.Alerts > 0) ok.AlertLastMs = (long.Parse(reply[1]) - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks) / TimeSpan.TicksPerMillisecond;
                     g.SeenAlerts = 0;
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("Agent.PhoneOpen", dx); }
                 OpenQuietly(g);
                 Notify("\"" + g.Info.Name + "\" was opened from the phone \"" + phoneName + "\". It locks again when you lock it there, or after " + (g.Info.IdleMinutes >= 0 ? g.Info.IdleMinutes : idleMinutes) + " idle minutes.", ToolTipIcon.Info);
                 UpdateTray();
@@ -88,7 +88,7 @@ namespace SecureFolder
             }
             // not opened: the helper counted it (a wrong password, or a lockout); look at the folder's state at once - the
             // "3 in a row" rule (Windows locks) is applied by this same refresh
-            try { Refresh(); } catch { }
+            try { Refresh(); } catch (System.Exception dx) { Diag.Note("Agent.PhoneOpen", dx); }
             DateTime until = new DateTime(g.Info.LockedUntilTicks, DateTimeKind.Utc);
             if (until > DateTime.UtcNow)
             {

@@ -126,6 +126,7 @@ export async function foundationTests(b, test, ok, BASE, errorsExceptPhone) {
       A.simulate({ battery: .1, charging: false }); const pcAssist = R.budget().level;     // the rule itself (start() only runs it on a phone)
       A.simulate({ battery: .9, charging: true });
       off(); R.resetForTests();
+      R.limit('gpu', document.documentElement.dataset.gpu === 'off' ? 'lite' : null);      // resetForTests wipes the graphics limit too: put back what the engine had asked for, so later tests see the real window
       return { start, after2, after3, calm, after9, after10, slow, fast, limited, lifted, motionOff, pcAssist, seen, status: A.status() };
     `);
     ok(r.start.profile === 'pc' && r.start.fetch === 8 && r.start.shelfMB === 200 && r.start.level === 'full' || r.start.weak, 'PC starts with 8 downloads, 200 MB, full effects (' + JSON.stringify(r.start) + ')');

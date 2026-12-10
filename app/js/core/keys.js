@@ -4,6 +4,7 @@
 import { h, icon } from './dom.js';
 import { show } from './dialogs.js';
 import { viewOn } from '../gallery/modes.js';
+import { typingNow } from './effects.js';
 
 const RAIL_KEY = 'velora.rail';
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { } } };
@@ -65,6 +66,7 @@ export function startKeys(actions) {
     if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || e.target.isContentEditable) return;
     if (e.key === 'Escape' && host && hostFull && !document.querySelector('.viewer, .reel, .st-view, .scrim')) { toggleFull(false); return; }
     if (document.querySelector('.viewer, .reel, .st-view, .scrim')) { if (e.key === 'Escape' && keysBox && !keysBox.dlg.contains(e.target)) keysBox.close(); return; }
+    if (e.key.length === 1 && typingNow()) return;                      // 6.1: a name is being typed - its letters are not shortcuts
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const hash = location.hash || '#/';
     const go = to => { if (location.hash !== to) location.hash = to; };

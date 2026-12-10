@@ -85,6 +85,13 @@ function setTier(t) {
   tierSubs.forEach(fn => { try { fn(t); } catch { } });
 }
 
+/** 6.0 (WP-62): the recovery ladder's last rung - this window stops asking the chip for anything and draws with the CPU
+    (a lost context, or a timed probe that was slow). Told to the pages through onChange like any tier change. */
+export function stepDown(reason) {
+  if (decided) { decided.use = false; decided.reason = String(reason || 'slow').slice(0, 40); }
+  setTier('none');
+}
+
 /* ---------------- ask it ---------------- */
 
 /** How many of something to draw, from the number a page uses on a normal chip. */
@@ -129,12 +136,27 @@ export function ask() { const w = wv(); if (w) try { w.postMessage({ graphics: '
 /** 'auto' (the recommendation), a chip id, 'windows' or 'none'. */
 export function choose(choice) { const w = wv(); if (w) try { w.postMessage({ graphics: 'choose', choice }); } catch { } }
 
-function busyNow() {
+/* 7.0 hardening H3: a window restart (a chip switch) must never land in the middle of something. The page is "busy" (the window waits and
+   asks again every 2 s) while photos are being saved, a box is open, a field is being typed in, and - unless the switch is urgent (the
+   owner's own choice, a removed or crashed chip) - until the page has been quiet: no touch, key or wheel for 3 s when the switch saves
+   the battery, for 30 s when it only moves up to a stronger chip, and then not while music plays, a slideshow runs or a photo is open
+   (a stronger chip is a nicety, so it simply waits; a battery-saving switch waits for those at most 3 minutes). */
+let lastInput = Date.now(), asked = 0, playerMod = null, viewerMod = null, switchGen = 0;
+if (typeof addEventListener === 'function') for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true, capture: true });
+const musicOn = () => { try { return !!(playerMod && playerMod.isOn()); } catch { return false; } };
+const photoOpen = () => { try { return /\/reel\//.test(location.hash) || !!(viewerMod && viewerMod.isOpen()); } catch { return false; } };
+export function busyNow(sw = {}) {
   if (work > 0) return true;
   // a box that is open (maybe a password being typed) is waited for up to a minute
-  if (document.querySelector('.scrim')) { if (!dialogSince) dialogSince = Date.now(); return Date.now() - dialogSince < 60000; }
-  dialogSince = 0;
-  return false;
+  if (document.querySelector('.scrim')) { if (!dialogSince) dialogSince = Date.now(); if (Date.now() - dialogSince < 60000) return true; } else dialogSince = 0;
+  if (sw.urgent) return false;
+  const a = document.activeElement, typing = a && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && /^(text|search|password|email|number|url|tel)$/i.test(a.type || 'text')));
+  if (typing && Date.now() - lastInput < 60000) return true;
+  const quiet = sw.weaker ? 3000 : 30000;
+  if (Date.now() - lastInput < quiet) return true;
+  if (!asked) asked = Date.now();
+  if (sw.weaker && Date.now() - asked > 180000) return false;               // the battery matters more after 3 minutes
+  return musicOn() || photoOpen();
 }
 
 function listen() {
@@ -153,13 +175,22 @@ function listen() {
       limit('pc-battery', fx === 'lite' || fx === 'calm' ? fx : null);
       subs.forEach(fn => { try { fn(graphics); } catch { } });
     }
+    if (d.graphicsCancel) {                                                  // the wish went away again (the charger came back): nothing to switch
+      switchGen++; asked = 0; document.documentElement.classList.remove('gpu-switching');
+    }
     if (d.graphicsSwitch) {
+      const sw = d.graphicsSwitch, gen = ++switchGen; asked = 0;
+      import('../sound/player.js').then(m => { playerMod = m; }).catch(() => { });
+      import('../gallery/viewer.js').then(m => { viewerMod = m; }).catch(() => { });
       const tick = () => {
-        if (busyNow()) { try { w.postMessage({ graphics: 'busy' }); } catch { } setTimeout(tick, 2000); return; }
+        if (gen !== switchGen) return;                                       // cancelled, or a newer switch took over
+        if (busyNow(sw)) { try { w.postMessage({ graphics: 'busy' }); } catch { } setTimeout(tick, 2000); return; }
         document.documentElement.classList.add('gpu-switching');            // a soft fade; the window comes back on the same page
-        setTimeout(() => { try { w.postMessage({ graphics: 'ready' }); } catch { } }, 420);
+        // if the window never restarts (it was cancelled in the last moment), the fade must not stay: it is lifted after 12 s
+        setTimeout(() => { if (gen === switchGen) { try { w.postMessage({ graphics: 'ready' }); } catch { } } }, 420);
+        setTimeout(() => { if (gen === switchGen) document.documentElement.classList.remove('gpu-switching'); }, 12000);
       };
-      tick();
+      setTimeout(tick, 300);
     }
   });
 }

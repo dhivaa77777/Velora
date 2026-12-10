@@ -32,7 +32,8 @@ try {
 }
 const root = document.getElementById('app');
 
-const NAV = [['home', 'Home', '#/home'], ['gallery', 'Gallery', '#/gallery'], ['vault', 'Vault', '#/vault'], ['activity', 'Activity', '#/activity'], ['devices', 'Devices', '#/devices'], ['settings', 'Settings', '#/settings']];
+const NAV = [['home', 'Home', '#/home'], ['gallery', 'Gallery', '#/gallery'], ['vault', 'Vault', '#/vault'], ['beam', 'Beam', '#/beam'], ['activity', 'Activity', '#/activity'], ['devices', 'Devices', '#/devices'], ['settings', 'Settings', '#/settings']];
+const NAVBY = Object.fromEntries(NAV.map(n => [n[0], n]));
 
 async function boot() {
   let hi;
@@ -67,14 +68,20 @@ function shell() {
       isPhone() ? null : h('p.copyright', '\u00a9 2026 dhivaa77777 \u00b7 Velora is open source under the MIT License')),
     // a phone shows the gallery only (of the folders chosen for phones on the laptop), its own Settings and a Lock button
     // (5.0: Settings added between them - Gallery and Lock keep their places at the edges, under the thumbs)
-    isPhone() ? h('nav.tabbar.phone-tabs', { 'aria-label': 'Sections' }, navLink(NAV[1]), navLink(NAV[5]),
+    isPhone() ? h('nav.tabbar.phone-tabs', { 'aria-label': 'Sections' }, navLink(NAVBY.gallery), navLink(NAVBY.beam), navLink(NAVBY.settings),
       h('button.tab-lock', { type: 'button', onclick: lockOpen }, icon('lock'), h('span', 'Lock')))
-      : h('nav.tabbar', { 'aria-label': 'Sections' }, NAV.slice(0, 5).map(n => navLink(n)))));
+      : h('nav.tabbar', { 'aria-label': 'Sections' }, ['home', 'gallery', 'vault', 'beam', 'devices'].map(k => navLink(NAVBY[k])))));
+  // 6.3 (Beam): the "file transfer running" bar (with Pause transfer) under the top bar of every page, and the Beam tab only while Beam is on
+  import('./core/beam-banner.js').then(m => m.mount(main.parentNode, main)).catch(() => { /* the app works without it */ });
   start(main);
   live();
   if (isPhone()) import('./core/phone-assist.js').then(m => m.start()).catch(() => { /* the app works without it */ });
   // 5.1: the laptop's window - draw with the graphics chip when the installer and this window both find a usable one
   else import('./core/gpu.js').then(m => m.start(state.hello)).catch(() => { /* full effects, as before */ });
+  // 6.0: the speed layer (timed GPU test, recovery ladder, battery rule, touch pause) - numbers only, nothing stored
+  setTimeout(() => import('./core/speed.js').then(m => m.start()).catch(() => { /* the app works without it */ }), 1200);
+  import('./core/effects.js').then(m => m.start()).catch(() => { /* effects are optional */ });
+  import('./core/firstrun.js').then(m => { m.listen(); setTimeout(m.askOnce, 3500); }).catch(() => { /* optional */ });
   // the music dock (one player for the whole app) and the per-page / per-person music
   Promise.all([import('./sound/ui.js'), import('./sound/context.js')]).then(([ui, ctx]) => { ui.mountDock(document.querySelector('.shell')); ctx.watch(); }).catch(() => { /* no music is better than no app */ });
   try { const u = sessionStorage.getItem('velora.updated'); if (u) { sessionStorage.removeItem('velora.updated'); toast('Velora was updated to ' + u + '.'); } } catch { }

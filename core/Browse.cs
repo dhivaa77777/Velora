@@ -195,7 +195,7 @@ namespace SecureFolder
                 if (!keys.Contains("name")) keys.Insert(0, "name");
                 visible.Clear(); visible.AddRange(keys);
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Browse", dx); }
         }
 
         /// <summary>Columns always appear in the same order (Name, In folder, Size, Modified, Created on, Type).</summary>
@@ -215,7 +215,7 @@ namespace SecureFolder
 
         private void ApplyColumns()
         {
-            try { Directory.CreateDirectory(Path.GetDirectoryName(ColumnsFile)); File.WriteAllText(ColumnsFile, string.Join(",", visible.ToArray())); } catch { }
+            try { Directory.CreateDirectory(Path.GetDirectoryName(ColumnsFile)); File.WriteAllText(ColumnsFile, string.Join(",", visible.ToArray())); } catch (System.Exception dx) { Diag.Note("Browse", dx); }
             list.BeginUpdate();
             list.Items.Clear();
             BuildColumns();

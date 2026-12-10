@@ -170,12 +170,12 @@ namespace SecureFolder
         {
             if (closed) return;
             closed = true;
-            try { if (listener != null) listener.Stop(); } catch { }
-            try { if (arrivalTimer != null) arrivalTimer.Dispose(); } catch { }
-            try { if (watcher != null) { watcher.EnableRaisingEvents = false; watcher.Dispose(); } } catch { }
+            try { if (listener != null) listener.Stop(); } catch (System.Exception dx) { Diag.Note("MuseDoor", dx); }
+            try { if (arrivalTimer != null) arrivalTimer.Dispose(); } catch (System.Exception dx) { Diag.Note("MuseDoor", dx); }
+            try { if (watcher != null) { watcher.EnableRaisingEvents = false; watcher.Dispose(); } } catch (System.Exception dx) { Diag.Note("MuseDoor", dx); }
             lock (cacheLock) { cache.Clear(); cacheOrder.Clear(); cacheBytes = 0; }
             lock (scanLock) { photos = new List<Photo>(); libraryJson = null; tickets.Clear(); arrivals.Clear(); byPath.Clear(); byKey.Clear(); }
-            try { if (store != null) { store.Flush(); store.Close(); } } catch { }
+            try { if (store != null) { store.Flush(); store.Close(); } } catch (System.Exception dx) { Diag.Note("MuseDoor", dx); }
             lock (touchLock) touched.Clear();
         }
 

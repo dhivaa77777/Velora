@@ -1,0 +1,81 @@
+/* Velora - css/beam.css (6.3): Beam, the file transfer between a paired phone and the laptop.
+   Colours come from the theme (--acc, --surface-*, --ok, --warn, --danger), so every accent, Dark / Light and Glacier / Neon follows. */
+
+/* the Beam tab / rail link is always there (so it can be found); while Beam is off its page says so and offers to set it up */
+.tabbar.phone-tabs { grid-template-columns: repeat(4, 1fr) !important; }
+
+/* ---------- the "transfer running" bar (every page) ---------- */
+.bm-banner {
+  position: sticky; top: 0; z-index: 40; display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap;
+  margin: 0 0 var(--s4); padding: var(--s2) var(--s4); border-radius: var(--r-lg); font-size: var(--t-sm);
+  background: color-mix(in srgb, var(--acc) 22%, var(--surface-1)); border: 1px solid color-mix(in srgb, var(--acc) 55%, transparent);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.bm-banner[hidden] { display: none; }
+.bm-banner .ico { width: 18px; height: 18px; color: var(--acc); flex: none; }
+.bm-banner-t { flex: 1; min-width: 12em; font-variant-numeric: tabular-nums; }
+
+/* ---------- the page ---------- */
+.bm-page { display: grid; gap: var(--s4); align-content: start; }
+.bm-page .card h2 { margin-bottom: var(--s2); }
+.bm-net { margin: 0; }
+.bm-offers, .bm-list { display: grid; gap: var(--s4); }
+.bm-offers:empty, .bm-list:empty { display: none; }
+.bm-empty { text-align: center; padding: var(--s5) 0; }
+.bm-send { min-height: 48px; }
+
+.bm-card { display: grid; gap: var(--s2); }
+.bm-title { font-size: var(--t-lg); }
+.bm-sub { margin-left: var(--s2); }
+.bm-state { color: var(--text-2); font-size: var(--t-sm); }
+.bm-state[data-state="running"] { color: var(--acc); font-weight: 600; }
+.bm-state[data-state="done"] { color: var(--ok); font-weight: 600; }
+.bm-state[data-state="failed"], .bm-state[data-state="refused"] { color: var(--danger); }
+.bm-state[data-state="paused"], .bm-state[data-state="interrupted"] { color: var(--warn); }
+.bm-bar { height: 12px; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
+.bm-bar[hidden] { display: none; }
+.bm-bar > i { display: block; height: 100%; width: 0; border-radius: inherit; background: var(--veil, var(--acc)); transition: width .55s linear; }
+.bm-state[data-state="done"] ~ .bm-bar > i { background: var(--ok); }
+.bm-nums { font-variant-numeric: tabular-nums; font-weight: 600; }
+.bm-nums:empty, .bm-more:empty { display: none; }
+.bm-warn { color: var(--danger); font-size: var(--t-sm); }
+.bm-warn[hidden] { display: none; }
+.bm-files { display: grid; gap: var(--s2); margin-top: var(--s2); }
+.bm-files[hidden] { display: none; }
+.bm-file { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--s3); padding: var(--s2) var(--s3); border-radius: var(--r-md, 12px); background: var(--surface-2); font-size: var(--t-sm); }
+.bm-fn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.bm-fs { color: var(--text-2); font-variant-numeric: tabular-nums; text-align: right; }
+.bm-file[data-state="failed"] .bm-fs { color: var(--danger); }
+.bm-file[data-state="held"] .bm-fs { color: var(--warn); }
+.bm-file[data-state="done"] .bm-fs { color: var(--ok); }
+.bm-fbar { grid-column: 1 / -1; height: 5px; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
+.bm-fbar[hidden] { display: none; }
+.bm-fbar > i { display: block; height: 100%; width: 0; background: var(--acc); transition: width .55s linear; }
+.bm-actions { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s2); }
+.bm-actions:empty { display: none; }
+
+.bm-heldrow { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.bm-histhead { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); }
+.bm-hist { display: grid; gap: 2px; margin-top: var(--s2); }
+.bm-histrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: var(--s3); align-items: center; padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.bm-histrow .ico { width: 16px; height: 16px; color: var(--text-3); }
+.bm-histrow > .muted.small:last-child { grid-column: 2 / -1; }
+.bm-hn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm-hn + .muted { white-space: nowrap; }
+.bm-speedgrid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); margin: var(--s3) 0; }
+.bm-speedgrid small { display: block; color: var(--text-3); }
+.bm-speedgrid b { font: 300 var(--t-xl)/1.2 var(--font-display); }
+.bm-safe { margin: 0; padding-left: 1.2em; display: grid; gap: var(--s2); color: var(--text-2); }
+.bm-set .setting + .setting { border-top: 1px solid var(--line); }
+
+/* the phone's gallery stand-in while a transfer runs */
+.bm-hold .card { text-align: center; display: grid; justify-items: center; gap: var(--s2); padding: var(--s6) var(--s4); }
+.bm-hold .card > .ico { width: 36px; height: 36px; color: var(--acc); }
+.bm-hold-nums { font: 600 var(--t-lg)/1.3 var(--font-ui); font-variant-numeric: tabular-nums; margin: 0; }
+
+@media (max-width: 760px) {
+  .bm-card .bm-actions .btn { flex: 1 1 auto; min-height: 44px; }
+  .bm-histrow { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .bm-histrow .pill { grid-column: 3; }
+}
+@media (prefers-reduced-motion: reduce) { .bm-bar > i, .bm-fbar > i { transition: none; } }

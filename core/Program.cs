@@ -40,8 +40,8 @@ namespace SecureFolder
                 t.Start(); t.Join();
                 return code;
             }
-            try { SetProcessDPIAware(); } catch { }
-            try { Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); } catch { }
+            try { SetProcessDPIAware(); } catch (System.Exception dx) { Diag.Note("Program", dx); }
+            try { Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); } catch (System.Exception dx) { Diag.Note("Program", dx); }
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) => LogError(e.Exception);
 
@@ -52,7 +52,7 @@ namespace SecureFolder
                 {
                     // Already running: opening the app again shows Settings.
                     if (mode != "--agent")
-                        try { using (EventWaitHandle ev = EventWaitHandle.OpenExisting(SettingsEventName)) ev.Set(); } catch { }
+                        try { using (EventWaitHandle ev = EventWaitHandle.OpenExisting(SettingsEventName)) ev.Set(); } catch (System.Exception dx) { Diag.Note("Program", dx); }
                     return 0;
                 }
                 TaskbarId.ForProcess();                                        // 5.1: Velora on the taskbar, not PowerShell
@@ -114,7 +114,7 @@ namespace SecureFolder
         public static void Trace(string msg)
         {
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SECUREFOLDER_PIPE"))) return;
-            try { File.AppendAllText(Path.Combine(Config.AppDir, "trace.log"), DateTime.Now.ToString("HH:mm:ss.fff") + "  " + msg + Environment.NewLine); } catch { }
+            try { File.AppendAllText(Path.Combine(Config.AppDir, "trace.log"), DateTime.Now.ToString("HH:mm:ss.fff") + "  " + msg + Environment.NewLine); } catch (System.Exception dx) { Diag.Note("Program", dx); }
         }
 
         private static void LogError(Exception ex)
@@ -125,7 +125,7 @@ namespace SecureFolder
                 Directory.CreateDirectory(UserDir);
                 File.AppendAllText(Path.Combine(UserDir, "error.log"), DateTime.Now.ToString("s") + "  " + ex + Environment.NewLine);
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Program", dx); }
         }
     }
 }

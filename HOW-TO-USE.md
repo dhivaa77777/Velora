@@ -16,14 +16,15 @@ Velora locks chosen folders on your Windows PC and shows their photos as a priva
 9. [The gallery](#9-the-gallery)
 10. [Music](#10-music)
 11. [Your phone](#11-your-phone)
-12. [Settings](#12-settings)
-13. [Activity](#13-activity)
-14. [Keyboard shortcuts](#14-keyboard-shortcuts)
-15. [Update](#15-update)
-16. [Uninstall](#16-uninstall)
-17. [If something goes wrong](#17-if-something-goes-wrong)
-18. [What Velora can and cannot protect against](#18-what-velora-can-and-cannot-protect-against)
-19. [Where Velora keeps its files](#19-where-velora-keeps-its-files)
+12. [Beam: send any file](#12-beam-send-any-file)
+13. [Settings](#13-settings)
+14. [Activity](#14-activity)
+15. [Keyboard shortcuts](#15-keyboard-shortcuts)
+16. [Update](#16-update)
+17. [Uninstall](#17-uninstall)
+18. [If something goes wrong](#18-if-something-goes-wrong)
+19. [What Velora can and cannot protect against](#19-what-velora-can-and-cannot-protect-against)
+20. [Where Velora keeps its files](#20-where-velora-keeps-its-files)
 
 ---
 
@@ -67,9 +68,10 @@ On the left (at the bottom on a phone) are the sections:
 | **Home** | Whether everything is locked, how many folders are protected, the phone status, and a **Needs you** list (for example wrong passwords since a folder was last opened). Buttons: **Protect a folder** and **Open the gallery**. |
 | **Gallery** | The photos of your open folders (section 9). |
 | **Vault** | Every protected folder, with its state (locked or open). Click a folder for its page (section 8). |
-| **Activity** | Everything that happened to your folders (section 13). |
+| **Beam** | Send any file between your PC and a paired phone (section 12). |
+| **Activity** | Everything that happened to your folders (section 14). |
 | **Devices** | Your paired phones (section 11). |
-| **Settings** | Section 12. |
+| **Settings** | Section 13. |
 
 The line along the bottom of the window shows whether the helper is running, whether all folders are locked, and how many phones are connected.
 
@@ -195,7 +197,31 @@ Your phone can see your open folders straight from the PC, encrypted, over your 
 * Velora never opens the phone connection on public networks (cafés, college Wi-Fi), even if Windows calls them Private. An administrator can also block networks by name: one word per line in `blocked-words.txt` in `C:\Program Files\SecureFolder`.
 * **Battery rest:** on a laptop below 30 % battery that is not charging, Velora closes everything except the folders' protection (the phone connection closes; pairings are kept). Plugging in brings it back. Desktops are never affected.
 
-## 12. Settings
+## 12. Beam: send any file
+**Beam** sends any file (a video, a song, a ZIP, a document) between your PC and a paired phone, in both directions, 10 GB and more, many files at once. It uses only your phone's hotspot: no internet, no cloud, nothing is stored anywhere except the folder you choose. It is a separate part of Velora: it never touches your protected folders or the gallery.
+
+**Switch it on (PC, once):** open **Beam** in the side bar and press **Set up Beam**, or go to **Settings → Beam**. Choose an **Inbox** folder (where received files land; Velora refuses protected, Windows and network folders) and switch Beam on. It is **off** until you do, and while it is off phones are refused. You need a paired phone first (section 11).
+
+**Phone → PC:** on the phone open **Beam**, press **Choose files to send to the laptop** and pick the files. The PC shows **one question** ("Allow these files?") for the whole batch (the names and sizes). Press **Yes, receive them** and the files arrive in your Inbox. Nothing is taken from the phone until you allow it.
+
+**PC → phone:** on the PC open **Beam**, press **Choose files to send** (under "Send files to a phone") and pick the files in the window that opens. The phone shows **Accept**. Tap it and the phone's browser saves the files to **Downloads**. Nothing is sent until the phone accepts.
+
+So the receiving device always says yes.
+
+**While it runs:** you see "1,240 MB of 9,800 MB, 12.6 %" for every file and for the whole batch, the speed in MB/s, the time left and the Wi-Fi band (2.4 GHz is slow, 5 GHz is about four times faster). The phone's gallery and music **wait** while a transfer is running (a banner says so). Press **Pause transfer** on either device to free them at once, then **Continue** later.
+
+**What keeps it safe:**
+* Files are sent in parts of 8 MB. Each part and then the whole file are checked (SHA-256) before the file gets its real name. A damaged part is thrown away and sent again.
+* A cut hotspot, a phone that falls asleep, a restart or a power cut: the transfer continues from the last good byte. **Cancel** deletes the leftovers.
+* A file is **never overwritten**. If the same file is already there, the phone asks **Skip** or **Keep both** (the second becomes "name (2)").
+* **Programs** (.exe, .bat, .ps1 and similar) are held aside in **Held by Velora** until you press **Release** (twice). Odd names (path tricks, Windows device names) are cleaned.
+* **Gentle mode** (Settings → Beam) limits the speed to keep the devices cool: Off, Gentle (10 MB/s) or Very gentle (4 MB/s).
+* Only your paired phones can use Beam. The activity log keeps counts only, never a file name; the list of names stays on the PC and can be cleared on the Beam page.
+* **Devices → Link speed** measures the speed between the phone and the PC.
+
+**Good to know:** files going to the phone are saved by the phone's own browser, so Velora cannot check them on the phone (it only counts that every byte was sent). Android may ask once whether to allow downloading several files.
+
+## 13. Settings
 Settings is split into topics. A change is applied when you choose **Save changes**; if you leave with unsaved changes, Velora asks first. Theme and accent colour apply at once.
 
 | Topic | What is in it |
@@ -204,17 +230,18 @@ Settings is split into topics. A change is applied when you choose **Save change
 | **Gallery** | Which gallery pages are shown (Moments, Swipe, Pulse, Orbit and the rest), plus **Keep the screen on** and **Music button steps aside** (phone). |
 | **Gallery folders** | Which protected folders and subfolders appear in the gallery, with picture counts and Tick all / Untick all (PC only). |
 | **Music** | Music on or off, its kind and volume. |
-| **This window** | How Velora's window behaves on this PC, including **Graphics**: which graphics chip draws the window. The recommended choice is shown first. A separate graphics card is used only while the laptop is plugged in; on battery the window moves to the built-in chip by itself. Windows' own graphics settings are never changed. |
+| **This window** | How Velora's window behaves on this PC, including **Graphics**: which graphics chip draws the window. The recommended choice is shown first. The chip is chosen **once, when the window opens** (the graphics card when there is one) and kept: since 6.3.1 Velora never switches chips when the power changes. Windows' own graphics settings are never changed. |
+| **Beam** | The Beam switch, the Inbox folder, Gentle mode and this PC's Wi-Fi band (PC only). |
 | **Security & backup** | Panic key and auto-lock. |
-| **Policy** | Velora's rules (security, privacy, graphics, battery), with **Download PDF** for the full policy document. |
+| **Policy** | Velora's rules (security, privacy, graphics, battery, Beam), with **Download PDF** for the full policy document. |
 | **About & updates** | The version, recent changes, and checking for an update in a downloaded folder. |
 
 On a phone, Settings shows only what applies to the phone.
 
-## 13. Activity
+## 14. Activity
 **Activity** lists everything that happened to your folders: opened, locked, wrong passwords (and where they were typed), protection changed, phones added or removed. You can **filter** and **search** it, and open any entry for its details. Activity asks for a folder's password before it shows that folder's entries. The log is sealed, so an entry cannot be quietly changed.
 
-## 14. Keyboard shortcuts
+## 15. Keyboard shortcuts
 Press **?** in Velora for this list.
 
 | Key | What it does |
@@ -242,7 +269,7 @@ Press **?** in Velora for this list.
 | **F** | Viewer full screen |
 | **Esc** | Close |
 
-## 15. Update
+## 16. Update
 1. Download the new version (**Code → Download ZIP**) and unzip it.
 2. Double-click **`Update Velora.cmd`** and choose **Yes** when Windows asks.
 
@@ -254,13 +281,13 @@ During the update:
 
 The phone app updates itself the next time it connects. The log of each update is in `C:\ProgramData\VeloraRollback`.
 
-## 16. Uninstall
+## 17. Uninstall
 Double-click **`Uninstall Velora.cmd`** (from the download), or run `uninstall.ps1` in `C:\Program Files\SecureFolder` as administrator.
 * Every protected folder's files are **put back first**, exactly as they were.
 * If any folder cannot be put back, **nothing is removed**, so you can fix it and try again.
 * Small hidden `.velora` folders may stay behind; they are harmless.
 
-## 17. If something goes wrong
+## 18. If something goes wrong
 | What you see | What to do |
 |---|---|
 | "The helper is not running" | Restart the PC. The helper starts with Windows. |
@@ -279,14 +306,14 @@ Double-click **`Uninstall Velora.cmd`** (from the download), or run `uninstall.p
 * keep a protected folder in OneDrive, Google Photos or another cloud backup (Velora refuses OneDrive folders);
 * stop the Velora tasks in Task Scheduler.
 
-## 18. What Velora can and cannot protect against
+## 19. What Velora can and cannot protect against
 **A lock stops:** your everyday account, every program running as you, other Windows accounts, search and thumbnails, and phones that are not paired.
 
 **A lock without encryption does not stop:** a Windows administrator who takes ownership of the files, or someone who reads the disk from another system. Turn on **Encryption** on the folder page for that. Each folder page says plainly whether the folder is encrypted.
 
 **Privacy:** Velora is local only. It makes no outgoing connections and has no analytics, no accounts and no cloud. The only thing that ever leaves the PC is what your own paired phone asks for over your own hotspot, encrypted. Windows' and your phone browser's own settings (diagnostics, "help improve", history sync) are outside Velora; you may want to turn them off. Full details: [docs/PRIVACY.md](docs/PRIVACY.md).
 
-## 19. Where Velora keeps its files
+## 20. Where Velora keeps its files
 | Place | What is there |
 |---|---|
 | `C:\Program Files\SecureFolder` | The program (Velora keeps the older SecureFolder name for its folders and tasks, so an older install updates in place). |

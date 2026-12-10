@@ -53,7 +53,7 @@ export async function phoneTests(test, ok, BASE) {
   });
 
   await test('Folders on phones: none until chosen on the laptop; then only the chosen ones', async () => {
-    const names = () => p.eval(`fetch('/api/v1/status').then(r => r.json()).then(s => s.host.folders.map(f => f.name).join(','))`);
+    const names = () => p.eval(`fetch('/api/v1/status').then(r => r.json()).then(s => s.host ? s.host.folders.map(f => f.name).join(',') : 'NOHOST ' + JSON.stringify(s).slice(0, 200))`);
     const lap = await launch();
     await lap.go(BASE + '/', 1500); await lap.eval(`document.querySelector('.enter button').click()`); await sleep(2500);
     const all = await lap.eval(`fetch('/api/v1/status').then(r => r.json()).then(s => s.host.folders)`);
@@ -77,7 +77,7 @@ export async function phoneTests(test, ok, BASE) {
   await test('Phone: layout - Gallery, Settings, Lock (5.0), no side bar, full-screen button, title "Velora"', async () => {
     await p.eval(`location.hash = '#/vault'`); await sleep(800);
     ok(await p.eval('location.hash') === '#/gallery', 'other pages lead to the gallery on a phone');
-    ok(await p.eval(`[...document.querySelectorAll('.tabbar a, .tabbar button')].map(e => e.textContent.trim()).join(',')`) === 'Gallery,Settings,Lock', 'tab bar: Gallery + Settings + Lock (Gallery and Lock at the edges as before)');
+    ok(await p.eval(`[...document.querySelectorAll('.tabbar a, .tabbar button')].map(e => e.textContent.trim()).join(',')`) === 'Gallery,Beam,Settings,Lock', 'tab bar: Gallery + Beam + Settings + Lock (6.3: Beam is always there so it can be found; Gallery and Lock stay at the edges)');
     ok(await p.eval(`getComputedStyle(document.querySelector('.tabbar')).display`) !== 'none', 'tab bar');
     ok(await p.eval(`getComputedStyle(document.querySelector('.rail')).display`) === 'none', 'no side bar');
     ok(await p.eval(`getComputedStyle(document.querySelector('.rail-reveal')).display`) === 'none', 'no desktop side-bar button');
@@ -354,7 +354,7 @@ export async function phoneTests(test, ok, BASE) {
     await p.eval(`location.hash = '#/settings/gallery'`); await sleep(1300);
     const st = await p.eval(`({ heads: [...document.querySelectorAll('h2.section-title')].map(h => h.textContent).filter(t => /^Gallery/.test(t)).join('|'), sw: [...document.querySelectorAll('[role=switch]')].map(x => x.getAttribute('aria-label')) })`);
     const need = ['Moments', 'Pulse', 'Tunnel', 'Bubbles', 'Sky', 'Compare', 'Memory book', 'Select several', 'Keep the screen on', 'Music button steps aside'];   // 5.1: the Memory book on the phone too
-    ok(st.heads === 'Gallery · Ways to look|Gallery · Live and tools' && need.every(n => st.sw.includes(n)) && !st.sw.includes('Canvas'), 'Settings on the phone: two Gallery parts with every switch (and no Canvas): ' + JSON.stringify(st));
+    ok(st.heads === 'Gallery · Ways to look|Gallery · Live and tools|Gallery · More functions' && need.every(n => st.sw.includes(n)) && !st.sw.includes('Canvas'), 'Settings on the phone: two Gallery parts with every switch (and no Canvas): ' + JSON.stringify(st));
     await p.eval(`document.querySelector('[role=switch][aria-label="Pulse"]').click(); document.querySelector('.set-save .btn.primary').click()`); await sleep(900);
     await p.eval(`location.hash = '#/gallery'`); await sleep(1000);
     ok(!/Pulse/.test(await tabs()) && /Tunnel/.test(await tabs()), 'Pulse switched off: its tab is gone, the others stay: ' + await tabs());
@@ -518,6 +518,115 @@ export async function phoneTests(test, ok, BASE) {
     await p.eval(`document.querySelector('.mem-tile').click()`); await sleep(1200);
     ok(await p.eval(`!!document.querySelector('.viewer')`), 'tapping opens it');
     await p.eval(`history.back()`); await sleep(600);
+  });
+
+  await test('Phone (6.1): the photo tools open on a phone - Tools door, Sketch by touch, Judge, Boards, Beat reel; the phone learns a capped number of photos', async () => {
+    await p.eval(`location.hash = '#/gallery/tools'`); await sleep(1500);
+    const cards = await p.eval(`[...document.querySelectorAll('.tl-card b')].map(b => b.textContent)`);
+    ok(['Sketch search', 'Best shot judge', 'Boards', 'Beat reel'].every(n => cards.includes(n)) && !cards.includes('Date detective'), 'the door lists the tools that are on (Date detective is off): ' + cards.join(', '));
+    ok(await p.eval(`document.querySelector('.tl-grid').scrollWidth <= innerWidth + 1`), 'one column, nothing wider than the screen');
+    // Sketch: paint with a finger
+    await p.eval(`location.hash = '#/gallery/sketch'`); await sleep(1500);
+    const r = await p.eval(`(() => { const b = document.querySelector('.sk-board').getBoundingClientRect(); return [b.left, b.top, b.width, b.height]; })()`);
+    ok(r[2] >= 280 && r[2] <= 400, 'the sketch board is a thumb-sized square (' + Math.round(r[2]) + ' px)');
+    await touch('touchStart', r[0] + r[2] * .1, r[1] + r[3] * .1);
+    for (let i = 1; i <= 8; i++) { await touch('touchMove', r[0] + r[2] * (.1 + i * .1), r[1] + r[3] * (.1 + i * .1)); await sleep(16); }
+    await touch('touchEnd', 0, 0); await sleep(500);
+    ok(await p.eval(`document.querySelectorAll('.sk-cell.on').length`) >= 6, 'a finger paints cells');
+    for (let i = 0; i < 30; i++) { if (await p.eval(`document.querySelectorAll('.sk-hit').length`) > 0) break; await sleep(500); }
+    ok(await p.eval(`document.querySelectorAll('.sk-hit').length`) > 0, 'matches appear');
+    ok(await p.eval(`[...document.querySelectorAll('.sk-chip, .sk-tools button')].every(b => !b.offsetParent || b.getBoundingClientRect().height >= 40)`), 'the buttons are big enough for a thumb');
+    for (const pg of ['judge', 'boards', 'beatreel']) {
+      await p.eval(`location.hash = '#/gallery/${pg}'`); await sleep(1400);
+      ok(await p.eval(`!!document.querySelector('.g-head h1') && document.body.scrollWidth <= innerWidth + 1`), pg + ' opens and fits the screen');
+    }
+    ok(!errors().length, 'no script error: ' + errors().join(' | ').slice(0, 200));
+    await p.eval(`location.hash = '#/gallery'`); await sleep(600);
+  });
+
+  await test('Phone (6.2): Sorter by thumb, Pocket Moments, Bedside frame, Photo Shoot by tap', async () => {
+    await p.eval(`localStorage.setItem('velora.shoot.sound', '0'); localStorage.setItem('velora.shoot.secs', '3')`);
+    // ---- Sorter
+    await p.eval(`location.hash = '#/gallery/sorter'`); await sleep(1800);
+    ok(!!(await p.eval(`document.querySelector('.so-card')`)), 'the Sorter opens with a card');
+    const count0 = +(await p.eval(`document.querySelector('.so-count').textContent`)).replace(/\D/g, '');
+    const keyOf = () => p.eval(`(document.querySelector('.so-card:not(.back) img') || {}).dataset ? document.querySelector('.so-card:not(.back) img').dataset.src.split('/').pop() : ''`);
+    const k1 = await keyOf(), mk = k => p.eval(`Promise.all([import('/app/js/gallery/lib.js'), import('/app/js/gallery/marks.js')]).then(([L, K]) => { const q = L.S.byKey.get('${k}'); return JSON.stringify([K.flag(q), K.label(q)]); })`);
+    const cr = JSON.parse(await p.eval(`(() => { const r = document.querySelector('.so-card:not(.back)').getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2, r.width, r.height]); })()`));
+    ok(cr[2] > 300 && cr[2] <= 390 && cr[3] >= 260, 'the card is big and fits the screen (' + Math.round(cr[2]) + ' x ' + Math.round(cr[3]) + ')');
+    await swipe(cr[0], cr[1] + 40, cr[0], cr[1] - 200); await sleep(1100);
+    ok(JSON.parse(await mk(k1))[0] === 'pick' && (await keyOf()) !== k1, 'swipe up = Pick: the photo is marked and the next card is there');
+    ok(+(await p.eval(`document.querySelector('.so-count').textContent`)).replace(/\D/g, '') === count0 - 1, 'the counter went down by one');
+    await p.eval(`[...document.querySelectorAll('.so-btn')].find(b => /Undo/.test(b.textContent)).click()`); await sleep(900);
+    ok(JSON.parse(await mk(k1))[0] === '' && (await keyOf()) === k1, 'Undo takes the pick back and returns to that photo');
+    await swipe(cr[0], cr[1], cr[0] + 220, cr[1] + 10); await sleep(700);
+    ok(await p.eval(`!document.querySelector('.so-sheet').hidden && document.querySelectorAll('.so-dot').length === 5`), 'swipe right = Colour: five big colour dots appear under the thumb');
+    await p.eval(`document.querySelector('.so-dot[aria-label="green"]').click()`); await sleep(1000);
+    ok(JSON.parse(await mk(k1))[1] === 'green', 'a dot sets the colour label');
+    const k2 = await keyOf(); await swipe(cr[0], cr[1] - 40, cr[0], cr[1] + 220); await sleep(1100);
+    ok(JSON.parse(await mk(k2))[0] === 'reject', 'swipe down = Reject');
+    ok(await p.eval(`[...document.querySelectorAll('.so-bar .so-btn')].every(b => b.getBoundingClientRect().height >= 44)`), 'the buttons are thumb-sized');
+    await p.eval(`Promise.all([import('/app/js/gallery/lib.js'), import('/app/js/gallery/marks.js')]).then(([L, K]) => Promise.all([K.setMark(L.S.byKey.get('${k1}'), 'l', 'green', false), K.setMark(L.S.byKey.get('${k2}'), 'f', 'reject', false)]))`); await sleep(600);
+    // ---- Pocket Moments
+    await p.eval(`location.hash = '#/gallery/pocket'`); await sleep(1500);
+    ok(!!(await p.eval(`document.querySelector('.pk-title')`)) && await p.eval(`document.querySelectorAll('.pk-bars i').length`) >= 3, 'Pocket opens with a title card and the story bars');
+    await p.eval(`document.querySelector('.pk-title .btn').click()`); await sleep(900);
+    const cap1 = await p.eval(`document.querySelector('.pk-cap').textContent`);
+    ok(!!(await p.eval(`document.querySelector('.pk-photo')`)) && cap1.length > 3, 'the first moment shows a photo and its reason: ' + cap1);
+    ok(await p.eval(`(() => { const s = document.querySelector('.pk-stage').getBoundingClientRect(), i = document.querySelector('.pk-photo'); const r = i.getBoundingClientRect(); return getComputedStyle(i).objectFit === 'contain' && r.width <= s.width + 8 && s.right <= innerWidth + 1; })()`), 'the photo is never cropped and the story fits the screen');
+    const sr = JSON.parse(await p.eval(`(() => { const r = document.querySelector('.pk-stage').getBoundingClientRect(); return JSON.stringify([r.left, r.top, r.width, r.height]); })()`));
+    await touch('touchStart', sr[0] + sr[2] * .8, sr[1] + sr[3] * .5); await touch('touchEnd', 0, 0); await sleep(700);
+    ok((await p.eval(`document.querySelectorAll('.pk-bars i b')[0].style.transform`)) === 'scaleX(1)', 'a tap on the right moves to the next moment (the first bar is full)');
+    // ---- Bedside frame
+    await p.eval(`location.hash = '#/gallery/bedside'`); await sleep(1800);
+    ok(/\d{1,2}[:.]\d{2}/.test(await p.eval(`document.querySelector('.bd-clock b').textContent`)) && await p.eval(`document.querySelectorAll('.bd-photo').length`) >= 1, 'the frame shows a clock and a photo');
+    ok(await p.eval(`document.documentElement.scrollWidth <= innerWidth + 1 && !!document.querySelector('.bd-stage.ui')`), 'it fits the screen and shows its settings first');
+    await p.eval(`[...document.querySelectorAll('.bd-ui .mo-chip')].find(b => /15 min/.test(b.textContent)).click()`); await sleep(300);
+    ok(await p.eval(`localStorage.getItem('velora.bedside.sleep') === '15'`), 'the sleep timer choice is kept');
+    await p.eval(`localStorage.setItem('velora.bedside.sleep', '30')`);
+    // ---- Photo Shoot by tap
+    await p.eval(`location.hash = '#/gallery/shoot'`); await sleep(1800);
+    await p.eval(`document.querySelector('.sh-screen .btn.primary').click()`);
+    let st = null;
+    for (let i = 0; i < 30; i++) { await sleep(250); st = JSON.parse(await p.eval(`JSON.stringify(document.querySelector('.sh-canvas').velora.state())`)); if (st.targets.length) break; }
+    ok(st.targets.length > 0, 'targets fly on a phone too');
+    const cv = JSON.parse(await p.eval(`(() => { const r = document.querySelector('.sh-canvas').getBoundingClientRect(); return JSON.stringify([r.left, r.top, r.width, r.height]); })()`));
+    ok(cv[2] <= 391 && cv[3] >= 340, 'the field fits the phone (' + Math.round(cv[2]) + ' x ' + Math.round(cv[3]) + ')');
+    let tg = null;
+    for (let i = 0; i < 40 && !tg; i++) { tg = JSON.parse(await p.eval(`JSON.stringify(document.querySelector('.sh-canvas').velora.state().targets.find(t => t.x > 50 && t.x < ${Math.floor(cv[2]) - 60} && t.y > 60 && t.y < ${Math.floor(cv[3]) - 90}) || null)`)); if (!tg) await sleep(150); }       // one that is really on screen
+    await touch('touchStart', cv[0] + tg.x + 12, cv[1] + tg.y + 8); await touch('touchEnd', 0, 0);       // a thumb that lands a little off the target
+    for (let i = 0; i < 12; i++) { await sleep(200); if (await p.eval(`!!document.querySelector('.sh-card')`)) break; }
+    const after = JSON.parse(await p.eval(`JSON.stringify(document.querySelector('.sh-canvas').velora.state())`));
+    ok(after.hits === 1 && !!(await p.eval(`document.querySelector('.sh-card')`)), 'a tap near a target hits it (aim help for fingers) and opens the card (' + JSON.stringify({ tg, cv, shots: after.shots, hits: after.hits, left: after.targets.map(x => [Math.round(x.x), Math.round(x.y)]) }) + ')');
+    await sleep(800);
+    ok(await p.eval(`(() => { const c = document.querySelector('.sh-card').getBoundingClientRect(), s = document.querySelector('.sh-stage').getBoundingClientRect(); return c.left >= s.left - 1 && c.right <= s.right + 1 && c.top >= s.top - 1 && c.bottom <= s.bottom + 1; })()`), 'the card sits inside the phone screen');
+    ok(!errors().length, 'no script error: ' + errors().join(' | ').slice(0, 200));
+    await p.eval(`location.hash = '#/gallery'`); await sleep(500);
+  });
+
+  await test('Phone (6.2): Cast to laptop - the phone sends one photo and the laptop window shows it; a phone never reads a cast', async () => {
+    const pc = await launch({ width: 1200, height: 800 });
+    try {
+      await pc.go(BASE + '/', 1500); await pc.eval(`document.querySelector('.enter button').click()`);
+      for (let i = 0; i < 40; i++) { await sleep(250); if (await pc.eval(`!!document.querySelector('.shell')`)) break; }
+      await pc.eval(`location.hash = '#/gallery'`); await sleep(2500);
+      ok(await pc.eval(`!!document.querySelector('.mgrid .muse')`), 'the laptop window shows the gallery');
+      await p.eval(`location.hash = '#/gallery'`); await sleep(1500);
+      const key = await p.eval(`import('/app/js/gallery/lib.js').then(L => L.S.muses.flatMap(m => m.photos).find(q => !/^contact/i.test(q.muse)).key)`);
+      await p.eval(`location.hash = '#/gallery/muse/' + document.querySelector('.mgrid .muse').getAttribute('href').split('/').pop()`); await sleep(1500);
+      await p.eval(`document.querySelector('.masonry .gm').click()`); await sleep(1200);
+      ok(!!(await p.eval(`document.querySelector('.viewer [aria-label="Show on laptop"]')`)), 'the phone viewer has a "Show on laptop" button');
+      const sent = await p.eval(`import('/app/js/core/api.js').then(a => a.post('/api/cast', { key: '${key}' })).then(() => 'sent', e => 'failed ' + e.message)`);
+      ok(sent === 'sent', 'the phone sent the photo (' + sent + ')');
+      let shown = '';
+      for (let i = 0; i < 14; i++) { await sleep(500); shown = await pc.eval(`(document.querySelector('.ca-over img') || {}).dataset ? document.querySelector('.ca-over img').dataset.src : ''`); if (shown) break; }
+      ok(shown && shown.endsWith(key), 'the laptop window opened that photo big (' + shown + ')');
+      ok(await pc.eval(`(() => { const i = document.querySelector('.ca-over img'); return !!i && getComputedStyle(i).objectFit === 'contain' && i.getBoundingClientRect().right <= innerWidth && i.getBoundingClientRect().bottom <= innerHeight; })()`), 'it fits the laptop screen, uncropped');
+      const back = await p.eval(`fetch('/api/cast').then(r => r.text())`); ok(/"n":0/.test(back) && !back.includes(key), 'a phone asking what was cast gets nothing');
+      await pc.eval(`dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`); await sleep(500);
+      ok(await pc.eval(`!document.querySelector('.ca-over')`), 'Escape closes it on the laptop');
+      await p.eval(`history.back()`); await sleep(400); await p.eval(`location.hash = '#/gallery'`); await sleep(400);
+    } finally { await pc.close(); }
   });
 
   await test('Phone: shake for a surprise (and Off in Settings stops it)', async () => {

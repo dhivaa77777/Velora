@@ -41,7 +41,7 @@ namespace SecureFolder
                 DateTime asked = DateTime.UtcNow;
                 try { Helper.Call("PING"); list = FolderInfo.ListAll(out idle, out hk); }
                 catch (HelperUnavailable) { down = true; }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("Agent.Helper", dx); }
                 Post(() =>
                 {
                     fetching = false;
@@ -110,7 +110,7 @@ namespace SecureFolder
         private static void LogEvent(string folderPath, string text, string detail)
         {
             string p = folderPath ?? "";
-            ThreadPool.QueueUserWorkItem(_ => { try { Helper.Call("LOGEVENT", p, text, detail ?? ""); } catch { } });
+            ThreadPool.QueueUserWorkItem(_ => { try { Helper.Call("LOGEVENT", p, text, detail ?? ""); } catch (System.Exception dx) { Diag.Note("Agent.Helper", dx); } });
         }
 
         private static string Size(long b)
@@ -141,7 +141,7 @@ namespace SecureFolder
                     else if (Directory.Exists(kv.Value))
                     {
                         List<FileInfo> inside = new List<FileInfo>();
-                        try { inside.AddRange(new DirectoryInfo(kv.Value).GetFiles("*", SearchOption.AllDirectories)); } catch { }
+                        try { inside.AddRange(new DirectoryInfo(kv.Value).GetFiles("*", SearchOption.AllDirectories)); } catch (System.Exception dx) { Diag.Note("Agent.Helper", dx); }
                         long sum = 0; foreach (FileInfo fi in inside) sum += fi.Length;
                         files += inside.Count; total += sum;
                         if (lines++ < 400) sb.Append("  - ").Append(kv.Key).Append("\\   (folder: ").Append(inside.Count).Append(inside.Count == 1 ? " file, " : " files, ").Append(Size(sum)).Append(")\n");
@@ -151,7 +151,7 @@ namespace SecureFolder
                     }
                     else if (lines++ < 400) sb.Append("  - ").Append(kv.Key).Append("   (no longer there)\n");
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("Agent.Helper", dx); }
             }
             if (lines > 400) sb.Append("  ... and ").Append(lines - 400).Append(" more\n");
             return "Total: " + files + (files == 1 ? " file, " : " files, ") + Size(total) + "\n" + sb.ToString();
@@ -161,7 +161,7 @@ namespace SecureFolder
 
         public void OpenFolder(FolderInfo f)
         {
-            try { Process.Start("explorer.exe", "\"" + f.FolderPath + "\""); } catch { }
+            try { Process.Start("explorer.exe", "\"" + f.FolderPath + "\""); } catch (System.Exception dx) { Diag.Note("Agent.Helper", dx); }
         }
 
         public void LockFolder(FolderInfo f)
@@ -183,12 +183,12 @@ namespace SecureFolder
             Guarded g = guarded.Find(x => x.Root.Equals(f.FolderPath, StringComparison.OrdinalIgnoreCase));
             if (g == null || g.Missing) return;
             Form open = g.BrowserForm;
-            if (open != null) { try { open.BeginInvoke((Action)(() => { if (open.WindowState == FormWindowState.Minimized) open.WindowState = FormWindowState.Normal; Theme.ForceForeground(open); })); } catch { } return; }
+            if (open != null) { try { open.BeginInvoke((Action)(() => { if (open.WindowState == FormWindowState.Minimized) open.WindowState = FormWindowState.Normal; Theme.ForceForeground(open); })); } catch (System.Exception dx) { Diag.Note("Agent.Helper", dx); } return; }
             if (g.BrowserOpen) return;                                  // starting up
             if (g.Authorized) { OpenBrowser(g); return; }
             if (activeDialog != null)
             {
-                try { Theme.ForceForeground(activeDialog); } catch { }
+                try { Theme.ForceForeground(activeDialog); } catch (System.Exception dx) { Diag.Note("Agent.Helper", dx); }
                 Notify("Answer the Velora window that is already open first.", ToolTipIcon.Info);
                 return;
             }

@@ -48,7 +48,7 @@ namespace SecureFolder
                     foreach (DriveInfo d in DriveInfo.GetDrives())
                         if (d.DriveType == DriveType.Removable && d.IsReady) r.Add(d.RootDirectory.FullName.TrimEnd('\\'));
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("DropGuard", dx); }
                 removable = r;
             }
             HashSet<string> want = new HashSet<string>(fixedPlaces, StringComparer.OrdinalIgnoreCase);
@@ -74,7 +74,7 @@ namespace SecureFolder
                     fsw.EnableRaisingEvents = true;
                     watchers[w] = fsw;
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("DropGuard", dx); }
             }
         }
 
@@ -86,7 +86,7 @@ namespace SecureFolder
             int depth = 0;
             foreach (char c in rel) if (c == '\\' && ++depth > 1) return;
             Action<string> h = Arrived;
-            if (h != null) ThreadPool.QueueUserWorkItem(_ => { try { h(path); } catch { } });
+            if (h != null) ThreadPool.QueueUserWorkItem(_ => { try { h(path); } catch (System.Exception dx) { Diag.Note("DropGuard", dx); } });
         }
 
         public void Dispose()

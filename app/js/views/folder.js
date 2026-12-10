@@ -77,7 +77,7 @@ async function activity(f) {
 }
 
 async function remove(f) {
-  const ok = await confirm({ title: 'Remove protection?', text: '"' + f.name + '" goes back to being a normal folder. Every file stays exactly where it is. Velora will ask for its password.', ok: 'Continue', danger: true });
+  const ok = await confirm({ title: 'Remove protection?', text: '"' + f.name + '" goes back to being a normal folder. Every file stays exactly where it is. Velora will ask for its password.', ok: 'Continue', danger: true, twoStep: true });
   if (!ok) return;
   const a = await nativeAsk('remove', f.id, 'Remove protection');
   if (a.state === 'allowed') { toast(f.name + ' is no longer protected.'); go('#/vault'); }

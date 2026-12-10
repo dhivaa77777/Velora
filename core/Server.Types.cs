@@ -46,6 +46,8 @@ namespace SecureFolder
     {
         public string Id, Kind, FolderId, Owner, Secret, Ticket;
         public string Device;                     // the phone that asked (null = this PC)
+        /// <summary>6.3 (Beam): the words of the question (for a question the server makes itself, such as "allow these files?").</summary>
+        public string Info;
         /// <summary>Optional JSON the answer carries back to the page (e.g. a folder's activity, read after its password).</summary>
         public string Data;
         public DateTime Created = DateTime.UtcNow;

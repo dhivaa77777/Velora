@@ -31,7 +31,7 @@ namespace SecureFolder
         public bool CanType;
     }
 
-    internal sealed class PhoneAccess
+    internal sealed partial class PhoneAccess
     {
         /// <summary>The phone door's port: ports.txt in the program folder (5.0.5), 8766 when there is none.</summary>
         public static int Port { get { return Ports.Phone; } }
@@ -102,7 +102,7 @@ namespace SecureFolder
                 lock (sync)
                 {
                     List<string> l = new List<string>();
-                    try { if (File.Exists(TrustedFile)) foreach (string s in File.ReadAllLines(TrustedFile)) { string t = s.Trim(); if (t.Length > 0 && t.Length <= 60 && !l.Contains(t)) l.Add(t); } } catch { }
+                    try { if (File.Exists(TrustedFile)) foreach (string s in File.ReadAllLines(TrustedFile)) { string t = s.Trim(); if (t.Length > 0 && t.Length <= 60 && !l.Contains(t)) l.Add(t); } } catch (System.Exception dx) { Diag.Note("Phone", dx); }
                     return l;
                 }
             }
@@ -126,7 +126,7 @@ namespace SecureFolder
                 List<string> l = TrustedHotspots;
                 l.RemoveAll(x => string.Equals(x, b, StringComparison.OrdinalIgnoreCase));
                 if (on) l.Add(b);
-                try { if (l.Count == 0) { if (File.Exists(TrustedFile)) File.Delete(TrustedFile); } else File.WriteAllLines(TrustedFile, l.ToArray()); } catch { }
+                try { if (l.Count == 0) { if (File.Exists(TrustedFile)) File.Delete(TrustedFile); } else File.WriteAllLines(TrustedFile, l.ToArray()); } catch (System.Exception dx) { Diag.Note("Phone", dx); }
             }
             return b;
         }
@@ -161,11 +161,22 @@ namespace SecureFolder
             {
                 try
                 {
-                    byte[] pfx = ProtectedData.Unprotect(File.ReadAllBytes(f), Entropy, DataProtectionScope.CurrentUser);
-                    ca = new X509Certificate2(pfx, (string)null, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.UserKeySet);
-                    if (ca.NotAfter > DateTime.Now.AddDays(30)) return;
+                    // 6.0: read through the checksum; a damaged file is read from its copy (the file's own format is unchanged)
+                    bool loaded = false;
+                    foreach (byte[] raw in Safety.Candidates(f))                  // the file first, then its copy; the first that opens is used
+                    {
+                        try
+                        {
+                            byte[] pfx = ProtectedData.Unprotect(raw, Entropy, DataProtectionScope.CurrentUser);
+                            ca = new X509Certificate2(pfx, (string)null, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.UserKeySet);
+                            loaded = true; break;
+                        }
+                        catch { ca = null; }
+                    }
+                    if (loaded && ca.NotAfter > DateTime.Now.AddDays(30)) return;
+                    if (!loaded) Safety.KeepBroken(f);      // an unreadable certificate is kept aside before a new one is made
                 }
-                catch { }
+                catch { Safety.KeepBroken(f); }
             }
             using (RSA key = RSA.Create(2048))
             {
@@ -177,7 +188,7 @@ namespace SecureFolder
                 using (X509Certificate2 made = req.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddYears(10)))
                 {
                     byte[] pfx = made.Export(X509ContentType.Pfx);
-                    File.WriteAllBytes(f, ProtectedData.Protect(pfx, Entropy, DataProtectionScope.CurrentUser));
+                    Safety.WriteSealed(f, ProtectedData.Protect(pfx, Entropy, DataProtectionScope.CurrentUser));
                     ca = new X509Certificate2(pfx, (string)null, X509KeyStorageFlags.Exportable | X509KeyStorageFlags.UserKeySet);
                 }
             }
@@ -257,7 +268,12 @@ namespace SecureFolder
             {
                 if (File.Exists(DevicesFile))
                 {
-                    string text = Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(DevicesFile), Entropy, DataProtectionScope.CurrentUser));
+                    string text = null;
+                    foreach (byte[] raw in Safety.Candidates(DevicesFile))        // the file first, then its copy; the first that opens is used
+                    {
+                        try { text = Encoding.UTF8.GetString(ProtectedData.Unprotect(raw, Entropy, DataProtectionScope.CurrentUser)); break; } catch { text = null; }
+                    }
+                    if (text == null) throw new InvalidDataException("devices unreadable");
                     foreach (string line in text.Split('\n'))
                     {
                         string[] f = line.Split('\t');
@@ -267,7 +283,7 @@ namespace SecureFolder
                     }
                 }
             }
-            catch { }
+            catch { Safety.KeepBroken(DevicesFile); }      // 6.0: an unreadable list is kept aside before it can be rewritten
             devices = list;
         }
 
@@ -275,10 +291,21 @@ namespace SecureFolder
         {
             StringBuilder sb = new StringBuilder();
             foreach (PhoneDevice d in devices) sb.Append(d.Id).Append('\t').Append(d.Name.Replace('\t', ' ').Replace('\n', ' ')).Append('\t').Append(d.TokenHash).Append('\t').Append(d.Added.Ticks).Append('\t').Append(d.LastSeen.Ticks).Append('\t').Append(d.CanType ? "1" : "0").Append('\n');
-            File.WriteAllBytes(DevicesFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(sb.ToString()), Entropy, DataProtectionScope.CurrentUser));
+            Safety.WriteSealed(DevicesFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(sb.ToString()), Entropy, DataProtectionScope.CurrentUser));
         }
 
         public List<PhoneDevice> Devices { get { lock (sync) return new List<PhoneDevice>(devices); } }
+
+        /// <summary>6.0 (WP-08): signs out every remembered phone at once (each must be paired again). Returns how many.</summary>
+        public int RemoveAll()
+        {
+            lock (sync)
+            {
+                int n = devices.Count;
+                if (n > 0) { List<PhoneDevice> gone = new List<PhoneDevice>(devices); devices.Clear(); SaveDevices(); foreach (PhoneDevice g in gone) { typing.Remove(g.Id); ForgetContacts(g.Id); } }
+                return n;
+            }
+        }
 
         public bool Remove(string id)
         {
@@ -305,7 +332,7 @@ namespace SecureFolder
                 if (File.Exists(ContactsFile))
                     foreach (string line in File.ReadAllLines(ContactsFile)) { string[] f = line.Split('\t'); if (f.Length == 2 && f[0].Length > 0 && f[1].Length > 0) contacts.Add(f); }
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Phone", dx); }
         }
 
         private void SaveContacts()
@@ -316,7 +343,7 @@ namespace SecureFolder
                 foreach (string[] c in contacts) lines.Add(c[0] + "\t" + c[1]);
                 File.WriteAllLines(ContactsFile, lines.ToArray());
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Phone", dx); }
         }
 
         private void ForgetContacts(string id) { if (contacts.RemoveAll(c => c[0] == id) > 0) SaveContacts(); }
@@ -349,7 +376,7 @@ namespace SecureFolder
         {
             key = "";
             List<string> addrs = null;
-            try { addrs = Addresses != null ? Addresses() : null; } catch { }
+            try { addrs = Addresses != null ? Addresses() : null; } catch (System.Exception dx) { Diag.Note("Phone", dx); }
             if (addrs == null || addrs.Count == 0) return false;
             addrs.Sort(StringComparer.Ordinal);
             key = string.Join(",", addrs.ToArray());
@@ -362,60 +389,6 @@ namespace SecureFolder
         }
 
         public bool NeedsReconnect() { string k; return NeedsReconnect(out k); }
-
-        // ---------------- typing a folder's password on a phone (4.4) ----------------
-        private sealed class TypingState { public readonly List<DateTime> Recent = new List<DateTime>(); public int WrongInARow; public DateTime BlockedUntil; }
-        private readonly Dictionary<string, TypingState> typing = new Dictionary<string, TypingState>();
-        /// <summary>Wrong passwords in a row from one phone before it is paused, and for how long.</summary>
-        public const int TypingWrongLimit = 3;
-        public static readonly TimeSpan TypingPause = TimeSpan.FromMinutes(15);
-        public const int TypingPerMinute = 6;
-
-        /// <summary>True if this paired phone may type a folder's password on itself (off unless switched on, on the laptop).</summary>
-        public bool CanType(string id) { lock (sync) { PhoneDevice d = devices.Find(x => x.Id == id); return d != null && d.CanType; } }
-
-        /// <summary>Switches it on or off for one phone. False if there is no such phone. Switching off also forgets its try counts.</summary>
-        public bool SetCanType(string id, bool on)
-        {
-            lock (sync)
-            {
-                PhoneDevice d = devices.Find(x => x.Id == id);
-                if (d == null) return false;
-                if (d.CanType != on) { d.CanType = on; SaveDevices(); }
-                typing.Remove(id);
-                return true;
-            }
-        }
-
-        /// <summary>
-        /// Called before every attempt: null = go ahead, otherwise why not. At most 6 attempts a minute per phone, and after
-        /// 3 wrong passwords in a row the phone is paused for 15 minutes (the folder's own lockout - 3 wrong = locked 1 hour
-        /// and Windows locked - applies on top, whoever typed them).
-        /// </summary>
-        public string TypingGate(string id)
-        {
-            lock (sync)
-            {
-                TypingState t; if (!typing.TryGetValue(id, out t)) { t = new TypingState(); typing[id] = t; }
-                DateTime now = DateTime.UtcNow;
-                if (t.BlockedUntil > now) return "Too many wrong passwords from this phone. It can try again at " + t.BlockedUntil.ToLocalTime().ToString("t") + ".";
-                t.Recent.RemoveAll(x => now - x > TimeSpan.FromMinutes(1));
-                if (t.Recent.Count >= TypingPerMinute) return "Too many tries in a minute. Wait a moment and try again.";
-                t.Recent.Add(now);
-                return null;
-            }
-        }
-
-        /// <summary>After an attempt: right = the count of wrong ones in a row starts again; wrong = it grows (3 = paused 15 minutes).</summary>
-        public void TypingResult(string id, bool right)
-        {
-            lock (sync)
-            {
-                TypingState t; if (!typing.TryGetValue(id, out t)) return;
-                if (right) { t.WrongInARow = 0; return; }
-                if (++t.WrongInARow >= TypingWrongLimit) { t.BlockedUntil = DateTime.UtcNow + TypingPause; t.WrongInARow = 0; }
-            }
-        }
 
         /// <summary>The remembered phone a Cookie header belongs to, or null.</summary>
         public string DeviceFromCookie(string cookie)
@@ -432,7 +405,7 @@ namespace SecureFolder
                 {
                     PhoneDevice d = devices.Find(x => x.Id == v[0]);
                     if (d == null || !SameText(d.TokenHash, hash)) return null;
-                    if (DateTime.UtcNow - d.LastSeen > TimeSpan.FromMinutes(10)) { d.LastSeen = DateTime.UtcNow; try { SaveDevices(); } catch { } }
+                    if (DateTime.UtcNow - d.LastSeen > TimeSpan.FromMinutes(10)) { d.LastSeen = DateTime.UtcNow; try { SaveDevices(); } catch (System.Exception dx) { Diag.Note("Phone", dx); } }
                     return d.Id;
                 }
             }
@@ -450,6 +423,7 @@ namespace SecureFolder
         {
             lock (sync)
             {
+                pairBlocked = DateTime.MinValue; badPairs.Clear();                // the owner asked for a new code: a fresh start
                 pairCode = Hex(Random(16));
                 int n = BitConverter.ToUInt16(Random(2), 0) % 9000 + 1000;
                 pairMatch = n.ToString();
@@ -463,8 +437,28 @@ namespace SecureFolder
         /// <summary>What the phone shows while you confirm on the laptop (the same 4-digit number), or null if the code is not valid.</summary>
         public string PairingNumber(string code)
         {
-            lock (sync) return pairCode != null && DateTime.UtcNow < pairUntil && SameText(code, pairCode) ? pairMatch : null;
+            lock (sync)
+            {
+                if (DateTime.UtcNow < pairBlocked) return null;
+                if (pairCode != null && DateTime.UtcNow < pairUntil && SameText(code, pairCode)) return pairMatch;
+                BadPair();
+                return null;
+            }
         }
+
+        // 6.0 (WP-17): a pairing code is a 32-letter secret that lives 5 minutes; still, wrong guesses are budgeted. Five wrong codes within
+        // five minutes close the open pairing (the owner shows a new code) and refuse every pairing question for one minute.
+        private readonly List<DateTime> badPairs = new List<DateTime>();
+        private DateTime pairBlocked = DateTime.MinValue;
+        private void BadPair()                                                      // inside sync
+        {
+            DateTime n = DateTime.UtcNow;
+            badPairs.RemoveAll(t => n - t > TimeSpan.FromMinutes(5));
+            badPairs.Add(n);
+            if (badPairs.Count >= 5) { pairCode = null; pairBlocked = n.AddMinutes(1); badPairs.Clear(); Program.Trace("phone pairing: five wrong codes - the open code was closed for a minute"); }
+        }
+        /// <summary>True while pairing questions are refused after too many wrong codes (shown to the owner as a reason).</summary>
+        public bool PairingPaused { get { lock (sync) return DateTime.UtcNow < pairBlocked; } }
 
         /// <summary>
         /// The phone claims the code: you are asked on the laptop (this waits for your answer). Returns the cookie
@@ -476,7 +470,8 @@ namespace SecureFolder
             PhoneDevice old;
             lock (sync)
             {
-                if (pairCode == null || DateTime.UtcNow > pairUntil || !SameText(code, pairCode)) return null;
+                if (DateTime.UtcNow < pairBlocked) return null;
+                if (pairCode == null || DateTime.UtcNow > pairUntil || !SameText(code, pairCode)) { BadPair(); return null; }
                 match = pairMatch; address = pairAddress;
                 pairCode = null;                                           // one use
                 old = devices.Find(x => SameName(x.Name, phoneName));      // the same phone coming back on a new address?

@@ -49,8 +49,36 @@ namespace SecureFolder
                 store.Keep(found.ConvertAll(p => p.Rel));
                 store.PruneCopies(found.ConvertAll(p => p.Key));
                 store.Flush();
+                FillFingerprints(found);
             }
             WarmNew();
+        }
+
+        /// <summary>6.1 (WP-14): photos from an older index have no fingerprint yet; they get one in the background, gently (below normal priority,
+        /// a pause every 40 photos, and it waits while a page is waiting), so that renamed or moved photos can be recognised from then on.</summary>
+        private void FillFingerprints(List<Photo> list)
+        {
+            if (store == null || !store.Usable) return;
+            List<Photo> todo = list.FindAll(delegate (Photo p) { LibraryStore.Entry e = store.Get(p.Rel, p.Size, p.Mtime); return e != null && string.IsNullOrEmpty(e.Fp); });
+            if (todo.Count == 0) return;
+            Thread t = new Thread(delegate ()
+            {
+                try
+                {
+                    int n = 0;
+                    foreach (Photo p in todo)
+                    {
+                        if (closed) return;
+                        while (PageWaiting && !closed) Thread.Sleep(60);
+                        string fp = LibraryStore.Fingerprint(p.Path);
+                        if (fp != null) store.SetFp(p.Rel, p.Size, p.Mtime, fp);
+                        if (++n % 40 == 0) Thread.Sleep(5);
+                    }
+                    if (!closed) store.Flush();
+                }
+                catch (System.Exception dx) { Diag.Note("MuseDoor.Fp", dx); }
+            });
+            t.IsBackground = true; t.Priority = ThreadPriority.BelowNormal; t.Start();
         }
 
         /// <summary>
@@ -125,9 +153,11 @@ namespace SecureFolder
             return todo.Count;
         }
 
-        private static LibraryStore.Entry ToEntry(Photo p)
+        private static LibraryStore.Entry ToEntry(Photo p) { return ToEntry(p, ""); }
+
+        private static LibraryStore.Entry ToEntry(Photo p, string fp)
         {
-            return new LibraryStore.Entry { Size = p.Size, Mtime = p.Mtime, W = p.W, H = p.H, Rot = p.Rotate, Taken = p.Taken, Color = p.Color, Hash = p.Hash, HasHash = p.HasHash };
+            return new LibraryStore.Entry { Size = p.Size, Mtime = p.Mtime, W = p.W, H = p.H, Rot = p.Rotate, Taken = p.Taken, Color = p.Color, Hash = p.Hash, HasHash = p.HasHash, Fp = fp ?? "" };
         }
 
         /// <summary>A photo by its stable key (12 hex) or, for old pages, its number. Caller does not hold scanLock.</summary>
@@ -183,7 +213,7 @@ namespace SecureFolder
             {
                 string d = todo.Pop();
                 foreach (string f in SafeFiles(d)) Add(f, muse, into);
-                try { foreach (string s in Directory.GetDirectories(d)) if (!Skip(s, Path.GetFileName(s))) todo.Push(s); } catch { }
+                try { foreach (string s in Directory.GetDirectories(d)) if (!Skip(s, Path.GetFileName(s))) todo.Push(s); } catch (System.Exception dx) { Diag.Note("MuseDoor.Library", dx); }
             }
         }
 
@@ -218,6 +248,17 @@ namespace SecureFolder
                     into.Add(p); scanned++;
                     return;
                 }
+                // 6.1 (WP-14): a photo that was only renamed or moved keeps its details, copies, marks and heart (no need to open it)
+                string oldRel = null;
+                LibraryStore.Entry moved = store != null ? store.FindMoved(p.Rel, p.Path, p.Size, p.Mtime, out oldRel) : null;
+                if (moved != null && moved.W > 0)
+                {
+                    p.W = moved.W; p.H = moved.H; p.Rotate = moved.Rot; p.Taken = moved.Taken; p.Color = moved.Color; p.Hash = moved.Hash; p.HasHash = moved.HasHash;
+                    store.Put(p.Rel, ToEntry(p, moved.Fp));
+                    store.Moved(oldRel, p.Rel, p.Mtime);
+                    into.Add(p); scanned++;
+                    return;
+                }
                 // Windows Imaging (WIC): reads only the header here, and understands JPEG, PNG, GIF, BMP, TIFF and WebP
                 // (also when a ".jpg" is really a WebP), plus HEIC when Windows' HEIF extension is installed.
                 using (FileStream fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -232,7 +273,7 @@ namespace SecureFolder
                 if (p.W <= 0 || p.H <= 0) return;
             }
             catch { return; }   // unreadable or not really an image
-            if (store != null) store.Put(p.Rel, ToEntry(p));
+            if (store != null) store.Put(p.Rel, ToEntry(p, LibraryStore.Fingerprint(p.Path)));       // 6.1: new photos get their fingerprint while the file is warm
             into.Add(p);
             scanned++;
         }
@@ -248,7 +289,7 @@ namespace SecureFolder
                 if (m != null && !string.IsNullOrEmpty(m.DateTaken) && DateTime.TryParse(m.DateTaken, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.AssumeLocal, out d)
                     && d.Year >= 1900 && d < DateTime.Now.AddDays(2)) t = d.ToUniversalTime();
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("MuseDoor.Library", dx); }
             return (t.Ticks - 621355968000000000L) / TimeSpan.TicksPerMillisecond;
         }
 
@@ -261,7 +302,7 @@ namespace SecureFolder
                 foreach (string q in new string[] { "/app1/ifd/{ushort=274}", "/ifd/{ushort=274}" })
                     if (m.ContainsQuery(q)) { object v = m.GetQuery(q); if (v != null) { int o = Convert.ToInt32(v); return o >= 1 && o <= 8 ? o : 1; } }
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("MuseDoor.Library", dx); }
             return 1;
         }
 
@@ -313,7 +354,8 @@ namespace SecureFolder
                 for (int i = 0; i < groups[g].Count; i++) { if (i > 0) sb.Append(','); sb.Append('"').Append(groups[g][i]).Append('"'); }
                 sb.Append(']');
             }
-            sb.Append("]}");
+            sb.Append("],\"marks\":").Append(store != null ? store.MarksJson(shown) : "[]");     // 6.0: ratings, labels, tags... (see Library.Marks.cs)
+            sb.Append('}');
             return sb.ToString();
         }
     }

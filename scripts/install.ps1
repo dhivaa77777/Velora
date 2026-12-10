@@ -185,7 +185,7 @@ try {
     Copy-Item "$here\assets\brand\*.ico" "$dst\brand\" -Force
     New-Item -ItemType Directory -Force "$dst\brand\png" | Out-Null; Copy-Item "$here\assets\brand\png\icon-96.png" "$dst\brand\png\" -Force   # the Veil mark in the password window (4.5.2)
     Copy-Item "$here\lib\webview2" "$dst\lib\webview2" -Recurse -Force
-    Copy-Item "$scripts\Velora.ps1", "$scripts\SecureFolder.ps1", "$scripts\uninstall.ps1", "$scripts\rollback.ps1", "$here\VERSION" $dst -Force
+    Copy-Item "$scripts\Velora.ps1", "$scripts\SecureFolder.ps1", "$scripts\uninstall.ps1", "$scripts\rollback.ps1", "$scripts\restore-data.ps1", "$here\VERSION" $dst -Force
     if (Test-Path "$here\README.md") { Copy-Item "$here\README.md" $dst -Force }
     Copy-Item "$here\docs\PRIVACY.md" $dst -Force                     # the local-only policy, next to the program
     if (Test-Path "$here\private\blocked-words.txt") { Copy-Item "$here\private\blocked-words.txt" (Join-Path $dst 'blocked-words.txt') -Force }   # networks never used (NetGuard.cs; private, never published)

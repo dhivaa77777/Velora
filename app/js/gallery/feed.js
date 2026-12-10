@@ -1,13 +1,36 @@
 /* Velora - js/gallery/feed.js: FEED. Every muse's photos, one per screen, in random order - the ORIGINAL file each
    time. Double-tap = heart, tap the name to open that muse, the expand button opens the viewer. Loads a few at a time. */
 import { h, icon } from '../core/dom.js';
-import { onLeave } from '../core/router.js';
+import { onLeave, redraw } from '../core/router.js';
+import { featOn } from '../core/features.js';
+import { dateOf } from './marks.js';
+import { eventsOf } from './events.js';
+import { pick } from './rediscover.js';
 import { allPhotos, noSheets, isFav, display, enc, src, ref } from './lib.js';
 import { heart, tint, count } from './fx.js';
 
 export function page(root, _arg, ctx) {
-  const all = noSheets(allPhotos());
+  // 6.0: Feed modes (Recent / Rediscover / Random) and the Moments rail - each behind its own Settings switch
+  const modes = featOn('feedmodes');
+  let mode = 'random'; try { mode = localStorage.getItem('velora.feedmode') || 'random'; } catch { }
+  if (!modes || !['random', 'recent', 'rediscover', 'event'].includes(mode)) mode = 'random';
+  if (mode === 'event' && !(window.__veloraFeed && window.__veloraFeed.length)) mode = 'random';
+  if (mode === 'rediscover' && !featOn('rediscover')) mode = 'random';
+  let all = noSheets(allPhotos());
+  if (mode === 'recent') all = all.slice().sort((a, b) => dateOf(b) - dateOf(a));
+  else if (mode === 'rediscover') all = noSheets(pick(Math.min(all.length, 200)));
+  else if (mode === 'event') all = noSheets(window.__veloraFeed.slice());
+  if (!all.length) all = noSheets(allPhotos());
   ctx.list = all;
+  const setMode = m => { try { localStorage.setItem('velora.feedmode', m); } catch { } if (m !== 'event') window.__veloraFeed = null; redraw(); };
+  const bar = [];
+  if (modes) bar.push(h('div.f-modes', { role: 'group', 'aria-label': 'Feed order' }, [['random', 'Random'], ['recent', 'Recent'], ['rediscover', 'Rediscover']].filter(([m]) => m !== 'rediscover' || featOn('rediscover')).map(([m, t]) =>
+    h('button.f-mode', { type: 'button', 'aria-pressed': String(mode === m), onclick: () => setMode(m) }, t))));
+  if (featOn('rail')) {
+    const ev = eventsOf(noSheets(allPhotos())).slice(0, 14);
+    if (ev.length) bar.push(h('nav.f-rail', { 'aria-label': 'Moments' }, ev.map(e => h('button.f-moment', { type: 'button', title: e.title, onclick: () => { window.__veloraFeed = e.photos; setMode('event'); } },
+      h('b', e.title), h('small', e.photos.length + ' photos')))));
+  }
   let shown = 0;
   const feed = h('section.feed', { 'aria-label': 'Feed' });
   function card(p, i) {
@@ -36,6 +59,6 @@ export function page(root, _arg, ctx) {
   }
   document.documentElement.classList.add('feed-on');
   onLeave(() => { io.disconnect(); tintIo.disconnect(); document.documentElement.classList.remove('feed-on'); });
-  root.append(h('h1.sr', 'Feed'), feed);
+  root.append(h('h1.sr', 'Feed'), ...bar, feed);
   more();
 }

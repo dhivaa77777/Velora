@@ -8,6 +8,8 @@ import { ago } from '../core/format.js';
 import { qrSvg } from '../lib/qr.js';
 import { setupCard } from '../core/install.js';
 import { redraw } from '../core/router.js';
+import { featOn } from '../core/features.js';
+import * as Beam from '../core/beam.js';
 
 export const live = true;
 let pairing = null;                    // { url, number, address, before, reconnect, timer } while a QR code is shown
@@ -41,6 +43,8 @@ export function render() {
             h('span', d.typing ? 'On - this phone can type folder passwords itself.' : 'Off - folders are opened with the password on this PC.')),
             h('button.toggle', { type: 'button', role: 'switch', 'aria-checked': String(!!d.typing), 'aria-label': 'Type folder passwords on ' + d.name, 'data-typing': d.id, onclick: () => typing(d, !d.typing) })))) : null,
         h('div.row', { style: { marginTop: '16px' } }, h('button.btn' + (p.phones.length ? '' : '.primary'), { type: 'button', disabled: !p.enabled || !p.addresses.length, title: p.enabled && !p.addresses.length ? 'Connect this PC to your phone’s hotspot (network set to Private) first' : null, onclick: startPair }, icon('plus'), 'Add a phone'))),
+      featOn('preflight') ? preflightCard(p) : null,
+      linkCard(),
       // 4.5.3: Windows calls the hotspot Public, so the phone door is closed on it: one press (or "always", by the hotspot's name) fixes it
       p.enabled && !p.addresses.length && (p.publicNets || []).length ? (p.publicNets || []).map(n => h('section.card.public-net', { style: { marginTop: '16px' }, 'data-net': n },
         h('div.device', icon('phone'), h('div', { style: { flex: 1 } }, h('b', 'Windows calls “' + n + '” a Public network'),
@@ -56,6 +60,8 @@ export function render() {
         h('div.device', icon('phone'), h('div', { style: { flex: 1 } }, h('b', 'Your phone may not find this laptop'),
           h('div.muted.small', 'The hotspot gave this laptop a new address (' + p.addresses[0] + '), so the Velora app on the phone is looking in the wrong place. Scan one code and it is connected again.')),
           h('button.btn.primary.sm', { type: 'button', onclick: () => startPair(true) }, 'Show the Reconnect code'))) : null,
+      p.phones.length > 1 ? h('section.card', { style: { marginTop: '16px' } }, h('div.setting', h('div.what', h('b', 'Sign out all phones'), h('span', 'Every phone must be paired again. Use it if a phone is lost. Nothing on the phones or the laptop is deleted.')),
+        h('button.btn.sm.ghost', { type: 'button', 'data-signout-all': '1', onclick: removeAllPhones }, icon('trash'), 'Sign out all'))) : null,
       pairing ? pairCard(p) : null,
       // which folders a phone may see (only their gallery: no passwords, no activity, no settings on a phone)
       h('h2.section-title', 'Folders on phones'),
@@ -65,6 +71,25 @@ export function render() {
           return h('div.setting', h('div.what', h('b', f.name), h('span', on ? 'Shown on paired phones' : 'Not shown on phones')),
             h('button.toggle', { type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': 'Show ' + f.name + ' on phones', 'data-share': f.id, onclick: () => share(f, !on) }));
         }))]);
+}
+
+/** 6.1 (WP-19): "Connection check" - every reason a phone might not connect, named, from what the laptop already tells this page. Nothing is sent anywhere. */
+export function preflight(p) {
+  const rows = [];
+  rows.push([p.enabled ? 'ok' : 'bad', 'Phone access', p.enabled ? 'On.' : 'Off - switch “Let paired phones connect” on.']);
+  const pub = (p.publicNets || []).length;
+  rows.push([p.addresses.length ? 'ok' : 'bad', 'Laptop address', p.addresses.length ? 'The laptop is reachable at ' + p.addresses[0] + '.' : (pub ? 'Windows calls the hotspot “' + p.publicNets[0] + '” a Public network, so the door is closed on it. Make it Private below.' : 'No private network found: ' + (p.why || 'connect this laptop to your phone’s hotspot') + '.')]);
+  rows.push([p.phones.length ? 'ok' : 'warn', 'Paired phone', p.phones.length ? p.phones.length + (p.phones.length === 1 ? ' phone is' : ' phones are') + ' paired.' : 'No phone is paired yet: press “Pair a phone”.']);
+  rows.push([p.reconnect ? 'warn' : 'ok', 'Phone knows this address', p.reconnect ? 'No paired phone has reached the laptop’s present address yet. The Reconnect code fixes it.' : 'A paired phone has reached this address (or none is paired yet).']);
+  rows.push([(p.shared || []).length ? 'ok' : 'warn', 'Folders shown on phones', (p.shared || []).length ? (p.shared || []).length + (p.shared.length === 1 ? ' folder is' : ' folders are') + ' shown.' : 'No folder is switched on for phones, so a phone would see nothing.']);
+  rows.push(['hint', 'Speed tip', 'If photos load slowly, open the phone’s hotspot settings and choose the 5 GHz band (or “Maximise compatibility” off). 5 GHz is much faster than 2.4 GHz and close to the laptop it works well.']);
+  return rows;
+}
+function preflightCard(p) {
+  const rows = preflight(p), bad = rows.filter(r => r[0] === 'bad').length, warn = rows.filter(r => r[0] === 'warn').length;
+  return h('section.card.preflight', { style: { marginTop: '16px' } },
+    h('div.setting', h('div.what', h('b', 'Connection check'), h('span', bad ? bad + (bad === 1 ? ' thing stops' : ' things stop') + ' a phone from connecting.' : warn ? 'Nothing is broken; ' + warn + (warn === 1 ? ' thing needs' : ' things need') + ' a look.' : 'Everything a phone needs is in place.'))),
+    rows.map(([k, t, x]) => h('div.pf-row.' + k, h('span.pf-dot', { 'aria-hidden': 'true' }), h('div', h('b', t), h('div.muted.small', x)))));
 }
 
 /** "Pixel 8a 57" -> "Pixel 8a" (Windows adds a number to a network name it has seen before) - the same rule as the laptop's */
@@ -146,9 +171,30 @@ function stopPair() {
   refresh();
 }
 
+async function removeAllPhones() {
+  if (!await confirm({ title: 'Sign out all phones?', text: 'Every phone can no longer see Velora until it is paired again.', ok: 'Sign out all', danger: true, twoStep: true })) return;
+  try { await post('/api/v1/phone/removeall', {}); await refresh(); toast('All phones were signed out.'); }
+  catch (e) { toast(e.message, true); }
+}
+
 async function removePhone(d) {
-  if (!await confirm({ title: 'Remove ' + d.name + '?', text: 'It can no longer see Velora until it is paired again.', ok: 'Remove', danger: true })) return;
+  if (!await confirm({ title: 'Remove ' + d.name + '?', text: 'It can no longer see Velora until it is paired again.', ok: 'Remove', danger: true, twoStep: true })) return;
   try { await post('/api/v1/phone/remove', { id: d.id }); await refresh(); toast(d.name + ' was removed.'); }
   catch (e) { toast(e.message, true); }
 }
 
+
+/* 6.3 (Beam): how fast the link between this laptop and a phone is - the Wi-Fi band the laptop is on (2.4 GHz is the slow one) and the
+   last "Check link speed" a phone ran in Beam. Numbers only; nothing is stored. Shown only while Beam is on. */
+function linkCard() {
+  const box = h('section.card.link-card', { hidden: true, style: { marginTop: '16px' } });
+  Beam.status().then(s => {
+    if (!s.enabled) return;
+    box.hidden = false;
+    const w = s.wifi, t = s.speedtest;
+    box.replaceChildren(h('div.device', icon('wifi'), h('div', { style: { flex: 1 } }, h('b', 'Link speed (Beam)'),
+      h('div.muted.small', w ? 'This laptop is on Wi-Fi ' + Beam.bandText(w) + '.' + (w.band === '2.4 GHz' ? ' 2.4 GHz is the slow band: switch the phone’s hotspot to 5 GHz before sending big files.' : '') : 'This laptop is not on Wi-Fi right now.'),
+      h('div.muted.small', t ? 'Last check, from ' + t.device + ': ' + t.down + ' MB/s to the phone, ' + t.up + ' MB/s from it (' + ago(t.at) + ').' : 'No speed check yet - on the phone open Beam and tap “Check link speed”.'))));
+  }).catch(() => { });
+  return box;
+}

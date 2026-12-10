@@ -44,6 +44,10 @@ export function budget() {
   const base = phone ? { fetch: 4, decode: 2, shelfMB: 60 } : { fetch: 8, decode: 4, shelfMB: 200 };
   if (weak) { base.fetch = Math.max(2, base.fetch / 2); base.decode = Math.max(1, base.decode / 2); base.shelfMB = Math.round(base.shelfMB * .6); }
   if (linkSlow) base.fetch = Math.max(2, Math.min(base.fetch, phone ? 3 : 6));
+  // 6.0 (WP-82): a modest phone keeps fewer photos in memory (switch "lowmem", on by default); the data saver downloads fewer at a time
+  if (phone && Prefs.get('feat_lowmem') !== 'off') base.shelfMB = Math.min(base.shelfMB, 36);
+  const ds = Prefs.get('datasaver');
+  if (ds === 'on' || (ds !== 'off' && nav.connection && nav.connection.saveData)) base.fetch = Math.min(base.fetch, 2);
   return Object.assign(base, { next: linkSlow || level === 2 ? 3 : 6, level: LEVELS[level], deviceLevel: LEVELS[device], paused, profile: phone ? 'phone' : 'pc', weak: !!weak, link: linkSlow ? 'slow' : 'good' });
 }
 

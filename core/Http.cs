@@ -21,6 +21,39 @@ namespace SecureFolder
         public string Self = "";
         /// <summary>The remembered phone that sent it (checked from its device cookie), or null.</summary>
         public string Device;
+        /// <summary>6.3 (Beam): a big body that is NOT read into memory - the handler reads it from here, straight to disk. Null for every other request.</summary>
+        public BodyReader Stream;
+    }
+
+    /// <summary>6.3 (Beam): reads exactly Content-Length bytes of a request body from the connection, a piece at a time.</summary>
+    internal sealed class BodyReader : Stream
+    {
+        private readonly Stream inner; private readonly long total; private long left;
+        public BodyReader(Stream inner, long length) { this.inner = inner; total = length; left = length; }
+        /// <summary>Bytes of the body not read yet.</summary>
+        public long Left { get { return left; } }
+        public override long Length { get { return total; } }
+        public override bool CanRead { get { return true; } }
+        public override bool CanSeek { get { return false; } }
+        public override bool CanWrite { get { return false; } }
+        public override long Position { get { return total - left; } set { throw new NotSupportedException(); } }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) { throw new NotSupportedException(); }
+        public override void SetLength(long value) { throw new NotSupportedException(); }
+        public override void Write(byte[] buffer, int offset, int count) { throw new NotSupportedException(); }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (left <= 0) return 0;
+            int n = inner.Read(buffer, offset, (int)Math.Min(count, left));
+            if (n > 0) left -= n;
+            return n;
+        }
+        /// <summary>Reads and throws away what is left (a refused part: the phone then gets a clean answer). Stops quietly if the connection breaks.</summary>
+        public void Drain()
+        {
+            byte[] b = new byte[64 * 1024];
+            try { while (left > 0) { if (Read(b, 0, b.Length) <= 0) break; } } catch (System.Exception dx) { Diag.Note("Http", dx); }
+        }
     }
 
     internal static class Http
@@ -66,6 +99,15 @@ namespace SecureFolder
             byte[] b = new byte[len]; int got = 0;
             while (got < len) { int n = s.Read(b, got, len - got); if (n <= 0) return false; got += n; }
             r.Body = b;
+            return true;
+        }
+
+        /// <summary>6.3 (Beam): opens the body as a stream of exactly Content-Length bytes (at most <paramref name="max"/>) instead of reading it all. False = refuse the request.</summary>
+        public static bool OpenStream(Stream s, HttpReq r, long max)
+        {
+            long len;
+            if (Header(r, "Transfer-Encoding").Length > 0 || !long.TryParse(Header(r, "Content-Length"), out len) || len < 0 || len > max) return false;
+            r.Stream = new BodyReader(s, len);
             return true;
         }
 
@@ -189,6 +231,7 @@ namespace SecureFolder
         {
             switch (code)
             {
+                case 410: return "Gone"; case 411: return "Length Required"; case 422: return "Unprocessable Entity"; case 423: return "Locked"; case 499: return "Client Closed"; case 500: return "Internal Server Error"; case 507: return "Insufficient Storage";
                 case 200: return "OK"; case 202: return "Accepted"; case 206: return "Partial Content"; case 416: return "Range Not Satisfiable"; case 303: return "See Other"; case 400: return "Bad Request";
                 case 401: return "Unauthorized"; case 403: return "Forbidden"; case 404: return "Not Found"; case 405: return "Method Not Allowed";
                 case 409: return "Conflict"; case 413: return "Payload Too Large"; case 421: return "Misdirected Request"; case 429: return "Too Many Requests";

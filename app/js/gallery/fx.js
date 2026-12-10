@@ -8,6 +8,8 @@ import { h, icon } from '../core/dom.js';
 import { isFav, toggleFav, on } from './lib.js';
 import { attach } from '../core/images.js';
 import { toast } from '../core/ui.js';
+import { effect, featOn } from '../core/features.js';
+import { focusOf } from './marks.js';
 
 export const reduced = () => document.documentElement.dataset.motion === 'off' ||
   (document.documentElement.dataset.motion !== 'on' && matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -18,6 +20,7 @@ export function img(tier, p, cls, eager) {
   const el = h('img.fade' + (cls ? '.' + cls : ''), { alt: '', draggable: 'false', decoding: 'async', 'data-photo': '' });
   el.addEventListener('load', () => el.classList.add('in'), { once: true });
   attach(el, tier, p, { lazy: !eager });                             // 5.0: through the Image Hub (once, in memory, on-screen first)
+  if (p && featOn('focus')) { const f = focusOf(p); if (f) el.style.objectPosition = (f[0] * 100).toFixed(1) + '% ' + (f[1] * 100).toFixed(1) + '%'; }   // 6.0: the chosen spot stays in view in square / round tiles
   return el;
 }
 
@@ -71,7 +74,7 @@ export function heart(get, cls) {
   const sync = () => { const p = get(), f = isFav(p); b.replaceChildren(icon(f ? 'heartFill' : 'heart')); b.classList.toggle('on', f); b.setAttribute('aria-pressed', String(f)); b.setAttribute('aria-label', f ? 'Remove from favourites (L)' : 'Add to favourites (L)'); };
   b.addEventListener('click', async e => {
     e.stopPropagation();
-    try { const now = await toggleFav(get()); if (now) burst(b, ['heartFill', 'sparkle']); if (navigator.vibrate) navigator.vibrate(10); }
+    try { const now = await toggleFav(get()); if (now && effect('burst')) burst(b, ['heartFill', 'sparkle']); if (featOn('vibrate') && navigator.vibrate) navigator.vibrate(10); }
     catch (err) { toast(err.message, true); }
   });
   const off = on(w => { if (w === 'fav') sync(); });

@@ -44,7 +44,7 @@ namespace SecureFolder
             byte[] plain = Encoding.UTF8.GetBytes(sb.ToString());
             Crypto.WriteAllBytesAtomic(p, Crypto.Protect(plain));
             if (IndexKey != null) Crypto.WriteAllBytesAtomic(p + "2", Crypto.Seal(plain, IndexKey));
-            try { File.SetAttributes(p, FileAttributes.Hidden | FileAttributes.System); } catch { }
+            try { File.SetAttributes(p, FileAttributes.Hidden | FileAttributes.System); } catch (System.Exception dx) { Diag.Note("Vault.Index", dx); }
         }
 
         private static bool IsDir(string p) { return Directory.Exists(p); }
@@ -70,7 +70,7 @@ namespace SecureFolder
                 foreach (string e in Directory.EnumerateFileSystemEntries(root))
                     if (!Skip(Path.GetFileName(e))) return true;
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Vault.Index", dx); }
             return false;
         }
     }

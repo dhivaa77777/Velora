@@ -40,12 +40,13 @@ namespace SecureFolder
         /// <summary>One phone request (already marked Remote, Self and Device). False = hang up.</summary>
         public bool ServeRemoteOne(HttpReq r, Stream s, bool keep, PhoneAccess access)
         {
+            if (r.Device != null) access.NoteGood();                                    // 6.1 (WP-17)
             if (!HostOk(r)) { Send(s, r, 421, "text/plain", Encoding.UTF8.GetBytes("Wrong host"), false, null); return false; }
             if (!PhoneRoute(r, s, keep, access))
             {
                 // an unpaired phone gets only the app frame and the pairing routes
                 bool frame = r.Method != "POST" && (r.Path == "/" || r.Path == "/index.html" || r.Path.StartsWith("/app/") || r.Path == "/manifest.webmanifest" || r.Path == "/sw.js" || r.Path == "/favicon.ico" || r.Path == "/api/state");
-                if (r.Device == null && !frame) JsonReply(s, r, 401, "{\"locked\":true,\"unpaired\":true}", keep);
+                if (r.Device == null && !frame) { access.NoteBad(); JsonReply(s, r, 401, "{\"locked\":true,\"unpaired\":true}", keep); }
                 else Handle(r, s, keep);
             }
             return true;
@@ -116,6 +117,7 @@ namespace SecureFolder
             }
             if (r.Method != "POST") { NotFound(s, r, keep); return true; }
             if (r.Path == "/api/phone/enable") { a.Enabled = Arg(r, "on") == "1"; JsonReply(s, r, 200, "{\"ok\":true}", keep); return true; }
+            if (r.Path == "/api/phone/removeall") { JsonReply(s, r, 200, "{\"ok\":true,\"n\":" + a.RemoveAll() + "}", keep); return true; }
             if (r.Path == "/api/phone/remove") { JsonReply(s, r, 200, "{\"ok\":" + (a.Remove(Arg(r, "id")) ? "true" : "false") + "}", keep); return true; }
             if (r.Path == "/api/phone/pair")
             {

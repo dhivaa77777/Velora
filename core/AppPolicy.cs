@@ -32,9 +32,10 @@ namespace SecureFolder
             new[] { "P", "Privacy", "Nothing leaves this PC, except to your own paired phone." },
             new[] { "Q", "Photo quality", "Originals stay originals; each photo shows where it belongs." },
             new[] { "M", "Smoothness", "What you see comes first; effects follow what the device can do." },
-            new[] { "G", "Graphics chip and power", "The graphics policy: the strong card only on steady mains power." },
+            new[] { "G", "Graphics chip and power", "The chip is chosen once when the window opens and kept: a change of power never switches it (6.3.1)." },
             new[] { "B", "Battery rest", "A laptop below 30 % and not charging: everything but the folders' security rests." },
             new[] { "H", "The phone door", "Only your hotspot, only your paired phones." },
+            new[] { "F", "Beam (file transfer)", "Files move only between your laptop and your paired phones, and the receiving device always says yes." },
             new[] { "U", "Installing and updating", "Only on your word, always with a backup." },
             new[] { "T", "How Velora is built", "Made-up data only; the policy and the code agree." } };
 
@@ -88,6 +89,15 @@ namespace SecureFolder
             new[] { "H1", "The phone door is only on networks marked Private, for paired phones, at most 48 connections.", "checked" },
             new[] { "H2", "A new laptop address is flagged until a phone reaches it; a removed phone forgets its addresses.", "tested" },
             new[] { "H3", "An update keeps the ports, so paired phones keep working.", "tested" },
+            new[] { "F1", "Beam is off until you switch it on in Settings > Beam and choose an Inbox; while it is off phones are refused and you are not even asked.", "tested" },
+            new[] { "F2", "The receiving device always says yes: the laptop asks you once per batch, in its own window, before it takes anything from a phone, and a phone must tap Accept before the laptop sends it a file.", "tested" },
+            new[] { "F3", "Only your paired phones can use Beam; settings and the Inbox can be changed only from the laptop itself.", "tested" },
+            new[] { "F4", "Every 8 MB part and the whole file are checked (SHA-256) before a file gets its real name; a damaged part is thrown away and sent again; a file is never overwritten (name (2)).", "tested" },
+            new[] { "F5", "A cut hotspot, sleep, restart or power cut continues from the last good byte; cancelling deletes the leftovers.", "tested" },
+            new[] { "F6", "The Inbox is never a protected, Windows or network folder, and protected files and folders are never sent.", "tested" },
+            new[] { "F7", "Programs and scripts that arrive are held aside until you press Release (twice); names are cleaned (no path tricks, no Windows device names).", "tested" },
+            new[] { "F8", "While a transfer runs the phone gallery waits and a Pause transfer button, on the laptop and the phone, frees it at once.", "tested" },
+            new[] { "F9", "The activity log keeps counts only, never a file name; the list of names stays on the laptop and can be cleared.", "tested" },
             new[] { "U1", "Nothing is installed or updated unless you say \"update\".", "owner" },
             new[] { "U2", "Every update makes a checked backup first and puts it back if anything fails.", "tested" },
             new[] { "U3", "The code goes to GitHub only when you say so, for a major version; never photos or keys.", "owner" },
@@ -97,7 +107,7 @@ namespace SecureFolder
             new[] { "T4", "This policy and the code agree (a test checks it).", "tested" } };
 
         /// <summary>The kind of a GPU rule: the timings and battery levels are checked live, the rest tested.</summary>
-        private static string GpuKind(string id) { return id == "G1" || id == "G2" || id == "G3" || id == "G4" || id == "E1" ? "checked" : "tested"; }
+        private static string GpuKind(string id) { if (id == "G8") return "owner"; /* a page-timing rule, kept by the page (app/js/core/gpu.js), no C# test */ return id == "G1" || id == "G2" || id == "G3" || id == "G4" || id == "E1" ? "checked" : "tested"; }
 
         /// <summary>Every rule of the app, the graphics policy's included: (group, id, text, kind).</summary>
         public static List<string[]> All()

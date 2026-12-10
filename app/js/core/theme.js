@@ -10,6 +10,7 @@
    Photos are never tinted, filtered or covered by any of this. Pages that draw on a canvas read colours from palette(). */
 import * as Prefs from './prefs.js';
 import { budget, onChange as onBudget } from './resources.js';
+import { applyAnim } from './features.js';                                     // 6.0: data-anim (Animation level)
 
 const root = () => document.documentElement;
 const phone = () => location.protocol === 'https:';
@@ -35,6 +36,7 @@ export function apply(p = Prefs.all()) {
   const accent = p.accent && p.accent !== 'veil' ? p.accent : null;
   if (accent) r.dataset.accent = accent; else delete r.dataset.accent;
   r.style.setProperty('--text-scale', p.text);
+  applyAnim();                                                                   // 6.0 data-anim = full | gentle | off
   const look = resolved(p);
   r.dataset.themeResolved = look;
   const fx = budget().deviceLevel;                   // Motion Off is handled by data-motion as in 4.x, not here

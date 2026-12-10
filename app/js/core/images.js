@@ -138,6 +138,7 @@ export function attach(el, tier, p, { lane = 'now', lazy = true } = {}) {
 }
 
 function show(el, url, e) {
+  try { el.decoding = 'async'; } catch { }            // 6.0 (WP-65): the picture is decoded off the page's main thread
   el.src = url;
   if (e) e.shown.add(el);
   if (el.__hub && io) io.unobserve(el);
@@ -175,10 +176,19 @@ function cancel(e, why) {
 }
 
 /* ---------- the pool ---------- */
+/* 6.0 (WP-13): while a finger or wheel is moving the page, only the photos ON screen load; the next ones wait a moment.
+   speed.js calls hold() on touch/scroll; the queue restarts by itself when the hold ends. */
+let holdUntil = 0, holdTimer = 0;
+export function hold(ms = 220) {
+  holdUntil = performance.now() + ms;
+  if (!holdTimer) holdTimer = setTimeout(function again() { holdTimer = 0; if (performance.now() < holdUntil) holdTimer = setTimeout(again, 60); else pump(); }, ms + 20);
+}
+
 function pump() {
   const b = budget();
+  const paused = b.paused || performance.now() < holdUntil;
   while (!stopped && running < b.fetch) {
-    const e = take(b.paused);
+    const e = take(paused);
     if (!e) break;
     start(e);
   }
@@ -264,13 +274,35 @@ export function wipe(reason = 'locked', lock = true) {
     for (const w of e.waiters) w.rej(abortErr(reason));
     e.waiters.clear(); e.els.clear(); e.shown.clear(); e.url = null; e.state = 'failed';
   }
-  shelf.clear(); bytes = 0;
+  shelf.clear(); bytes = 0; dropRegions();
   if (io) { io.disconnect(); io = null; }
   if (typeof document !== 'undefined')
     for (const el of document.querySelectorAll('img[data-src]')) {
       el.removeAttribute('src'); el.removeAttribute('srcset'); el.removeAttribute('data-src'); el.__want = null; el.__hub = null;
     }
 }
+
+/* 6.0 (WP-12): the part of one photo you have zoomed in on, at full detail. rect = {x,y,w,h} as fractions (0..1) of the picture.
+   Memory only (a blob: address, revoked on lock or when the next region replaces it); same server only; the photo's key is checked. */
+const regions = new Set();
+export async function region(p, rect, px = 1600, signal) {
+  if (stopped || !p || !KEY.test(p.key || '') || !rect) return null;
+  const f = v => Math.max(0, Math.min(1, +v || 0)).toFixed(4);
+  const x = +f(rect.x), y = +f(rect.y), w = Math.min(+f(rect.w), 1 - x), h = Math.min(+f(rect.h), 1 - y);
+  if (!(w > 0.01 && h > 0.01)) return null;
+  const myGen = gen;
+  try {
+    const res = await fetch('/z/' + p.key + '?x=' + x + '&y=' + y + '&w=' + w + '&h=' + h + '&px=' + Math.round(Math.min(2400, Math.max(256, px))), { credentials: 'same-origin', signal });
+    if (!res.ok || myGen !== gen || stopped) return null;
+    const blob = await res.blob();
+    if (myGen !== gen || stopped) return null;
+    const url = URL.createObjectURL(blob);
+    regions.add(url);
+    while (regions.size > 3) { const old = regions.values().next().value; regions.delete(old); URL.revokeObjectURL(old); }
+    return url;
+  } catch { return null; }
+}
+export function dropRegions() { for (const u of regions) URL.revokeObjectURL(u); regions.clear(); }
 
 /** Numbers only (never a key or an address). */
 export function stats() {

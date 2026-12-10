@@ -58,7 +58,7 @@ namespace SecureFolder
         {
             AppWindow w; lock (sync) w = current;
             if (w == null || w.IsDisposed) return;
-            try { w.BeginInvoke((Action)(() => { try { w.Close(); } catch { } })); } catch { }
+            try { w.BeginInvoke((Action)(() => { try { w.Close(); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); } })); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); }
         }
 
         /// <summary>Opens the window at the entry link (or brings the open one forward and goes to <paramref name="route"/>). False = not possible here.</summary>
@@ -72,7 +72,7 @@ namespace SecureFolder
                 AppWindow w = current;
                 if (w != null && !w.IsDisposed)
                 {
-                    try { w.BeginInvoke((Action)(() => w.Bring(route))); } catch { }
+                    try { w.BeginInvoke((Action)(() => w.Bring(route))); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); }
                     return true;
                 }
                 if (thread != null && thread.IsAlive) return true;           // starting up
@@ -149,7 +149,7 @@ namespace SecureFolder
                 return;
             }
             // 5.1: the GPU engine watches the charger / Energy saver / the owner's choice and tells this window when the chip changes
-            engineChanged = d => { try { BeginInvoke((Action)Recheck); } catch { } };
+            engineChanged = d => { try { BeginInvoke((Action)Recheck); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); } };
             GpuEngine.Changed += engineChanged;
             watch = new System.Windows.Forms.Timer { Interval = 3000 };
             watch.Tick += (s, a) => Watch();
@@ -251,7 +251,7 @@ namespace SecureFolder
         private void PostGraphics()
         {
             if (web == null) return;
-            try { web.PostWebMessageAsJson("{\"graphics\":" + GpuEngine.StatusJson(decision) + "}"); } catch { }
+            try { web.PostWebMessageAsJson("{\"graphics\":" + GpuEngine.StatusJson(decision) + "}"); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); }
         }
 
         private void Watch()
@@ -269,11 +269,17 @@ namespace SecureFolder
         {
             if (switching) return;
             GpuDecision now = GpuEngine.Current;
-            if (now.Arguments == currentArgs) { pending = false; decision = now; PostGraphics(); return; }
+            if (now.Arguments == currentArgs)
+            {
+                // the wish went away again (charger back before the switch): the page may already be faded for it - tell it to come back (H3)
+                if (pending && web != null) try { web.PostWebMessageAsJson("{\"graphicsCancel\":true}"); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); }
+                pending = false; decision = now; PostGraphics(); return;
+            }
             target = now; pending = true; heard = DateTime.UtcNow;
+            bool urgentSwitch = GpuEngine.LastWasImmediate;                  // the owner's own choice, a removed or crashed chip: no waiting for a quiet moment
             Program.Trace("graphics: switch to " + now.Mode + (now.Chip != null ? " " + now.Chip.Name : "") + " (" + now.Reason + ")");
             if (web == null) { DoSwitch(); return; }
-            try { web.PostWebMessageAsJson("{\"graphicsSwitch\":{\"to\":" + Http.Json(now.Chip != null ? now.Chip.Name : now.Mode) + ",\"reason\":" + Http.Json(now.Reason) + "}}"); }
+            try { web.PostWebMessageAsJson("{\"graphicsSwitch\":{\"to\":" + Http.Json(now.Chip != null ? now.Chip.Name : now.Mode) + ",\"reason\":" + Http.Json(now.Reason) + ",\"weaker\":" + (GpuPolicy.IsWeaker(decision, now) ? "true" : "false") + ",\"urgent\":" + (urgentSwitch ? "true" : "false") + "}}"); }
             catch { DoSwitch(); }
         }
 
@@ -286,13 +292,13 @@ namespace SecureFolder
             try
             {
                 string route = null;
-                try { string h = await web.ExecuteScriptAsync("location.hash"); route = h != null && h.Length > 2 && h.StartsWith("\"#/") ? h.Substring(1, h.Length - 2) : null; } catch { }
+                try { string h = await web.ExecuteScriptAsync("location.hash"); route = h != null && h.Length > 2 && h.StartsWith("\"#/") ? h.Substring(1, h.Length - 2) : null; } catch (System.Exception dx) { Diag.Note("AppWindow", dx); }
                 if (route != null && (route.IndexOf('"') >= 0 || route.IndexOf('\\') >= 0)) route = null;
                 Invalidate();
                 CoreWebView2Environment oldEnv = env;
                 TaskCompletionSource<bool> ended = new TaskCompletionSource<bool>();
                 if (oldEnv != null) oldEnv.BrowserProcessExited += (s, a) => ended.TrySetResult(true);
-                try { if (controller != null) controller.Close(); } catch { }
+                try { if (controller != null) controller.Close(); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); }
                 controller = null; web = null;
                 await Task.WhenAny(ended.Task, Task.Delay(8000));
                 string entry = renew != null ? renew() : null;
@@ -306,7 +312,7 @@ namespace SecureFolder
                 {
                     Program.Trace("graphics: start on the new chip failed (" + failed.Message + ") - starting as before");
                     decision = before;
-                    try { if (controller != null) controller.Close(); } catch { }
+                    try { if (controller != null) controller.Close(); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); }
                     controller = null; web = null;
                     await StartWeb(renew() ?? url);
                 }
@@ -320,7 +326,7 @@ namespace SecureFolder
             finally
             {
                 switching = false; Invalidate();
-                if (!IsDisposed && GpuEngine.Current.Arguments != currentArgs) try { BeginInvoke((Action)Recheck); } catch { }   // it changed again meanwhile
+                if (!IsDisposed && GpuEngine.Current.Arguments != currentArgs) try { BeginInvoke((Action)Recheck); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); }   // it changed again meanwhile
             }
         }
 
@@ -373,7 +379,7 @@ namespace SecureFolder
                 WindowState = savedState;
             }
             if (controller != null) controller.Bounds = ClientRectangle;
-            if (web != null) try { web.PostWebMessageAsJson("{\"full\":" + (on ? "true" : "false") + "}"); } catch { }   // the page shows the right button state
+            if (web != null) try { web.PostWebMessageAsJson("{\"full\":" + (on ? "true" : "false") + "}"); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); }   // the page shows the right button state
         }
 
         private void Bring(string route)
@@ -381,7 +387,7 @@ namespace SecureFolder
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             Theme.ForceForeground(this);
             if (web != null && !string.IsNullOrEmpty(route) && route.StartsWith("#/"))
-                try { web.ExecuteScriptAsync("location.hash = " + Http.Json(route) + ";"); } catch { }
+                try { web.ExecuteScriptAsync("location.hash = " + Http.Json(route) + ";"); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); }
         }
 
         protected override void OnResize(EventArgs e)
@@ -396,9 +402,9 @@ namespace SecureFolder
             if (watch != null) { watch.Stop(); watch.Dispose(); watch = null; }
             if (full) SetFull(false);                                   // remember the normal size, not the full-screen one
             SaveBounds();
-            try { if (controller != null) controller.Close(); } catch { }
+            try { if (controller != null) controller.Close(); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); }
             base.OnFormClosed(e);
-            if (closed != null) try { closed(); } catch { }
+            if (closed != null) try { closed(); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); }
         }
 
         // ---- size and place (per user, not secret) ----
@@ -412,7 +418,7 @@ namespace SecureFolder
                 Directory.CreateDirectory(Path.GetDirectoryName(BoundsFile));
                 File.WriteAllText(BoundsFile, b.X + "," + b.Y + "," + b.Width + "," + b.Height + "," + (WindowState == FormWindowState.Maximized ? "1" : "0"));
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("AppWindow", dx); }
         }
 
         private static string[] Saved() { try { return File.ReadAllText(BoundsFile).Split(','); } catch { return new string[0]; } }

@@ -84,7 +84,25 @@ const P = {
   bubbles: '<circle cx="9" cy="14.5" r="5"/><circle cx="17.2" cy="8" r="3"/><circle cx="7" cy="6" r="1.6"/>',
   sky: '<path d="M12 3.2l1.5 3.6 3.8.3-2.9 2.5.9 3.7L12 11.2 8.7 13.3l.9-3.7L6.7 7.1l3.8-.3z"/><circle cx="5" cy="18" r="1.1" fill="currentColor"/><circle cx="19" cy="17" r="1.1" fill="currentColor"/><circle cx="12" cy="20" r=".8" fill="currentColor"/>',
   compare: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M12 4.5v15"/><path d="M9.5 10.5L7.5 12l2 1.5M14.5 10.5l2 1.5-2 1.5"/>',
-  book: '<path d="M12 6.6C10.4 5.1 7.9 4.5 3.5 4.5v13.2c4.4 0 6.9.6 8.5 2.1 1.6-1.5 4.1-2.1 8.5-2.1V4.5c-4.4 0-6.9.6-8.5 2.1z"/><path d="M12 6.6v13.2"/>'
+  book: '<path d="M12 6.6C10.4 5.1 7.9 4.5 3.5 4.5v13.2c4.4 0 6.9.6 8.5 2.1 1.6-1.5 4.1-2.1 8.5-2.1V4.5c-4.4 0-6.9.6-8.5 2.1z"/><path d="M12 6.6v13.2"/>',
+  /* 6.0 */
+  star: '<path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.6 9.7l5.8-.8z"/>',
+  tag: '<path d="M3.5 12.2V4.5h7.7l9.3 9.3-7.7 7.7z"/><circle cx="8" cy="9" r="1.3" fill="currentColor"/>',
+  filter: '<path d="M3.5 5.5h17l-6.6 7.6v5.4l-3.8 1.8v-7.2z"/>',
+  flag: '<path d="M5.5 21V4.5"/><path d="M5.5 5.5c3-1.8 5 1.6 8 0s4 .2 5-.4v8c-1 .6-2 .2-5 .8s-5-1.8-8 0"/>',
+  eyeOff: '<path d="M3.5 12s3-6 8.5-6c1.4 0 2.6.4 3.7 1M20.5 12s-3 6-8.5 6c-1.4 0-2.6-.4-3.7-1"/><path d="M4 4l16 16"/><circle cx="12" cy="12" r="2.6"/>',
+  calendar: '<rect x="3.5" y="5.5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3.5v4M16 3.5v4"/>',
+  pin: '<path d="M12 21s6.5-5.6 6.5-11a6.5 6.5 0 0 0-13 0c0 5.4 6.5 11 6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  map: '<path d="M3.5 6.5l5.5-2 6 2 5.5-2v13l-5.5 2-6-2-5.5 2z"/><path d="M9 4.5v13M15 6.5v13"/>',
+  grid: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.4"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.4"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.4"/>',
+  basket: '<path d="M3.5 9.5h17l-1.8 9.5a1.6 1.6 0 0 1-1.6 1.3H6.9a1.6 1.6 0 0 1-1.6-1.3z"/><path d="M8 9.5l3-5M16 9.5l-3-5"/>',
+  crop: '<path d="M7 3.5v13.5h13.5M3.5 7H17v13.5"/>',
+  target: '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.2"/><path d="M12 1.5v4M12 18.5v4M1.5 12h4M18.5 12h4"/>',
+  moon: '<path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z"/>',
+  cake: '<path d="M4 20.5h16v-7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2Z"/><path d="M4 16c2 1.5 3.5 1.5 4 0 .5 1.5 3.5 1.5 4 0 .5 1.5 3.5 1.5 4 0 .5 1.5 1.5 1.5 4 0"/><path d="M12 11.5V8M12 3.5c1 1 1 2.5 0 3.5-1-1-1-2.5 0-3.5Z"/>',
+  cast: '<path d="M3 8V6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5H13"/><path d="M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/>',
+  beam: '<path d="M4 8h13M13.5 4.5 17 8l-3.5 3.5"/><path d="M20 16H7M10.5 12.5 7 16l3.5 3.5"/>',
+  sorter: '<path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M12 20.5v-4M8 17.5l4 4 4-4" opacity=".55"/>'
 };
 
 /** A "Fill" name (heartFill, playFill, sparkleFill) draws the same shape solid. */

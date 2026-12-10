@@ -1,0 +1,268 @@
+/* Velora - views/beam.js (6.3): BEAM. Send any file between the phone and the laptop over the hotspot.
+   One page for both devices:
+     laptop  switch state, the Inbox, "Send files to a phone", the transfers (live), program files held aside, the history.
+     phone   "Send files to the laptop" (any file, many at once), what the laptop offers, the transfers (live), the link check.
+   Everything shown comes from the laptop's own status (core/beam.js polls it quickly while something moves). The page
+   updates its cards in place, so a button is never replaced under a finger. Nothing about a file is kept in this page. */
+import { h, icon } from '../core/dom.js';
+import { isPhone } from '../core/store.js';
+import { get } from '../core/api.js';
+import { toast, confirm, nativeAsk } from '../core/ui.js';
+import { choose } from '../core/dialogs.js';
+import { onLeave } from '../core/router.js';
+import * as B from '../core/beam.js';
+
+const hidden = new Set(JSON.parse(sessionStorage.getItem('velora.beamHidden') || '[]'));   // finished cards the phone dismissed (this visit only)
+const hide = id => { hidden.add(id); try { sessionStorage.setItem('velora.beamHidden', JSON.stringify([...hidden].slice(-50))); } catch { } };
+
+export function render() {
+  const phone = isPhone();
+  const state = { s: null, cards: new Map(), history: null };
+  const off = h('section.card.bm-off', { hidden: true });
+  const hero = h('section.card.bm-hero');
+  const net = h('p.small.muted.bm-net');
+  const offers = h('div.bm-offers');
+  const list = h('div.bm-list');
+  const heldBox = h('section.card.bm-held', { hidden: true });
+  const histBox = h('section.card.bm-history', { hidden: true });
+  const speedBox = h('section.card.bm-speed', { hidden: !phone });
+  const empty = h('p.muted.bm-empty', 'No transfers yet. Whatever you send or receive shows up here, live.');
+
+  /* ----- phone: choosing files to send ----- */
+  const input = h('input', { type: 'file', multiple: '', hidden: true, 'aria-label': 'Choose files to send to the laptop', onchange: () => { const f = [...input.files]; input.value = ''; if (f.length) sendFlow(f); } });
+  const again = h('input', { type: 'file', multiple: '', hidden: true, 'aria-label': 'Choose the same files again', onchange: () => { const f = [...again.files]; again.value = ''; if (f.length && again.pendingBatch) continueWith(again.pendingBatch, f); } });
+
+  async function sendFlow(files) {
+    const total = files.reduce((a, f) => a + f.size, 0);
+    toast('Asking the laptop… (' + files.length + (files.length === 1 ? ' file, ' : ' files, ') + B.size(total) + ')');
+    const p = await B.prepare(files);
+    if (!p.ok) { toast(p.error, true); return; }
+    poll();
+    const b = await B.answer(p.batch.id);
+    if (!b) { toast('The laptop did not answer.', true); return; }
+    if (b.state === 'refused') { toast(b.msg || 'The laptop said no.', true); poll(); return; }
+    if (b.state === 'cancelled' || b.state === 'failed') { toast(b.msg || 'The transfer ended.', true); poll(); return; }
+    let skip = [];
+    const dups = b.files.filter(f => f.dup);
+    if (dups.length) {
+      const v = await choose({ title: dups.length === 1 ? 'This file is already on the laptop' : dups.length + ' files are already on the laptop',
+        text: dups.slice(0, 4).map(f => f.name).join(', ') + (dups.length > 4 ? ' and ' + (dups.length - 4) + ' more' : '') + ' - same name and size as a file in the Inbox.',
+        options: [{ value: 'skip', label: 'Skip them', hint: 'Send only what is not there yet', icon: 'check' }, { value: 'keep', label: 'Keep both', hint: 'Send them again; the new copy gets a number, like “name (2)”', icon: 'plus' }],
+        cancel: 'Cancel everything' });
+      if (!v) { await B.cancel(b.id); poll(); return; }
+      if (v === 'skip') skip = dups.map(f => f.i);
+    }
+    const r = await B.start(b.id, skip);
+    if (!r.ok) toast(r.error, true);
+    poll();
+  }
+  async function continueWith(b, files) {
+    const r = B.adopt(b, files);
+    if (!r.ok) { toast(r.error, true); return; }
+    await B.resume(b.id);
+    poll();
+  }
+
+  /* ----- laptop: choosing files to send ----- */
+  async function pick() {
+    const a = await nativeAsk('beam-pick', null, 'Choose the files to send');
+    if (a.state === 'allowed') { toast('Offered to the phone. Open Beam on the phone and tap Accept.'); poll(); }
+    else if (a.state === 'error') toast(a.message || 'Those files could not be offered.', true);
+  }
+  /** Laptop, Beam off: choose the Inbox (a Velora window) if there is none, then switch Beam on. */
+  async function setup() {
+    const s = state.s || await B.status();
+    if (!s.inbox) { const a = await nativeAsk('beam-inbox', null, 'Choose the Beam Inbox'); if (a.state !== 'allowed') return; }
+    const r = await B.send('settings', { on: '1' });
+    if (!r.ok) { toast(r.data.error || 'Beam could not be switched on.', true); return; }
+    toast('Beam is on.'); poll();
+  }
+  async function openInbox() { const a = await nativeAsk('beam-open', null, 'Opening the Inbox'); if (a.state === 'error') toast(a.message, true); }
+
+  /* ----- one card per transfer, updated in place ----- */
+  function cardFor(b) {
+    const title = h('b.bm-title'), sub = h('span.muted.small.bm-sub'), stateLine = h('div.bm-state'), bar = h('div.bm-bar', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' }, h('i'));
+    const nums = h('div.bm-nums'), more = h('div.bm-more.small.muted'), warn = h('div.bm-warn', { role: 'alert' }), files = h('div.bm-files'), actions = h('div.bm-actions');
+    const el = h('article.card.bm-card', { 'data-batch': b.id }, h('div.bm-head', h('div', title, sub)), stateLine, bar, nums, more, warn, files, actions);
+    const rows = new Map();
+    let key = '';
+    return { el, update(b) {
+      const up = b.dir === 'up';
+      const who = b.device || (phone ? 'the laptop' : 'a phone');
+      title.textContent = phone ? (up ? 'To the laptop' : 'From the laptop') : (up ? 'From ' + who : 'To ' + who);
+      sub.textContent = b.filesTotal + (b.filesTotal === 1 ? ' file · ' : ' files · ') + B.size(b.total);
+      const note = B.note(b.id), prob = B.problem(b.id);
+      let st = B.STATE_TEXT[b.state] || b.state;
+      if (b.state === 'asking') st = phone ? 'Waiting for you to say yes on the laptop' : 'Waiting for your answer in the Velora window';
+      if (b.state === 'offered') st = phone ? 'The laptop wants to send you ' + b.filesTotal + (b.filesTotal === 1 ? ' file' : ' files') : 'Offered - waiting for the phone to accept';
+      stateLine.textContent = st + (b.msg && b.state !== 'asking' ? ' - ' + b.msg : '') + (note ? ' - ' + note : '');
+      stateLine.dataset.state = b.state;
+      const p = B.pct(b.bytes, b.total);
+      bar.firstChild.style.width = p + '%'; bar.setAttribute('aria-valuenow', String(Math.round(p)));
+      const nothing = b.filesTotal === 0 && b.state === 'done';
+      if (nothing) stateLine.textContent = 'Nothing to send - everything was already on the laptop.';
+      bar.hidden = nothing || ['asking', 'refused', 'offered'].includes(b.state);
+      nums.textContent = bar.hidden ? '' : B.progress(b.bytes, b.total);
+      const bits = [];
+      if (b.state === 'running') { if (b.speed > 0) bits.push(B.speed(b.speed)); const l = B.left(b.eta); if (l) bits.push(l); }
+      if (b.filesTotal > 1 && !['done', 'refused', 'asking', 'offered'].includes(b.state)) bits.push('file ' + Math.min(b.filesTotal, b.filesDone + 1) + ' of ' + b.filesTotal);
+      if (b.state === 'done') bits.push(b.filesTotal + (b.filesTotal === 1 ? ' file' : ' files') + ' · ' + B.size(b.total));
+      more.textContent = nothing ? '' : bits.join(' · ');
+      warn.textContent = prob; warn.hidden = !prob;
+      // the files: always the one moving now; the rest folded in a list when there are several
+      const shown = b.files.filter(f => b.files.length <= 6 || f.i === b.cur || f.state === 'failed' || f.state === 'held' || f.dup);
+      const seen = new Set();
+      for (const f of shown) {
+        seen.add(f.i);
+        let r = rows.get(f.i);
+        if (!r) { r = { el: h('div.bm-file', h('span.bm-fn'), h('span.bm-fs'), h('div.bm-fbar', h('i'))) }; rows.set(f.i, r); files.append(r.el); }
+        const cur = f.have + (f.state === 'sending' || f.state === 'pending' ? f.live : 0);
+        r.el.dataset.state = f.state;
+        r.el.firstChild.textContent = f.name + (f.dup && f.state !== 'done' ? ' (already there)' : '');
+        const sb = r.el.children[1];
+        sb.textContent = f.state === 'done' ? (f.saved && f.saved !== f.name ? 'saved as ' + f.saved : B.size(f.size)) : f.state === 'held' ? 'held on the laptop - needs its owner’s OK'
+          : f.state === 'failed' ? (f.err || 'did not arrive') : f.state === 'skipped' ? 'skipped' : f.state === 'verifying' ? 'checking every byte…' : cur > 0 ? B.progress(cur, f.size) : B.size(f.size);
+        const fb = r.el.lastChild; fb.hidden = !(f.state === 'sending' || f.state === 'pending') || f.size < 1; fb.firstChild.style.width = B.pct(cur, f.size) + '%';
+      }
+      for (const [i, r] of rows) if (!seen.has(i)) { r.el.remove(); rows.delete(i); }
+      files.hidden = !shown.length || ['asking', 'refused'].includes(b.state);
+      // buttons: rebuilt only when what they can do changes
+      const driving = B.driving(b.id);
+      const k = [b.state, b.dir, driving, phone, b.files.some(f => f.state === 'held')].join('|');
+      if (k !== key) { key = k; actions.replaceChildren(...buttonsFor(b, driving)); }
+    } };
+  }
+
+  function buttonsFor(b, driving) {
+    const out = [];
+    const pause = () => h('button.btn.sm', { type: 'button', 'data-act': 'pause', onclick: async () => { await B.pause(b.id); poll(); } }, icon('pause'), 'Pause transfer');
+    const go = () => h('button.btn.primary.sm', { type: 'button', 'data-act': 'resume', onclick: async () => { await B.resume(b.id); poll(); } }, icon('play'), 'Continue');
+    const cancel = (label) => h('button.btn.ghost.sm', { type: 'button', 'data-act': 'cancel', onclick: async () => {
+      if (!await confirm({ title: 'Cancel this transfer?', text: b.dir === 'up' ? 'What already arrived is thrown away on the laptop. Files that are complete stay.' : 'Nothing already saved on the phone is removed.', ok: 'Cancel transfer', cancel: 'Keep going', danger: true })) return;
+      await B.cancel(b.id); B.letGo(b.id); poll();
+    } }, label || 'Cancel');
+    const finished = ['done', 'cancelled', 'failed', 'refused'].includes(b.state);
+    if (b.state === 'running') out.push(pause(), cancel());
+    else if (b.state === 'paused' || b.state === 'interrupted') {
+      if (phone && b.dir === 'up' && !driving) out.push(h('button.btn.primary.sm', { type: 'button', 'data-act': 'again', onclick: () => { again.pendingBatch = b; again.click(); } }, icon('plus'), 'Choose the same files to continue'));
+      else out.push(go());
+      out.push(cancel());
+    }
+    else if (b.state === 'ready' && phone) out.push(h('button.btn.primary.sm', { type: 'button', 'data-act': 'start', onclick: async () => { const r = await B.start(b.id, b.files.filter(f => f.dup).map(f => f.i)); if (!r.ok) toast(r.error, true); poll(); } }, icon('next'), 'Start sending'), cancel());
+    else if (b.state === 'asking') out.push(cancel());
+    else if (b.state === 'offered' && phone) out.push(h('button.btn.primary.sm', { type: 'button', 'data-act': 'accept', onclick: async () => { const r = await B.receive(b); if (!r.ok) toast(r.error, true); poll(); } }, icon('download'), 'Accept - save to Downloads'),
+      h('button.btn.ghost.sm', { type: 'button', onclick: () => { hide(b.id); poll(true); } }, 'Not now'));
+    else if (b.state === 'offered') out.push(cancel('Withdraw the offer'));
+    else if (finished) out.push(h('button.btn.ghost.sm', { type: 'button', 'data-act': 'clear', onclick: async () => { if (phone) hide(b.id); else await B.send('forget', { b: b.id }); B.letGo(b.id); poll(true); } }, icon('close'), phone ? 'Hide' : 'Clear'));
+    return out;
+  }
+
+  /* ----- the parts that change with the status ----- */
+  function drawTop(s) {
+    const on = s && s.enabled;
+    off.hidden = !s || on;
+    if (s && !on) off.replaceChildren(h('h2', 'Beam is off'), h('p.muted', phone ? 'Beam is switched off on the laptop. Switch it on there: Velora → Settings → Beam.'
+      : 'Beam sends any file between a paired phone and this laptop over the phone’s hotspot, with no internet and no cable. Switch it on, choose an Inbox folder, and phones you paired can send files here (you are asked every time).'),
+      phone ? null : h('div.row', { style: { gap: '10px', flexWrap: 'wrap', marginTop: '10px' } },
+        h('button.btn.primary.bm-setup', { type: 'button', onclick: setup }, icon('beam'), 'Set up Beam'),
+        h('a.btn.ghost', { href: '#/settings/beam' }, icon('settings'), 'Beam settings')));
+    hero.hidden = !on;
+    if (!on) return;
+    if (!hero.dataset.built) {
+      hero.dataset.built = '1';
+      if (phone) hero.append(h('h2', 'Send files to the laptop'), h('p.muted', 'Any file - photos, videos, zips, a 10 GB movie. The laptop asks its owner once, then everything goes straight into its Inbox, checked byte by byte.'),
+        h('div.row', { style: { gap: '10px', flexWrap: 'wrap' } }, h('button.btn.primary.bm-send', { type: 'button', onclick: () => input.click() }, icon('export'), 'Choose files to send'),
+          h('button.btn.ghost', { type: 'button', onclick: runSpeed }, icon('wifi'), 'Check link speed')), input, again);
+      else hero.append(h('h2', 'Send files to a phone'), h('p.muted.bm-inbox'), h('div.row', { style: { gap: '10px', flexWrap: 'wrap' } },
+        h('button.btn.primary.bm-send', { type: 'button', onclick: pick }, icon('export'), 'Choose files to send…'),
+        h('button.btn.bm-open', { type: 'button', onclick: openInbox }, icon('folder'), 'Open the Inbox'),
+        h('a.btn.ghost', { href: '#/settings/beam' }, icon('settings'), 'Beam settings')));
+    }
+    if (!phone) hero.querySelector('.bm-inbox').textContent = 'Files from phones are saved in the Inbox: ' + (s.inbox || '(not chosen yet)') + (s.gentle ? ' · Gentle mode is on (speed is capped).' : '');
+    net.textContent = (s.wifi ? 'This laptop’s Wi-Fi: ' + B.bandText(s.wifi) + '.' : '') + (s.wifi && s.wifi.band === '2.4 GHz' ? ' 2.4 GHz is slower - switch the phone’s hotspot to 5 GHz for big files.' : '');
+  }
+
+  function drawList(s) {
+    const bs = (s.batches || []).filter(b => !(phone && hidden.has(b.id)));
+    const offered = phone ? bs.filter(b => b.dir === 'down' && b.state === 'offered') : [];
+    const rest = bs.filter(b => !offered.includes(b));
+    for (const [id, c] of state.cards) if (!bs.some(b => b.id === id)) { c.el.remove(); state.cards.delete(id); }
+    for (const b of bs) {
+      let c = state.cards.get(b.id);
+      if (!c) { c = cardFor(b); state.cards.set(b.id, c); }
+      const host = offered.includes(b) ? offers : list;
+      if (c.el.parentNode !== host) host.append(c.el);
+      c.update(b);
+    }
+    // newest first (the status lists them that way); cards are only moved when the order really differs
+    const want = rest.map(b => b.id), have = [...list.children].map(e => e.dataset.batch);
+    if (want.join() !== have.join()) for (const id of want) list.append(state.cards.get(id).el);
+    empty.hidden = bs.length > 0;
+  }
+
+  function drawHeld(s) {
+    const held = s.held || [];
+    heldBox.hidden = !held.length;
+    if (!held.length) return;
+    heldBox.replaceChildren(h('h2', 'Program files held aside'),
+      h('p.muted.small', 'These look like programs or scripts. Beam keeps them in a separate folder (“Held by Velora”) and does NOT put them in the Inbox until you say so. Release one only if you know exactly what it is.'),
+      ...held.map(f => h('div.bm-heldrow', h('div', h('b', f.name), h('span.muted.small', ' ' + B.size(f.size))),
+        h('div.row', { style: { gap: '8px' } },
+          h('button.btn.sm', { type: 'button', 'data-release': f.name, onclick: async () => {
+            if (!await confirm({ title: 'Release “' + f.name + '”?', text: 'It will be moved into the Inbox. Do not open it unless you trust where it came from.', ok: 'Release', danger: true, twoStep: true })) return;
+            const r = await B.send('release', { name: f.name }); if (!r.ok) toast(r.data.error || 'Could not release it.', true); else toast('Moved to the Inbox.'); poll(true);
+          } }, 'Release'),
+          h('button.btn.ghost.sm', { type: 'button', 'data-discard': f.name, onclick: async () => {
+            if (!await confirm({ title: 'Delete “' + f.name + '”?', text: 'It is deleted from this laptop.', ok: 'Delete', danger: true })) return;
+            const r = await B.send('discard', { name: f.name }); if (!r.ok) toast(r.data.error || 'Could not delete it.', true); poll(true);
+          } }, icon('trash'), 'Delete')))));
+  }
+
+  let histKey = '';
+  async function drawHistory(s) {
+    if (phone) return;
+    const done = (s.batches || []).filter(b => ['done', 'failed', 'cancelled'].includes(b.state)).length;
+    const k = done + ':' + (s.batches || []).length;
+    if (k === histKey && state.history) return;
+    histKey = k;
+    let d; try { d = await get('/api/v1/beam/history'); } catch { return; }
+    state.history = d;
+    const items = d.items || [];
+    histBox.hidden = !items.length;
+    if (!items.length) return;
+    histBox.replaceChildren(h('div.bm-histhead', h('h2', 'History'), h('button.btn.ghost.sm', { type: 'button', onclick: async () => { await B.send('clear-history'); histKey = ''; state.history = null; poll(true); } }, icon('trash'), 'Clear history')),
+      h('p.muted.small', 'The last ' + items.length + ' files. This list stays on this laptop; the activity log only ever records counts, never names.'),
+      h('div.bm-hist', items.slice(0, 40).map(i => h('div.bm-histrow', { 'data-result': i.result },
+        icon(i.dir === 'up' ? 'download' : 'export'), h('span.bm-hn', i.name), h('span.muted.small', i.device + ' · ' + B.size(i.size) + (i.speed > 0 ? ' · ' + B.speed(i.speed) : '')),
+        h('span.pill' + (i.result === 'done' ? '.locked' : '.out'), i.result === 'done' ? 'Done' : i.result === 'held' ? 'Held' : i.result === 'cancelled' ? 'Cancelled' : 'Failed'),
+        h('span.muted.small', new Date(i.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))))));
+  }
+
+  async function runSpeed() {
+    speedBox.hidden = false;
+    speedBox.replaceChildren(h('h2', 'Link speed'), h('p.muted', 'Measuring…'));
+    try {
+      const r = await B.speedCheck(t => speedBox.replaceChildren(h('h2', 'Link speed'), h('p.muted', t)));
+      speedBox.replaceChildren(h('h2', 'Link speed'),
+        h('div.bm-speedgrid', h('div', h('small', 'Laptop → phone'), h('b', r.down.toFixed(1) + ' MB/s')), h('div', h('small', 'Phone → laptop'), h('b', r.up.toFixed(1) + ' MB/s'))),
+        h('p.muted.small', 'A real transfer is a little slower than this check. Nothing was saved anywhere. If it is low, switch the phone’s hotspot to 5 GHz and keep the phone close to the laptop.'));
+    } catch (e) { speedBox.replaceChildren(h('h2', 'Link speed'), h('p.muted', e.message || 'The check did not work.')); }
+  }
+
+  /* ----- polling ----- */
+  let stop = () => { };
+  function apply(s, err) {
+    if (!s) { if (err && err.status === 401) return; return; }
+    state.s = s;
+    drawTop(s); if (s.enabled) { drawList(s); drawHeld(s); drawHistory(s); }
+    else { list.replaceChildren(); offers.replaceChildren(); state.cards.clear(); heldBox.hidden = true; histBox.hidden = true; empty.hidden = true; }
+  }
+  function poll() { stop(); stop = B.watch(apply); }
+  poll();
+  onLeave(() => stop());
+
+  return h('div.page.bm-page',
+    h('header.page-head', h('div', h('div.kicker', 'Beam'), h('h1', 'Beam'),
+      h('p.sub', phone ? 'Send any file to the laptop, or take files the laptop sends you - over your own hotspot, no internet.' : 'Send any file between a paired phone and this laptop - over the phone’s hotspot, no internet, no cable.'))),
+    off, hero, net, offers, list, empty, speedBox, heldBox, histBox);
+}

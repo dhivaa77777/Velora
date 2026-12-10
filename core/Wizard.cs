@@ -144,7 +144,7 @@ namespace SecureFolder
                     }
                 }
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Wizard", dx); }
         }
 
         /// <summary>The Velora mark (brand\png\icon-96.png) on its glow; the shield glyph if the brand file is missing.</summary>
@@ -161,7 +161,7 @@ namespace SecureFolder
                     return new MarkHalo(pb);
                 }
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Wizard", dx); }
             Label ic = new Label();
             ic.Text = Glyph.Shield; ic.Font = Theme.Icon; ic.ForeColor = Theme.Accent; ic.AutoSize = true; ic.BackColor = Color.Transparent;
             return ic;
@@ -228,6 +228,13 @@ namespace SecureFolder
             pwBox.Box.TextChanged += update; confirmBox.Box.TextChanged += update;
             Label rule = AddText("8+ characters with letters and numbers. Longer is stronger - a short sentence works well.", true);
             rule.ForeColor = Theme.Muted; rule.Margin = new Padding(0, 8, 0, 6);
+            if (ProtectOptions.On("pwsuggest"))                                  // 6.0 (WP-07): a random multi-word password, shown once, typed into both boxes
+                AddLink("Suggest a strong password").LinkClicked += (s, e) =>
+                {
+                    string sug = ProtectOptions.Suggest();
+                    pwBox.Box.Text = sug; confirmBox.Box.Text = sug;
+                    MessageBox.Show(this, "Suggested password:" + Environment.NewLine + Environment.NewLine + sug + Environment.NewLine + Environment.NewLine + "It is already in both boxes. Write it down somewhere safe (not on this PC): Velora cannot show it again.", "Velora - Suggested password");
+                };
         }
 
         private void BuildGalleryPage(FlowLayoutPanel p)

@@ -77,6 +77,27 @@ namespace SecureFolder
             return r;
         }
 
+        /// <summary>6.0 WP-04: "Check vault" - after the Open password, the vault of this locked folder is verified (nothing is changed). Data: {"lines":[{"s":"ok|warn|bad","t":text}]}.</summary>
+        public static ActionResult Check(IWin32Window owner, FolderInfo f)
+        {
+            string pw = Auth(owner, f, "Enter the Open password to check this folder's vault. Nothing will be changed.");
+            if (pw == null) return ActionResult.Cancelled();
+            string[] lines;
+            try { lines = Helper.Call("CHECKVAULT", f.FolderPath, pw); }
+            catch (Exception ex) { return ActionResult.Error(ex.Message); }
+            StringBuilder sb = new StringBuilder("{\"lines\":[");
+            for (int i = 0; i < lines.Length; i++)
+            {
+                int bar = lines[i].IndexOf('|');
+                string s = bar > 0 ? lines[i].Substring(0, bar) : "ok", t = bar > 0 ? lines[i].Substring(bar + 1) : lines[i];
+                if (i > 0) sb.Append(',');
+                sb.Append("{\"s\":").Append(Http.Json(s)).Append(",\"t\":").Append(Http.Json(t)).Append('}');
+            }
+            ActionResult r = ActionResult.Done();
+            r.Data = sb.Append("]}").ToString();
+            return r;
+        }
+
         /// <summary>The helper's log lines -> {"integrity":"OK"|"BROKEN"|..., "why":..., "entries":[{t, when, folder, text, detail, kind}]} (newest first).</summary>
         public static string ActivityJson(string[] lines)
         {
@@ -91,7 +112,7 @@ namespace SecureFolder
                 DateTime t; long ms = 0;
                 if (DateTime.TryParse(q[0], out t)) ms = (t.ToUniversalTime().Ticks - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks) / TimeSpan.TicksPerMillisecond;
                 string detail = "";
-                if (q.Length > 3 && q[3].Length > 0) { try { detail = Encoding.UTF8.GetString(Convert.FromBase64String(q[3])); } catch { } }
+                if (q.Length > 3 && q[3].Length > 0) { try { detail = Encoding.UTF8.GetString(Convert.FromBase64String(q[3])); } catch (System.Exception dx) { Diag.Note("VaultActions", dx); } }
                 if (!first) sb.Append(','); first = false;
                 sb.Append("{\"t\":").Append(ms).Append(",\"when\":").Append(Http.Json(q[0]))
                   .Append(",\"folder\":").Append(Http.Json(q[1] == "-" ? "" : q[1]))

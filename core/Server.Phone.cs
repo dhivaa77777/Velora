@@ -114,7 +114,7 @@ namespace SecureFolder
                         on ? "The paired phone \"" + pname + "\" can now open the folders shared with phones by typing their password on the phone itself (not only on this PC). It was switched on here, in Velora on this PC."
                            : "The paired phone \"" + pname + "\" can no longer type a folder's password on the phone; opening a folder from it is asked on this PC again.");
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("Server.Phone", dx); }
                 Http.JsonReply(s, r, 200, "{\"ok\":true}", keep); Changed(); return;
             }
             if (p == "/phone/private")
@@ -131,7 +131,7 @@ namespace SecureFolder
                         "The network \"" + net + "\" was marked Private in Windows from Velora's Devices page, so phones can connect on it." +
                         (trusted != null ? " Its name (\"" + trusted + "\") is now trusted: Velora marks it Private by itself whenever it appears. Remove it in Devices to stop that." : ""));
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("Server.Phone", dx); }
                 Http.JsonReply(s, r, 200, "{\"ok\":true}", keep); Changed(); return;
             }
             if (p == "/phone/trust")
@@ -139,10 +139,11 @@ namespace SecureFolder
                 string net = Http.Arg(r, "name"); bool on = Http.Arg(r, "on") == "1";
                 string stored = a.SetTrustedHotspot(net, on);
                 if (stored == null) { Http.JsonReply(s, r, 400, "{\"error\":\"Bad request.\"}", keep); return; }
-                try { host.Note(on ? "Hotspot trusted" : "Hotspot no longer trusted", on ? "Velora marks the hotspot \"" + stored + "\" Private by itself whenever it appears." : "The hotspot \"" + stored + "\" is no longer marked Private by itself."); } catch { }
+                try { host.Note(on ? "Hotspot trusted" : "Hotspot no longer trusted", on ? "Velora marks the hotspot \"" + stored + "\" Private by itself whenever it appears." : "The hotspot \"" + stored + "\" is no longer marked Private by itself."); } catch (System.Exception dx) { Diag.Note("Server.Phone", dx); }
                 Http.JsonReply(s, r, 200, "{\"ok\":true}", keep); Changed(); return;
             }
             if (p == "/phone/enable") { a.Enabled = Http.Arg(r, "on") == "1"; Http.JsonReply(s, r, 200, "{\"ok\":true}", keep); Changed(); return; }
+            if (p == "/phone/removeall") { int n = a.RemoveAll(); Http.JsonReply(s, r, 200, "{\"ok\":true,\"n\":" + n + "}", keep); Changed(); return; }
             if (p == "/phone/remove") { bool ok = a.Remove(Http.Arg(r, "id")); Http.JsonReply(s, r, 200, "{\"ok\":" + (ok ? "true" : "false") + "}", keep); Changed(); return; }
             if (p == "/phone/pair")
             {

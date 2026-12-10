@@ -94,7 +94,7 @@ namespace SecureFolder
             int n = 0;
             try
             {
-                foreach (string f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                foreach (string f in Safety.SafeFiles(dir))
                 {
                     if (Array.IndexOf(MuseDoor.Exts, Path.GetExtension(f).ToLowerInvariant()) < 0) continue;
                     if (f.IndexOf("\\.", dir.Length, StringComparison.Ordinal) >= 0) continue;   // hidden (dot) folders and Velora's own .velora

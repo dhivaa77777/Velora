@@ -2,17 +2,19 @@
    the file's), newest first, with a year rail to jump. Months fill in as you scroll. */
 import { h, icon } from '../core/dom.js';
 import { onLeave } from '../core/router.js';
-import { S, isFav, tierFor, noSheets } from './lib.js';
+import { S, isFav, tierFor, noSheets, visible } from './lib.js';
+import { dateOf } from './marks.js';
 import { img, reveal, count } from './fx.js';
 import { peekable } from './touch.js';
 
 export function page(root, _arg, ctx) {
-  const all = noSheets(S.muses.flatMap(m => m.photos)).filter(p => p.t).sort((a, b) => b.t - a.t);
+  // 6.0: follows the filters / tucked-away shelf (visible) and a corrected date (dateOf); with no marks both are exactly the old behaviour
+  const all = noSheets(S.muses.flatMap(m => m.photos)).filter(p => visible(p) && dateOf(p)).sort((a, b) => dateOf(b) - dateOf(a));
   ctx.list = all;
   if (!all.length) { root.append(h('section.card.empty', h('h2', 'No dates yet'))); return; }
   const months = [];
   for (const p of all) {
-    const d = new Date(p.t), key = d.getFullYear() * 100 + d.getMonth();
+    const d = new Date(dateOf(p)), key = d.getFullYear() * 100 + d.getMonth();
     if (!months.length || months[months.length - 1].key !== key) months.push({ key, year: d.getFullYear(), label: d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }), photos: [] });
     months[months.length - 1].photos.push(p);
   }

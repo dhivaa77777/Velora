@@ -47,7 +47,7 @@ namespace SecureFolder
             int index;
             lock (sync) { if (!publicIdx.TryGetValue(name ?? "", out index)) return "That network is not listed as Public any more."; }
             string err = Helper.Try("NETPRIVATE", index.ToString(), name);
-            if (err == null) { try { Refresh(); } catch { } }
+            if (err == null) { try { Refresh(); } catch (System.Exception dx) { Diag.Note("PhoneServer", dx); } }
             return err;
         }
 
@@ -88,7 +88,7 @@ namespace SecureFolder
             lock (sync)
             {
                 foreach (string a in new List<string>(listeners.Keys))
-                    if (!want.Contains(a)) { try { listeners[a].Stop(); } catch { } listeners.Remove(a); }
+                    if (!want.Contains(a)) { try { listeners[a].Stop(); } catch (System.Exception dx) { Diag.Note("PhoneServer", dx); } listeners.Remove(a); }
                 foreach (string a in want)
                 {
                     if (listeners.ContainsKey(a)) continue;
@@ -146,7 +146,7 @@ namespace SecureFolder
             {
                 if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
                 IPv4InterfaceProperties v4 = null;
-                try { v4 = ni.GetIPProperties().GetIPv4Properties(); } catch { }
+                try { v4 = ni.GetIPProperties().GetIPv4Properties(); } catch (System.Exception dx) { Diag.Note("PhoneServer", dx); }
                 if (v4 == null) continue;
                 string profile; names.TryGetValue(v4.Index, out profile);
                 // the college network (a blocked network, under any name) is never used, even when Windows calls it Private
@@ -171,7 +171,7 @@ namespace SecureFolder
                 try { c = l.AcceptTcpClient(); }
                 catch { return; }                                          // stopped
                 // 4.5.1: at most 48 phone connections at once (a flood from one hotspot cannot starve the laptop)
-                if (Interlocked.Increment(ref open) > MaxOpen) { Interlocked.Decrement(ref open); try { c.Close(); } catch { } continue; }
+                if (Interlocked.Increment(ref open) > MaxOpen) { Interlocked.Decrement(ref open); try { c.Close(); } catch (System.Exception dx) { Diag.Note("PhoneServer", dx); } continue; }
                 ThreadPool.QueueUserWorkItem(_ => { try { Serve(c, address); } finally { Interlocked.Decrement(ref open); } });
             }
         }
@@ -186,6 +186,9 @@ namespace SecureFolder
                 try
                 {
                     c.ReceiveTimeout = 20000; c.SendTimeout = 30000; c.NoDelay = true;
+                    string ra = null; try { ra = ((IPEndPoint)c.Client.RemoteEndPoint).Address.ToString(); } catch (System.Exception dx) { Diag.Note("PhoneServer", dx); }
+                    PhoneAccess.RemoteNow = ra;
+                    if (access.IsLockedOut(ra)) return;                    // 6.1 (WP-17): a paused address is refused before the handshake
                     using (SslStream ssl = new SslStream(c.GetStream(), false))
                     {
                         ssl.AuthenticateAsServer(access.ServerCertificate(address), false, SslProtocols.None /* Windows picks: TLS 1.2 / 1.3 */, false);
@@ -201,7 +204,7 @@ namespace SecureFolder
         public void Dispose()
         {
             closed = true;
-            lock (sync) { foreach (TcpListener l in listeners.Values) try { l.Stop(); } catch { } listeners.Clear(); }
+            lock (sync) { foreach (TcpListener l in listeners.Values) try { l.Stop(); } catch (System.Exception dx) { Diag.Note("PhoneServer", dx); } listeners.Clear(); }
         }
     }
 }

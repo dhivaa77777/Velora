@@ -58,9 +58,9 @@ namespace SecureFolder
                         FileSystemRights.ListDirectory, InheritanceFlags.None, PropagationFlags.None, AccessControlType.Deny));
                     Directory.SetAccessControl(dir, ds);
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("Holding", dx); }
             }
-            try { new DirectoryInfo(dir).Attributes = FileAttributes.Directory | FileAttributes.Hidden | FileAttributes.System | FileAttributes.NotContentIndexed; } catch { }
+            try { new DirectoryInfo(dir).Attributes = FileAttributes.Directory | FileAttributes.Hidden | FileAttributes.System | FileAttributes.NotContentIndexed; } catch (System.Exception dx) { Diag.Note("Holding", dx); }
         }
 
         private void Load()
@@ -79,7 +79,7 @@ namespace SecureFolder
                 foreach (string id in new List<string>(map.Keys))
                     if (!File.Exists(Path.Combine(dir, id)) && !Directory.Exists(Path.Combine(dir, id))) map.Remove(id);
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Holding", dx); }
         }
 
         private void Save()
@@ -94,7 +94,7 @@ namespace SecureFolder
             string tmp = mapPath + ".tmp";
             File.WriteAllText(tmp, sb.ToString(), Encoding.UTF8);
             if (File.Exists(mapPath)) File.Replace(tmp, mapPath, null, true); else File.Move(tmp, mapPath);
-            try { File.SetAttributes(mapPath, FileAttributes.Hidden | FileAttributes.System); } catch { }
+            try { File.SetAttributes(mapPath, FileAttributes.Hidden | FileAttributes.System); } catch (System.Exception dx) { Diag.Note("Holding", dx); }
         }
 
         /// <summary>Items currently held: id -> original path.</summary>
@@ -140,7 +140,7 @@ namespace SecureFolder
                 catch
                 {
                     map.Remove(id);
-                    try { Save(); } catch { }
+                    try { Save(); } catch (System.Exception dx) { Diag.Note("Holding", dx); }
                     return null;
                 }
             }
@@ -185,7 +185,7 @@ namespace SecureFolder
         /// </summary>
         public void Delete(string id)
         {
-            try { Release(id); } catch { }
+            try { Release(id); } catch (System.Exception dx) { Diag.Note("Holding", dx); }
         }
 
         public static string UniquePath(string path)
@@ -237,7 +237,7 @@ namespace SecureFolder
                     }
                 }
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Holding", dx); }
             lock (cache)
             {
                 if (cache.Count > 2000) cache.Clear();

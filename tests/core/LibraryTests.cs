@@ -127,6 +127,71 @@ namespace VeloraTests
             }
         }
 
+        /// <summary>6.0 marks end to end: a mark is saved in the folder's marks.txt, comes back in the library, bad values are refused, "forget" clears.</summary>
+        public static void Test_Marks_SavedReturnedRefused_AndForgotten()
+        {
+            string[] keys; string f = Gallery(out keys);
+            using (VeloraServer s = ServerTests.NewServer(new ServerTests.FakeHost()))
+            {
+                string c = ServerTests.WindowSession(s);
+                MuseDoor d; Library(s, f, c, out d);
+                string k = keys[0];
+                Func<string, int> post = q => ServerTests.Call(s, "POST", "/api/marks?" + q, c, true).Code;
+                Runner.Equal(200, post("keys=" + k + "&kind=r&value=4&on=1"), "a rating is saved");
+                Runner.Equal(200, post("keys=" + k + "&kind=l&value=red&on=1"), "a colour label is saved");
+                Runner.Equal(200, post("keys=" + k + "&kind=t&value=trip&on=1"), "a tag is saved");
+                string lib = ServerTests.Call(s, "GET", "/api/library", c, false).Body;
+                Runner.True(lib.Contains("\"" + k + "\",\"r\",\"4\"") && lib.Contains("\"" + k + "\",\"l\",\"red\"") && lib.Contains("\"" + k + "\",\"t\",\"trip\""), "all three come back in the library: " + (lib.IndexOf("\"marks\"") < 0 ? "no marks field at all" : lib.Substring(lib.IndexOf("\"marks\""), Math.Min(160, lib.Length - lib.IndexOf("\"marks\"")))));
+                string file = Path.Combine(f, LibraryStore.DirName, "marks.txt");
+                Runner.True(File.Exists(file) && File.ReadAllText(file).Contains(k + "	r	4"), "they are kept in the folder's own marks file, one line each");
+                Runner.Equal(400, post("keys=" + k + "&kind=r&value=9&on=1"), "a rating of 9 is refused");
+                Runner.Equal(200, post("keys=" + k + "&kind=b&value=Trip%202025&on=1"), "a board name is saved (6.1)");
+                Runner.Equal(200, post("keys=" + k + "&kind=b&value=Best%20of&on=1"), "a photo can be on two boards");
+                Runner.Equal(400, post("keys=" + k + "&kind=b&value=a%7Cb&on=1"), "a board name with a bar is refused");
+                lib = ServerTests.Call(s, "GET", "/api/library", c, false).Body;
+                Runner.True(lib.Contains("\"" + k + "\",\"b\",\"Trip 2025\"") && lib.Contains("\"" + k + "\",\"b\",\"Best of\""), "both boards come back in the library");
+                Runner.Equal(200, post("keys=" + k + "&kind=b&value=Trip%202025&on=0"), "a photo leaves one board");
+                lib = ServerTests.Call(s, "GET", "/api/library", c, false).Body;
+                Runner.True(!lib.Contains("\"Trip 2025\"") && lib.Contains("\"Best of\""), "only that board is gone");
+                Runner.Equal(200, post("keys=" + k + "&kind=b&value=Best%20of&on=0"), "and the second");
+                Runner.Equal(400, post("keys=" + k + "&kind=zz&value=1&on=1"), "an unknown kind is refused");
+                Runner.Equal(400, post("keys=nothex&kind=r&value=3&on=1"), "a bad photo key is refused");
+                Runner.Equal(200, post("keys=" + k + "&kind=r&value=4&on=0"), "a mark can be taken off");
+                lib = ServerTests.Call(s, "GET", "/api/library", c, false).Body;
+                Runner.True(!lib.Contains("\"" + k + "\",\"r\",\"4\""), "and it is gone from the library");
+                var dh = ServerTests.Call(s, "GET", "/api/datehints", c, false);
+                Runner.True(dh.Code == 200 && dh.Body.Contains("\"hints\":[") && dh.Body.Contains("\"untrusted\":"), "the date detective answers with guesses, never file names");
+                Runner.True(!dh.Body.Contains(".jpg") && !dh.Body.Contains(f.Replace("\\", "\\\\")), "no file name or path reaches the page");
+                Runner.Equal(200, post("keys=" + k + "&kind=v&value=20000&on=1"), "a viewed day is saved");
+                Runner.Equal(200, post("kind=v&forget=1"), "forget what I viewed");
+                lib = ServerTests.Call(s, "GET", "/api/library", c, false).Body;
+                Runner.True(!lib.Contains("\"" + k + "\",\"v\""), "the view history is cleared");
+                Runner.True(lib.Contains("\"" + k + "\",\"l\",\"red\""), "the other marks stay");
+                try { d.Dispose(); } catch { }
+            }
+        }
+
+        /// <summary>6.2 Cast to laptop: the laptop's window reads an empty cast, cannot cast to itself, and a made-up key or a wrong request leaves nothing behind. (A phone's cast is tried end to end in the UI tests.)</summary>
+        public static void Test_Cast_LaptopReadsNothing_CannotCastToItself_BadKeysRefused()
+        {
+            string[] keys; string f = Gallery(out keys);
+            using (VeloraServer s = ServerTests.NewServer(new ServerTests.FakeHost()))
+            {
+                string c = ServerTests.WindowSession(s);
+                MuseDoor d; Library(s, f, c, out d);
+                var g = ServerTests.Call(s, "GET", "/api/cast", c, false);
+                Runner.True(g.Code == 200 && g.Body.Contains("\"n\":0") && g.Body.Contains("\"key\":\"\""), "nothing was cast yet: " + g.Body);
+                Runner.Equal(403, ServerTests.Call(s, "POST", "/api/cast?key=" + keys[0], c, true).Code, "the laptop itself cannot cast (only a paired phone can)");
+                Runner.True(ServerTests.Call(s, "POST", "/api/cast?key=zzzzzzzzzzzz", c, true).Code >= 400, "a made-up key is refused");
+                Runner.True(ServerTests.Call(s, "POST", "/api/cast", c, true).Code >= 400, "no key is refused");
+                g = ServerTests.Call(s, "GET", "/api/cast", c, false);
+                Runner.True(g.Body.Contains("\"n\":0"), "refused casts leave nothing behind");
+                int nosession = ServerTests.Call(s, "POST", "/api/cast?key=" + keys[0], null, true).Code;
+                Runner.True(nosession == 401 || nosession == 403, "without the window's session the door says no (" + nosession + ")");
+                try { d.Dispose(); } catch { }
+            }
+        }
+
         public static void Test_CopyPack_OldCacheFiles_MoveIn()
         {
             string f = Runner.NewFolder("packold");

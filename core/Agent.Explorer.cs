@@ -126,7 +126,7 @@ namespace SecureFolder
                     }
                     Post(() => g.SeenAlerts = 0);
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("Agent.Explorer", dx); }
                 return null;
             }
             catch (HelperError e) { Post(RefreshSoon); return e.Message; }
@@ -139,7 +139,7 @@ namespace SecureFolder
             CloseBrowser(g);                                   // a locked folder cannot stay open in the browser
             g.BrowseWanted = false;
             if (museFolder == g) CloseMuse("The folder was locked (left, Lock now, auto-lock, Win+L, sleep or the panic key).");   // ...nor in Muse
-            if (g.Paste != null) { try { g.Paste.HoldNow(); } catch { } }   // nothing unapproved may be locked in
+            if (g.Paste != null) { try { g.Paste.HoldNow(); } catch (System.Exception dx) { Diag.Note("Agent.Explorer", dx); } }   // nothing unapproved may be locked in
             try
             {
                 string[] failed = Helper.Call("LOCK", g.Root);

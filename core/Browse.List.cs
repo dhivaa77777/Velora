@@ -174,13 +174,13 @@ namespace SecureFolder
                                 if (isDir) { e.Modified = Directory.GetLastWriteTime(p); e.Created = Directory.GetCreationTime(p); }
                                 else { FileInfo fi = new FileInfo(p); e.Size = fi.Length; e.Modified = fi.LastWriteTime; e.Created = fi.CreationTime; }
                             }
-                            catch { }
+                            catch (System.Exception dx) { Diag.Note("Browse.List", dx); }
                             batch.Add(e);
                             if (++found >= MaxResults) { capped = true; break; }
                             if (batch.Count >= 300 || flush.ElapsedMilliseconds > 250) { Deliver(id, batch, false, found, folders, false, q); batch = new List<Entry>(); flush.Restart(); }
                         }
                     }
-                    catch { }
+                    catch (System.Exception dx) { Diag.Note("Browse.List", dx); }
                 }
                 Deliver(id, batch, true, found, folders, capped, q);
             });
@@ -222,7 +222,7 @@ namespace SecureFolder
                     UpdateButtons();
                 }));
             }
-            catch { }   // window closed meanwhile
+            catch (System.Exception dx) { Diag.Note("Browse.List", dx); }   // window closed meanwhile
         }
 
         /// <summary>One row, with a cell for each column that is switched on (in column order).</summary>

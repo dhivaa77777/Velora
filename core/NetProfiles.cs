@@ -58,7 +58,7 @@ namespace SecureFolder
 
         private static bool IsPrivateNow(int interfaceIndex)
         {
-            try { foreach (Profile p in ListReal()) if (p.Index == interfaceIndex) return p.Category == 1; } catch { }
+            try { foreach (Profile p in ListReal()) if (p.Index == interfaceIndex) return p.Category == 1; } catch (System.Exception dx) { Diag.Note("NetProfiles", dx); }
             return false;
         }
 
@@ -69,7 +69,7 @@ namespace SecureFolder
             {
                 if (ni.OperationalStatus != OperationalStatus.Up || ni.NetworkInterfaceType == NetworkInterfaceType.Loopback) continue;
                 IPv4InterfaceProperties v4 = null;
-                try { v4 = ni.GetIPProperties().GetIPv4Properties(); } catch { }
+                try { v4 = ni.GetIPProperties().GetIPv4Properties(); } catch (System.Exception dx) { Diag.Note("NetProfiles", dx); }
                 if (v4 == null || v4.Index != interfaceIndex) continue;
                 if (NetGuard.IsBlocked(ni, profileName, NetGuard.Extra())) return "Velora never opens the phone door on that network.";
                 foreach (UnicastIPAddressInformation ip in ni.GetIPProperties().UnicastAddresses)

@@ -248,7 +248,8 @@ namespace SecureFolder
             b[0].Enabled = false;
             ok.CheckedChanged += (s, e) => b[0].Enabled = ok.Checked;
             b[0].Click += (s, e) => { saved = true; Close(); };
-            b[1].Click += (s, e) => { try { Clipboard.SetText(code); b[1].Text = "Copied"; } catch { } };
+            b[1].Click += (s, e) => { try { ProtectOptions.CopyCode(code); b[1].Text = "Copied"; } catch (System.Exception dx) { Diag.Note("Forms.Velora", dx); } };
+            ProtectOptions.GuardWindow(this);                                   // 6.0: kept out of screenshots and screen sharing (Settings > More protection)
             b[2].Click += (s, e) =>
             {
                 using (SaveFileDialog d = new SaveFileDialog())

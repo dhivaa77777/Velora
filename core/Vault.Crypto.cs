@@ -21,8 +21,10 @@ namespace SecureFolder
                     if (f.Length < Magic.Length + 16 + 32) return false;
                     byte[] h = new byte[Magic.Length];
                     f.Read(h, 0, h.Length);
-                    for (int i = 0; i < h.Length; i++) if (h[i] != Magic[i]) return false;
-                    return true;
+                    bool one = true;
+                    for (int i = 0; i < h.Length; i++) if (h[i] != Magic[i]) { one = false; break; }
+                    if (one) return true;
+                    return SameBytes(h, Magic2) && f.Length >= V2Head + 32 + 16 + 32;       // 6.1 (Phase F): the newer format counts as encrypted too
                 }
             }
             catch { return false; }
@@ -97,6 +99,7 @@ namespace SecureFolder
         /// <summary>True when the file's authentication tag checks out with this key (reads only, changes nothing).</summary>
         private static bool KeyMatches(string path, byte[] dek)
         {
+            if (FormatOf(path) == 2) return KeyMatches2(path, dek);       // 6.1 (Phase F)
             try
             {
                 byte[] enc, macKey; Keys(dek, out enc, out macKey);
@@ -116,6 +119,7 @@ namespace SecureFolder
 
         private static void DecryptFile(string path, byte[] dek)
         {
+            if (FormatOf(path) == 2) { DecryptFile2(path, dek); return; }   // 6.1 (Phase F): the newer format is verified piece by piece
             FileInfo fi = new FileInfo(path);
             string tmp = path + ".sfenc-tmp";
             byte[] enc, macKey; Keys(dek, out enc, out macKey);
@@ -200,7 +204,7 @@ namespace SecureFolder
                 catch (System.Security.Cryptography.CryptographicException)
                 {
                     // Damaged or tampered: keep it (still encrypted) under a clear name instead of blocking every other file.
-                    try { File.Move(p, p + ".damaged"); } catch { }
+                    try { File.Move(p, p + ".damaged"); } catch (System.Exception dx) { Diag.Note("Vault.Crypto", dx); }
                     lock (damagedLock) Damaged.Add(Path.GetFileName(p));
                 }
                 catch (IOException) { }
@@ -246,7 +250,7 @@ namespace SecureFolder
                         else { files++; bytes += new FileInfo(e).Length; }
                     }
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("Vault.Crypto", dx); }
             }
         }
 

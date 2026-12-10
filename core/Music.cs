@@ -55,10 +55,10 @@ namespace SecureFolder
                 {
                     string line = raw.Trim().Trim('"');
                     if (line.Length == 0 || line[0] == '#') continue;
-                    try { string full = System.IO.Path.GetFullPath(line); if (!list.Contains(full, StringComparer.OrdinalIgnoreCase)) list.Add(full); } catch { }
+                    try { string full = System.IO.Path.GetFullPath(line); if (!list.Contains(full, StringComparer.OrdinalIgnoreCase)) list.Add(full); } catch (System.Exception dx) { Diag.Note("Music", dx); }
                 }
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Music", dx); }
             return list;
         }
 
@@ -125,7 +125,7 @@ namespace SecureFolder
             lock (sync)
             {
                 string stamp = "";
-                try { stamp = File.Exists(file) ? File.GetLastWriteTimeUtc(file).Ticks.ToString() : "none"; } catch { }
+                try { stamp = File.Exists(file) ? File.GetLastWriteTimeUtc(file).Ticks.ToString() : "none"; } catch (System.Exception dx) { Diag.Note("Music", dx); }
                 if (DateTime.UtcNow - scanned > TimeSpan.FromSeconds(20) || stamp != scannedStamp) Scan(stamp);
                 problems = new List<string>(notes);
                 return new List<MusicTrack>(tracks);
@@ -186,7 +186,7 @@ namespace SecureFolder
             {
                 try { if ((new DirectoryInfo(d).Attributes & FileAttributes.ReparsePoint) != 0) continue; } catch { continue; }
                 if (IsProtected(d)) continue;
-                try { Walk(root, d, depth + 1, into); } catch { }
+                try { Walk(root, d, depth + 1, into); } catch (System.Exception dx) { Diag.Note("Music", dx); }
             }
         }
 

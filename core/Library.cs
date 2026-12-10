@@ -14,7 +14,7 @@ using System.Text;
 
 namespace SecureFolder
 {
-    internal sealed class LibraryStore
+    internal sealed partial class LibraryStore
     {
         public const string DirName = ".velora";
         private const int Format = 1;
@@ -26,6 +26,7 @@ namespace SecureFolder
             public long Taken;                   // ms since 1970 (EXIF date taken, else the file's date)
             public string Color = "";            // "#rrggbb" average colour, "" = not measured yet
             public ulong Hash; public bool HasHash;   // 64-bit difference hash (finds duplicates)
+            public string Fp = "";              // 6.1 (WP-14): 16 hex of a fingerprint (size + the first and last 32 KB) - lets a renamed or moved photo keep its copies, details and marks
         }
 
         private readonly string root, dir, cacheDir;
@@ -77,7 +78,15 @@ namespace SecureFolder
             }
         }
 
-        public void Put(string rel, Entry e) { lock (sync) { index[rel] = e; dirty = true; } }
+        public void Put(string rel, Entry e)
+        {
+            lock (sync)
+            {
+                Entry old;
+                if (string.IsNullOrEmpty(e.Fp) && index.TryGetValue(rel, out old) && old.Size == e.Size && old.Mtime == e.Mtime) e.Fp = old.Fp ?? "";   // the same unchanged photo keeps its fingerprint
+                index[rel] = e; dirty = true; SigAdd(rel, e);
+            }
+        }
 
         /// <summary>Drops facts about photos that are no longer there (after a full scan).</summary>
         public void Keep(ICollection<string> rels)
@@ -86,6 +95,7 @@ namespace SecureFolder
             {
                 HashSet<string> keep = new HashSet<string>(rels, StringComparer.OrdinalIgnoreCase);
                 foreach (string k in new List<string>(index.Keys)) if (!keep.Contains(k)) { index.Remove(k); dirty = true; }
+                sig = null;
             }
         }
 
@@ -143,7 +153,7 @@ namespace SecureFolder
                 if (Directory.Exists(cacheDir)) StartImport();
                 return true;
             }
-            catch (Exception ex) { Program.Trace("cache pack: " + ex.Message); if (packFile != null) { try { packFile.Dispose(); } catch { } packFile = null; } return false; }
+            catch (Exception ex) { Program.Trace("cache pack: " + ex.Message); if (packFile != null) { try { packFile.Dispose(); } catch (System.Exception dx) { Diag.Note("Library", dx); } packFile = null; } return false; }
         }
 
         private void ScanPack()
@@ -162,7 +172,15 @@ namespace SecureFolder
                 pack[key] = new Rec { Pos = pos, Len = dl, Mtime = BitConverter.ToInt64(h, 20) };
                 pos += PackHead + dl;
             }
-            if (pos < len) { try { packFile.SetLength(pos); } catch { } }          // a half-written last record (power cut): dropped
+            if (pos < len) { try { packFile.SetLength(pos); } catch (System.Exception dx) { Diag.Note("Library", dx); } }          // a half-written last record (power cut): dropped
+        }
+
+        /// <summary>6.0 (WP-55): a JPEG copy from the pack must still end with FF D9; a cut-off one is a damaged record.</summary>
+        private static bool LooksWhole(byte[] b)
+        {
+            if (b.Length < 4 || b[0] != 0xFF || b[1] != 0xD8) return true;        // not a JPEG: nothing to judge it by (copies are JPEG; only a cut-off JPEG is called damaged)
+            for (int i = b.Length - 1; i >= Math.Max(1, b.Length - 8); i--) if (b[i] == 0xD9 && b[i - 1] == 0xFF) return true;
+            return false;
         }
 
         public byte[] ReadCopy(string key, int px, long mtime)
@@ -178,7 +196,8 @@ namespace SecureFolder
                         byte[] b = new byte[r.Len];
                         packFile.Position = r.Pos + PackHead;
                         int got = 0; while (got < b.Length) { int n = packFile.Read(b, got, b.Length - got); if (n <= 0) { b = null; break; } got += n; }
-                        if (b != null) return b;
+                        if (b != null && LooksWhole(b)) return b;
+                        if (b != null) { pack.Remove(key + "-" + px); packDead += PackHead + r.Len; return null; }   // 6.0 (WP-55): a damaged copy is dropped and made again
                     }
                 }
                 catch { return null; }
@@ -274,7 +293,7 @@ namespace SecureFolder
                 }
             }
             packFile.Dispose(); packFile = null;
-            File.Delete(PackPath); File.Move(tmp, PackPath);
+            if (File.Exists(PackPath)) File.Replace(tmp, PackPath, null, true); else File.Move(tmp, PackPath);      // 6.0 (WP-55): one swap, never a moment with no pack
             packFile = new FileStream(PackPath, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
             ScanPack();
         }
@@ -293,12 +312,12 @@ namespace SecureFolder
                         string[] q = n.Split('-'); int px; long mt;
                         if (q.Length == 3 && q[0].Length == 12 && int.TryParse(q[1], out px) && long.TryParse(q[2], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out mt))
                         {
-                            byte[] data = null; try { data = File.ReadAllBytes(f); } catch { }
+                            byte[] data = null; try { data = File.ReadAllBytes(f); } catch (System.Exception dx) { Diag.Note("Library", dx); }
                             if (data != null) lock (packLock) { if (storeClosed || packFile == null) return; Rec ex; if (!pack.TryGetValue(q[0] + "-" + px, out ex) || ex.Mtime != mt) Append(q[0], px, mt, data); }
                         }
                         Delete(f);
                     }
-                    if (!storeClosed) { try { if (Directory.GetFileSystemEntries(cacheDir).Length == 0) Directory.Delete(cacheDir); } catch { } }
+                    if (!storeClosed) { try { if (Directory.GetFileSystemEntries(cacheDir).Length == 0) Directory.Delete(cacheDir); } catch (System.Exception dx) { Diag.Note("Library", dx); } }
                 }
                 catch (Exception ex) { Program.Trace("cache import: " + ex.Message); }
             });
@@ -312,7 +331,7 @@ namespace SecureFolder
             System.Threading.Thread t = importer;
             storeClosed = true;
             if (t != null && t.IsAlive && t != System.Threading.Thread.CurrentThread) t.Join(5000);
-            lock (packLock) { if (packFile != null) { try { packFile.Dispose(); } catch { } packFile = null; } }
+            lock (packLock) { if (packFile != null) { try { packFile.Dispose(); } catch (System.Exception dx) { Diag.Note("Library", dx); } packFile = null; } }
         }
 
         // ---------------- disk ----------------
@@ -329,7 +348,7 @@ namespace SecureFolder
                     Entry e = kv.Value;
                     sb.Append(kv.Key.Replace('\t', ' ').Replace('\n', ' ')).Append('\t').Append(e.Size).Append('\t').Append(e.Mtime).Append('\t')
                       .Append(e.W).Append('\t').Append(e.H).Append('\t').Append(e.Rot).Append('\t').Append(e.Taken).Append('\t').Append(e.Color).Append('\t')
-                      .Append(e.HasHash ? e.Hash.ToString("x16") : "").Append('\n');
+                      .Append(e.HasHash ? e.Hash.ToString("x16") : "").Append('\t').Append(e.Fp ?? "").Append('\n');
                 }
                 text = sb.ToString();
                 dirty = false;
@@ -356,6 +375,7 @@ namespace SecureFolder
                                 || !int.TryParse(q[5], out e.Rot) || !long.TryParse(q[6], out e.Taken)) continue;
                             e.Color = q[7].Length == 7 && q[7][0] == '#' ? q[7] : "";
                             e.HasHash = q[8].Length == 16 && ulong.TryParse(q[8], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out e.Hash);
+                            e.Fp = q.Length > 9 && q[9].Length == 16 && IsHex(q[9]) ? q[9] : "";             // 6.1: older index files have no 10th column
                             index[q[0]] = e;
                         }
                 }
@@ -368,7 +388,7 @@ namespace SecureFolder
                     foreach (string l in File.ReadAllLines(p))
                         if (l.Length == 12 && IsHex(l)) favs.Add(l);
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Library", dx); }
         }
 
         private void SaveFavs()
@@ -389,7 +409,7 @@ namespace SecureFolder
         private void Delete(string path)
         {
             if (!IsOurs(root, path) || path.Equals(dir, StringComparison.OrdinalIgnoreCase)) return;
-            try { File.Delete(path); } catch { }
+            try { File.Delete(path); } catch (System.Exception dx) { Diag.Note("Library", dx); }
         }
 
         private static bool IsHex(string s) { foreach (char c in s) if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false; return true; }

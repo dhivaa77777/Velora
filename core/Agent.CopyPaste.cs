@@ -31,7 +31,7 @@ namespace SecureFolder
                     return n > 0 || src.Count == 0;
                 }
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Agent.CopyPaste", dx); }
             return false;
         }
 
@@ -201,7 +201,7 @@ namespace SecureFolder
         private void RecoverOutboxes()
         {
             List<string> places = new List<string> { Path.Combine(Program.UserDir, "outbox") };
-            try { foreach (DriveInfo d in DriveInfo.GetDrives()) if (d.IsReady) places.Add(Path.Combine(d.RootDirectory.FullName, ".sfoutbox")); } catch { }
+            try { foreach (DriveInfo d in DriveInfo.GetDrives()) if (d.IsReady) places.Add(Path.Combine(d.RootDirectory.FullName, ".sfoutbox")); } catch (System.Exception dx) { Diag.Note("Agent.CopyPaste", dx); }
             foreach (string dir in places)
             {
                 if (!Directory.Exists(dir)) continue;
@@ -214,7 +214,7 @@ namespace SecureFolder
                         if (t.Length >= 2 && t[1] == "1" && t[0].Length > 0) h.ReleaseTo(kv.Key, t[0]);   // moved out: put it back
                         else h.Release(kv.Key);                                                        // copy: let it go where it was put (Velora never deletes)
                     }
-                    catch { }
+                    catch (System.Exception dx) { Diag.Note("Agent.CopyPaste", dx); }
                 }
             }
         }

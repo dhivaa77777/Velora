@@ -48,7 +48,7 @@ img.fade.in { opacity: 1; }
 .sp-dots i.on { background: var(--glow, var(--acc)); }
 
 /* muse cards */
-.mgrid { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); perspective: 1200px; }
+.mgrid { display: grid; gap: var(--s4); grid-template-columns: repeat(auto-fill, minmax(var(--tile-min, 200px), 1fr)); perspective: 1200px; }
 .muse { position: relative; display: block; aspect-ratio: 3 / 4; border-radius: var(--r-lg); overflow: hidden; background: color-mix(in srgb, var(--glow) 35%, var(--surface-2)); text-decoration: none; color: #fff;
   transform: rotateX(var(--rx, 0)) rotateY(var(--ry, 0)); transition: transform var(--d-med) var(--ease-out), box-shadow var(--d-med); }
 .muse:hover { box-shadow: 0 24px 60px -20px color-mix(in srgb, var(--glow) 80%, #000); }

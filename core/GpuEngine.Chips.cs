@@ -154,28 +154,47 @@ namespace SecureFolder
         [DllImport("powrprof.dll")] private static extern uint PowerGetEffectiveOverlayScheme(out Guid scheme);
         private static readonly Guid BestEfficiency = new Guid("961cc777-2547-4f9d-8174-7d86181b8a7a");
 
+        // ---- what Windows reports can blink (after sleep, on a dock, a driver busy): "unknown" must never turn a laptop on battery into
+        // ---- a desktop PC on mains (that would wake the separate card on the battery). Once a battery has been seen, an unknown or failed
+        // ---- reading keeps the last good one (7.0 hardening H1).
+        private static bool everBattery, lastPlugged = true;
+        private static readonly object powerSync = new object();
+
         /// <summary>Battery, charger and Windows' energy saving right now (a desktop: no battery, plugged in).</summary>
         public static GpuPower Power()
         {
-            GpuPower p = new GpuPower();
-            try
-            {
-                SystemPowerStatus s;
-                if (GetSystemPowerStatus(out s))
-                {
-                    p.HasBattery = s.BatteryFlag != 128 && s.BatteryFlag != 255;         // 128 = no battery, 255 = unknown
-                    p.PluggedIn = s.ACLineStatus != 0;                                    // 0 = on battery (1 = plugged in, 255 = unknown)
-                    p.Saver = s.SystemStatusFlag == 1;                                    // Windows' Energy / Battery saver is on
-                    p.Percent = s.BatteryLifePercent <= 100 ? s.BatteryLifePercent : -1;
-                    p.Charging = p.HasBattery && (s.BatteryFlag & 8) != 0;                // 8 = charging
-                }
-            }
-            catch { }
-            try { Guid g; if (PowerGetEffectiveOverlayScheme(out g) == 0 && g == BestEfficiency) p.Saver = true; } catch { }   // "Best power efficiency" (older Windows: not there)
+            bool ok = false; SystemPowerStatus s = new SystemPowerStatus();
+            try { ok = GetSystemPowerStatus(out s); } catch { ok = false; }
+            GpuPower p = FromStatus(ok, s.ACLineStatus, s.BatteryFlag, s.BatteryLifePercent, s.SystemStatusFlag);
+            try { Guid g; if (PowerGetEffectiveOverlayScheme(out g) == 0 && g == BestEfficiency) p.Saver = true; } catch (System.Exception dx) { Diag.Note("GpuEngine.Chips", dx); }   // "Best power efficiency" (older Windows: not there)
             p.Draining = p.HasBattery && p.PluggedIn && !p.Charging && drainingSteady;            // kept up to date by the watcher (RefreshBattery)
             return p;
         }
 
+        /// <summary>Turns Windows' power-status numbers into a GpuPower (pure apart from the "a battery was seen" memory; tests feed it).
+        /// ac: 0 battery, 1 mains, 255 unknown. flag: 128 no battery, 255 unknown, bit 8 charging. percent: 0-100, 255 unknown.</summary>
+        internal static GpuPower FromStatus(bool ok, byte ac, byte flag, byte percent, byte sysFlag)
+        {
+            GpuPower p = new GpuPower();
+            lock (powerSync)
+            {
+                if (!ok)
+                {
+                    if (everBattery) { p.HasBattery = true; p.PluggedIn = lastPlugged; }          // a failed read on a laptop: keep what was known
+                    return p;
+                }
+                bool batteryKnown = flag != 255, has = batteryKnown && flag != 128;
+                if (has) everBattery = true;
+                if (!batteryKnown && everBattery) has = true;                                       // 255 = unknown: still the laptop it was
+                p.HasBattery = has;
+                if (ac == 255) p.PluggedIn = everBattery ? lastPlugged : true;                     // unknown charger: the last known state
+                else { p.PluggedIn = ac != 0; lastPlugged = p.PluggedIn; }
+                p.Saver = sysFlag == 1;                                                             // Windows' Energy / Battery saver is on
+                p.Percent = percent <= 100 ? percent : -1;
+                p.Charging = has && batteryKnown && (flag & 8) != 0;                                // 8 = charging (255 would set every bit)
+            }
+            return p;
+        }
 
         // ---- a charger too weak to keep up (plugged in, battery going down) - read from Windows' battery driver ----
         // Steady, not a blink: draining counts after 15 s of discharging on mains power, and ends after 60 s without
@@ -201,7 +220,7 @@ namespace SecureFolder
             }
             catch { discharging = null; }
             GpuPower raw = new GpuPower();
-            try { SystemPowerStatus s; if (GetSystemPowerStatus(out s)) { raw.HasBattery = s.BatteryFlag != 128 && s.BatteryFlag != 255; raw.PluggedIn = s.ACLineStatus != 0; raw.Charging = raw.HasBattery && (s.BatteryFlag & 8) != 0; raw.Percent = s.BatteryLifePercent <= 100 ? s.BatteryLifePercent : -1; } } catch { }
+            try { SystemPowerStatus s; if (GetSystemPowerStatus(out s)) { raw = FromStatus(true, s.ACLineStatus, s.BatteryFlag, s.BatteryLifePercent, s.SystemStatusFlag); } } catch (System.Exception dx) { Diag.Note("GpuEngine.Chips", dx); }
             if (discharging == null)
             {
                 // no battery driver answer: the percentage on mains power going down 2 points or more within 5 minutes
@@ -223,7 +242,7 @@ namespace SecureFolder
         }
 
         internal static bool DrainingSteady { get { return drainingSteady; } }
-        internal static void ResetBatteryForTests() { drainingSteady = false; drainSince = calmSince = trendAt = -1; trendPct = -1; }
+        internal static void ResetBatteryForTests() { drainingSteady = false; drainSince = calmSince = trendAt = -1; trendPct = -1; lock (powerSync) { everBattery = false; lastPlugged = true; } }
         // ---------------- the choice ----------------
         /// <summary>Tests only: a made-up folder for the choice file (never the owner's own).</summary>
         internal static string ChoiceFolder = null;
@@ -237,7 +256,7 @@ namespace SecureFolder
                 foreach (string line in File.ReadAllLines(ChoiceFile))
                     if (line.StartsWith("choice=", StringComparison.Ordinal)) return ValidChoice(line.Substring(7).Trim());
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("GpuEngine.Chips", dx); }
             return "auto";
         }
 

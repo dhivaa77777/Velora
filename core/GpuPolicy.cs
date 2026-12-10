@@ -58,6 +58,10 @@ namespace SecureFolder
             new[] { "G4", "Flicker guard: after 3 switches in 10 minutes the card waits until the power has been steady for 10 minutes." },
             new[] { "G5", "Your own choice, a chip removed (dock, external card, Remote Desktop) or a crashed chip: at once." },
             new[] { "E1", "On battery at 20 % or less the effects get lighter, at 10 % calm." },
+            new[] { "G6", "If Windows cannot read the battery for a moment (after sleep, on a dock), Velora keeps the last good reading - a laptop never turns into a desktop PC." },
+            new[] { "G7", "While Windows sleeps, wakes up (8 s) or is locked, no switch is made; the window never restarts behind a lock screen." },
+            new[] { "G8", "A switch to a stronger chip never restarts the window while you are working: it waits until the page has been quiet for 30 s with no music, slideshow or open photo; a switch to save the battery waits for 3 s of quiet." },
+            new[] { "G9", "6.3.1: the chip is chosen once when the window opens; a change of power (charger out or in, Energy saver, sleep) never switches it while Velora runs, and Velora does not watch the battery or list the chips in the background. Rules R6-R8 and G1-G4 stay in the code but are switched off." },
             new[] { "N1", "Windows’ settings are never changed, and nothing is sent anywhere." } };
 
         /// <summary>Is this a step DOWN in drawing power (toward the CPU / a built-in chip)?</summary>

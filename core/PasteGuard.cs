@@ -77,7 +77,7 @@ namespace SecureFolder
 
         public HoldingArea Hold { get { return hold; } }
 
-        private static void Safe(Action a) { try { a(); } catch { } }
+        private static void Safe(Action a) { try { a(); } catch (System.Exception dx) { Diag.Note("PasteGuard", dx); } }
 
         public void Start()
         {
@@ -238,13 +238,13 @@ namespace SecureFolder
                 DateTime lwt = File.GetLastWriteTimeUtc(path);
                 if (lwt < now.AddMinutes(-2)) Added(path, true);
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("PasteGuard", dx); }
         }
 
         private void OnOverflow()
         {
             // Windows dropped events (huge burst). Re-scan for anything created in the last few minutes.
-            try { fsw.EnableRaisingEvents = false; fsw.EnableRaisingEvents = true; } catch { }
+            try { fsw.EnableRaisingEvents = false; fsw.EnableRaisingEvents = true; } catch (System.Exception dx) { Diag.Note("PasteGuard", dx); }
             DateTime since = (overflowAt > DateTime.UtcNow.AddMinutes(-5) ? overflowAt : DateTime.UtcNow).AddMinutes(-3);
             overflowAt = DateTime.UtcNow;
             ThreadPool.QueueUserWorkItem(_ => Safe(() =>
@@ -261,11 +261,11 @@ namespace SecureFolder
                         {
                             if (IsOurs(p)) continue;
                             bool isDir = Directory.Exists(p);
-                            try { if ((isDir ? Directory.GetCreationTimeUtc(p) : File.GetCreationTimeUtc(p)) >= since) { Added(p, false); continue; } } catch { }
+                            try { if ((isDir ? Directory.GetCreationTimeUtc(p) : File.GetCreationTimeUtc(p)) >= since) { Added(p, false); continue; } } catch (System.Exception dx) { Diag.Note("PasteGuard", dx); }
                             if (isDir && (File.GetAttributes(p) & FileAttributes.ReparsePoint) == 0) dirs.Enqueue(p);
                         }
                     }
-                    catch { }
+                    catch (System.Exception dx) { Diag.Note("PasteGuard", dx); }
                 }
             }));
         }
@@ -416,7 +416,7 @@ namespace SecureFolder
                 string at = h.Original;
                 if (h.Id != null)
                 {
-                    try { at = hold.Release(h.Id) ?? h.Original; } catch { }
+                    try { at = hold.Release(h.Id) ?? h.Original; } catch (System.Exception dx) { Diag.Note("PasteGuard", dx); }
                 }
                 lock (sync) recentlyAllowed[at] = DateTime.UtcNow.AddSeconds(30);
             }
@@ -464,7 +464,7 @@ namespace SecureFolder
             try { p = Path.GetFullPath(path); } catch { return false; }
             string[] own = { "\\.sfpending\\", "\\.sfoutbox\\", "\\.velora\\", "\\.sfvault\\" };
             foreach (string o in own) if ((p + "\\").IndexOf(o, StringComparison.OrdinalIgnoreCase) >= 0) return true;
-            try { if (p.StartsWith(Path.Combine(Program.UserDir, "outbox") + "\\", StringComparison.OrdinalIgnoreCase)) return true; } catch { }
+            try { if (p.StartsWith(Path.Combine(Program.UserDir, "outbox") + "\\", StringComparison.OrdinalIgnoreCase)) return true; } catch (System.Exception dx) { Diag.Note("PasteGuard", dx); }
             return false;
         }
 
@@ -480,7 +480,7 @@ namespace SecureFolder
                     else if (File.Exists(path)) { File.SetAttributes(path, FileAttributes.Normal); File.Delete(path); }
                     if (!Directory.Exists(path) && !File.Exists(path)) return;
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("PasteGuard", dx); }
                 Thread.Sleep(1000);
             }
         }
@@ -494,7 +494,7 @@ namespace SecureFolder
                         f.Attributes = (f is DirectoryInfo) ? FileAttributes.Directory : FileAttributes.Normal;
                 d.Attributes = FileAttributes.Directory;
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("PasteGuard", dx); }
         }
     }
 }

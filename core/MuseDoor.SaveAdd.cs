@@ -62,6 +62,20 @@ namespace SecureFolder
             JsonReply(s, r, 200, "{\"ok\":true}", keep);
         }
 
+        /// <summary>POST /api/marks?keys=K,K&amp;kind=r&amp;value=5&amp;on=1|0 (6.0): a mark on photos; kind=v&amp;forget=1 forgets what was viewed. See Library.Marks.cs.</summary>
+        private void Marks(Stream s, HttpReq r, bool keep)
+        {
+            if (store == null) { JsonReply(s, r, 503, "{\"error\":\"Marks are not available.\"}", keep); return; }
+            List<string> keys = new List<string>();
+            foreach (string k in Arg(r, "keys").Split(',')) if (k.Length > 0) keys.Add(k);
+            bool forget = Arg(r, "forget") == "1";
+            if (!forget && (keys.Count == 0 || keys.Count > 500)) { JsonReply(s, r, 400, "{\"error\":\"Which photos?\"}", keep); return; }
+            string why;
+            if (!store.SetMarks(keys, Arg(r, "kind"), Arg(r, "value"), Arg(r, "on") != "0", forget, out why)) { JsonReply(s, r, 400, "{\"error\":\"Not a valid mark (" + why + ").\"}", keep); return; }
+            if (Arg(r, "kind") != "v") lock (scanLock) Rebuild();      // viewing history is not shown anywhere, so it never makes every open page re-read the library
+            JsonReply(s, r, 200, "{\"ok\":true}", keep);
+        }
+
         /// <summary>GET /api/file/&lt;token&gt; - the approved original file, once, within 2 minutes.</summary>
         private void Download(Stream s, HttpReq r, string token, bool keep)
         {

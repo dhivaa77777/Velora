@@ -183,7 +183,7 @@ namespace SecureFolder
                 DirectoryInfo di = new DirectoryInfo(vault);
                 di.Attributes = FileAttributes.Directory | FileAttributes.Hidden | FileAttributes.System | FileAttributes.NotContentIndexed;
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Vault", dx); }
             DirectorySecurity ds = Directory.GetAccessControl(vault);
             ClaimOwnership(ds);
             ds.RemoveAccessRuleAll(DenyRule());
@@ -229,7 +229,7 @@ namespace SecureFolder
                     if (ok && RunningAsSystem && !SystemSid.Equals(ds.GetOwner(typeof(SecurityIdentifier)))) ok = false;
                 }
                 catch { ok = false; }
-                if (!ok) { try { CloseVault(); } catch { } }
+                if (!ok) { try { CloseVault(); } catch (System.Exception dx) { Diag.Note("Vault", dx); } }
                 return ok;
                 }
             }

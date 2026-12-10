@@ -42,7 +42,7 @@ namespace SecureFolder
                     Parse(File.ReadAllLines(f), out a, out p);
                     app = a; phone = p;
                 }
-                catch { }
+                catch (System.Exception dx) { Diag.Note("Ports", dx); }
             }
         }
 

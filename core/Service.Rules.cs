@@ -94,7 +94,7 @@ namespace SecureFolder
         {
             bool admin = false;
             try { client.RunAsClient(() => { admin = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator); }); }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Service.Rules", dx); }
             return admin;
         }
 
@@ -111,7 +111,7 @@ namespace SecureFolder
                     deks.TryGetValue(f, out dek);
                     if (Directory.Exists(f.FolderPath))
                     {
-                        if (f.HiddenByUs) { try { vaults[f].SetHidden(false); } catch { } }
+                        if (f.HiddenByUs) { try { vaults[f].SetHidden(false); } catch (System.Exception dx) { Diag.Note("Service.Rules", dx); } }
                         vaults[f].Dissolve(dek, CallerSid(client));
                     }
                     Activity(f, "Restored for uninstall", "Velora was being uninstalled by an administrator; \"" + f.Name + "\" was put back as a normal folder.");

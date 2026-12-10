@@ -16,6 +16,21 @@ namespace VeloraTests
             Runner.True(s == "no", "spaces and case are fine: " + s);
         }
 
+        // 6.3.1: after a blue screen (nvlddmkm.sys) when the power dropped, the engine never switches chips on power changes.
+        public static void Test_Gpu_NoSwitchingOnPowerChanges()
+        {
+            Runner.True(!GpuEngine.PowerSwitching, "power switching is off");
+            GpuEngine.ResetForTests();
+            GpuDecision a = GpuEngine.Current;
+            Runner.True(a != null && a.Rule != "R7" && a.Rule != "G4", "no power rule decides: " + a.Rule);
+            bool told = false; Action<GpuDecision> l = d => { told = true; };
+            GpuEngine.Changed += l;
+            System.Threading.Thread.Sleep(2500);               // the old 1 s watcher would have looked at the power by now
+            GpuEngine.Changed -= l;
+            Runner.True(!told, "nothing changed on its own");
+            Runner.True(GpuEngine.Current.Arguments == a.Arguments, "the same chip as before");
+        }
+
         public static void Test_Gpu_BadValuesAreUnknown()
         {
             string s, n;

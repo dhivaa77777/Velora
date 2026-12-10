@@ -156,6 +156,37 @@ namespace VeloraTests
             Runner.True(d.Strong && d.Rule == "R8", "only a card on a laptop: kept on battery (R8)");
         }
 
+        // 7.0 hardening H1: an unknown or failed power reading on a laptop must keep the last good one (never a desktop on mains)
+        public static void Test_GpuPolicy_UnknownReadingKeepsTheLaptopOnBattery()
+        {
+            GpuEngine.ResetBatteryForTests();
+            GpuPower a = GpuEngine.FromStatus(true, 0, 1, 70, 0);            // battery, not charging, 70 %
+            Runner.True(a.HasBattery && !a.PluggedIn && !a.OnMains && a.Percent == 70, "on battery is read as on battery");
+            GpuPower b = GpuEngine.FromStatus(true, 255, 255, 255, 0);        // Windows blinks: everything unknown
+            Runner.True(b.HasBattery && !b.PluggedIn && !b.Charging, "unknown keeps the laptop on battery (no 'charging' from 255)");
+            GpuPower c = GpuEngine.FromStatus(false, 0, 0, 0, 0);             // the call itself failed
+            Runner.True(c.HasBattery && !c.PluggedIn, "a failed read keeps the last state");
+            Runner.True(D(c).Mode == "chip" && !D(c).Strong, "so the built-in chip still draws");
+            GpuPower d = GpuEngine.FromStatus(true, 1, 9, 80, 0);             // charger back, charging
+            Runner.True(d.PluggedIn && d.Charging && d.OnMains, "plugged in and charging");
+            GpuPower e = GpuEngine.FromStatus(true, 255, 255, 255, 0);
+            Runner.True(e.HasBattery && e.PluggedIn && !e.Charging, "unknown after plugging in keeps 'plugged in'");
+            GpuEngine.ResetBatteryForTests();
+            GpuPower desk = GpuEngine.FromStatus(true, 1, 128, 255, 0);       // a desktop: no battery
+            Runner.True(!desk.HasBattery && desk.OnMains, "a desktop is a desktop");
+            GpuPower desk2 = GpuEngine.FromStatus(true, 255, 255, 255, 0);
+            Runner.True(!desk2.HasBattery && desk2.PluggedIn, "a PC that never had a battery stays a desktop on unknown");
+            GpuEngine.ResetBatteryForTests();
+        }
+
+        // 7.0 hardening H2: sleep, wake and lock hold every switch that is not the owner's own
+        public static void Test_GpuPolicy_NoSwitchWhileSettling()
+        {
+            GpuEngine.ResetForTests();
+            Runner.True(!GpuEngine.Settling(100), "awake and unlocked: free to switch");
+            Runner.True(GpuEngine.WakeHold >= 5 && GpuEngine.UnlockHold >= 3, "the holds are not zero");
+        }
+
         public static void Test_GpuPolicy_LowBatteryEffects()
         {
             Runner.True(GpuPolicy.BatteryEffects(OnBattery(50)) == null, "50% on battery: full effects");

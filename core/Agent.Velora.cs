@@ -22,7 +22,7 @@ namespace SecureFolder
         {
             get
             {
-                try { string f = Path.Combine(Program.AppRoot, "VERSION"); if (File.Exists(f)) { string v = File.ReadAllText(f).Trim(); if (v.Length > 0 && v.Length < 40) return v; } } catch { }
+                try { string f = Path.Combine(Program.AppRoot, "VERSION"); if (File.Exists(f)) { string v = File.ReadAllText(f).Trim(); if (v.Length > 0 && v.Length < 40) return v; } } catch (System.Exception dx) { Diag.Note("Agent.Velora", dx); }
                 return "4.1.0";
             }
         }
@@ -51,6 +51,9 @@ namespace SecureFolder
                 List<FolderInfo> l = snapshot;
                 return l == null ? new List<string>() : l.FindAll(f => f != null && !string.IsNullOrEmpty(f.FolderPath)).ConvertAll(f => f.FolderPath);
             };
+            // 6.3 (Beam): never an Inbox inside / next to a protected folder, never a file sent out of one; the activity log gets counts only
+            s.Beam.ProtectedPaths = s.Music.ProtectedPaths;
+            s.Beam.Note = (t, d) => { try { ((IVeloraHost)this).Note(t, d); } catch (System.Exception dx) { Diag.Note("Agent.Velora", dx); } };
             try { s.Start(); s.Phone = phone; server = s; serverWarned = false; }
             catch (Exception ex)
             {
@@ -152,6 +155,7 @@ namespace SecureFolder
             sb.Append(",\"panicKey\":").Append(Http.Json(PanicKey.Describe(hotkeySpec)));
             sb.Append(",\"pcLock\":").Append(FolderInfo.PcLock ? "true" : "false");
             sb.Append(",\"phone\":").Append(phone != null && phone.Enabled ? "true" : "false");
+            sb.Append(",\"protect\":").Append(ProtectOptions.Json());          // 6.0: the More protection switches (kept on this PC)
             sb.Append(",\"rest\":").Append(RestJson());                    // 5.1 battery rest (read only: it cannot be switched off)
             sb.Append(",\"folders\":[");
             bool first = true;
@@ -208,10 +212,11 @@ namespace SecureFolder
                 if (exiting) return "Velora is closing.";
                 if (activeDialog != null || pendingPrompt != null || actionRunning)
                 {
-                    try { if (activeDialog != null) Theme.ForceForeground(activeDialog); } catch { }
+                    try { if (activeDialog != null) Theme.ForceForeground(activeDialog); } catch (System.Exception dx) { Diag.Note("Agent.Velora", dx); }
                     return "Answer the Velora window that is already open first.";
                 }
                 if (p.Kind == "session") { Post(() => AskAllowWindow(p)); return null; }
+                if (p.Kind.StartsWith("beam-")) { Post(() => BeamAsk(p)); return null; }                   // 6.3: Beam's native windows (Agent.Beam.cs)
                 if (p.Kind == "open")
                 {
                     Guarded g = ById(p.FolderId);
@@ -226,7 +231,7 @@ namespace SecureFolder
                 if (helperDown) return "The Velora helper is not running. Restart the PC.";
                 if (p.Kind == "explorer") { OpenFolder(target.Info); p.Finish("allowed", ""); return null; }
                 if (p.Kind == "browse") { Browse(target.Info); p.Finish("allowed", ""); return null; }
-                if ((p.Kind == "settings" || p.Kind == "options" || p.Kind == "password" || p.Kind == "recovery" || p.Kind == "activity" || p.Kind == "remove") && target == null)
+                if ((p.Kind == "settings" || p.Kind == "options" || p.Kind == "password" || p.Kind == "recovery" || p.Kind == "activity" || p.Kind == "remove" || p.Kind == "check") && target == null)
                     return "Choose a folder.";
                 RunAction(p, target != null ? target.Info : null);
                 return null;
@@ -258,6 +263,7 @@ namespace SecureFolder
                             case "settings": res = VaultActions.Settings(owner, proxy, f); break;
                             case "kit": res = VaultActions.Kit(owner, proxy, f); break;
                             case "activity": res = VaultActions.Activity(owner, f); break;
+                            case "check": res = VaultActions.Check(owner, f); break;                  // 6.0 WP-04
                             case "remove": res = VaultActions.Remove(owner, proxy, f); break;
                             case "protect": res = VaultActions.Protect(owner, proxy, f); break;
                             default: res = ActionResult.Error("Unknown question."); break;

@@ -6,7 +6,7 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     await b.eval(`location.hash = '#/settings'`); await sleep(600);
     for (let i = 0; i < 30 && !await b.eval(`!!document.querySelector('.set-nav')`); i++) await sleep(200);
     const topics = await b.eval(`[...document.querySelectorAll('.set-nav a')].map(a => ({ id: a.dataset.topic, t: a.querySelector('b').textContent }))`);
-    ok(topics.map(x => x.t).join('|') === 'Look|Gallery|Gallery folders|Music|This window|Security & backup|Policy|About & updates', 'the topics, in order: ' + topics.map(x => x.t).join('|'));
+    ok(topics.map(x => x.t).join('|') === 'Look|Gallery|Gallery folders|Music|This window|Beam|Security & backup|Policy|About & updates', 'the topics, in order: ' + topics.map(x => x.t).join('|'));
     const first = await b.eval(`({ h1: document.querySelector('main h1').textContent, n: document.querySelectorAll('.set-pane .set-topic').length, cur: document.querySelector('.set-nav a[aria-current]')?.dataset.topic,
       sticky: getComputedStyle(document.querySelector('.set-nav')).position, wide: document.documentElement.scrollWidth <= innerWidth + 1 })`);
     ok(first.h1 === 'Look' && first.n === 1 && first.cur === 'look', 'Settings opens on its first topic alone: ' + JSON.stringify(first));

@@ -130,7 +130,7 @@ namespace SecureFolder
                 if (!string.Equals(d.DriveFormat, "NTFS", StringComparison.OrdinalIgnoreCase))
                     return "The folder must be on an NTFS drive (this drive is " + d.DriveFormat + ").";
             }
-            catch { }
+            catch (System.Exception dx) { Diag.Note("Forms", dx); }
             Environment.SpecialFolder[] forbidden = {
                 Environment.SpecialFolder.Windows, Environment.SpecialFolder.ProgramFiles, Environment.SpecialFolder.ProgramFilesX86,
                 Environment.SpecialFolder.UserProfile, Environment.SpecialFolder.Desktop, Environment.SpecialFolder.MyDocuments,
@@ -146,6 +146,9 @@ namespace SecureFolder
             }
             if (full.IndexOf("OneDrive", StringComparison.OrdinalIgnoreCase) >= 0)
                 return "Folders inside OneDrive are not supported (sync would upload the hidden vault). Choose a local folder.";
+            string cloud = ProtectOptions.On("cloudwarn") ? ProtectOptions.CloudName(full) : null;      // 6.0: the same for the other sync services (a Settings switch)
+            if (cloud != null)
+                return "This folder is inside " + cloud + ". Sync could upload or damage the hidden vault. Choose a local folder (or switch off \"Warn about cloud-synced folders\" in Settings > Security & backup).";
             if (existing != null)
                 foreach (FolderInfo o in existing)
                 {

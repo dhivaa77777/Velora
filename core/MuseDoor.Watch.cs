@@ -40,7 +40,7 @@ namespace SecureFolder
             List<string> muses = new List<string>();
             foreach (string d in Directory.GetDirectories(root)) if (!Skip(d, Path.GetFileName(d)) && !HiddenSub(Path.GetFileName(d))) muses.Add(d);
             // only the PATHS first (cheap); a photo is read only when the gallery does not know it yet
-            foreach (string d in muses) foreach (string f in Directory.EnumerateFiles(d, "*", SearchOption.AllDirectories)) if (MuseOf(f) != null && Array.IndexOf(Exts, Path.GetExtension(f).ToLowerInvariant()) >= 0) paths.Add(f);
+            foreach (string d in muses) foreach (string f in Safety.SafeFiles(d)) if (MuseOf(f) != null && Array.IndexOf(Exts, Path.GetExtension(f).ToLowerInvariant()) >= 0) paths.Add(f);
             foreach (string f in SafeFiles(root)) paths.Add(f);
             List<string> unknown;
             lock (scanLock) unknown = new List<string>(System.Linq.Enumerable.Where(paths, p => !byPath.ContainsKey(p)));

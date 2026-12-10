@@ -14,7 +14,7 @@ $mode = if ($args.Count -gt 0) { [string]$args[0] } else { '' }
 # 5.0.3 (outside review, point B): every file of a Velora folder with its SHA-256, the same list update.ps1 keeps in each backup
 function Get-VeloraSums([string]$root) {
     $n = $root.TrimEnd('\').Length + 1
-    Get-ChildItem $root -Recurse -File -Force | Where-Object { $_.FullName.Substring($n) -notlike 'phone-keys\*' -and $_.Name -ne 'backup.sha256' } |
+    Get-ChildItem $root -Recurse -File -Force | Where-Object { $_.FullName.Substring($n) -notlike 'phone-keys\*' -and $_.FullName.Substring($n) -notlike 'own-data\*' -and $_.Name -ne 'backup.sha256' } |
         Sort-Object FullName | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash + '  ' + $_.FullName.Substring($n) }
 }
 
@@ -49,7 +49,7 @@ function Repair-Update([string]$pd) {
             & $say 'the backup does not match its fingerprint list: NOT put back'; Move-Item $note "$note.failed" -Force; return
         }
         Get-ChildItem $PSScriptRoot -Force | Remove-Item -Recurse -Force
-        Copy-Item "$back\*" $PSScriptRoot -Recurse -Force -Exclude 'phone-keys', 'backup.sha256'
+        Copy-Item "$back\*" $PSScriptRoot -Recurse -Force -Exclude 'phone-keys', 'own-data', 'backup.sha256'
         if (Compare-Object @(Get-VeloraSums $PSScriptRoot) $want) { & $say 'the put-back copy differs from the backup'; Move-Item $note "$note.failed" -Force; return }
         & $say "every file is back ($($want.Count)) and matches the backup"
     }

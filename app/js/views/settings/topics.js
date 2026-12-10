@@ -13,6 +13,10 @@ import { row, seg, switchRow, saveBar, refreshView } from './shared.js';
 import { lockAll } from '../../core/lock.js';                       // 5.0: on a phone this locks the folders open for it (lock-all is refused from a phone)
 import * as Gpu from '../../core/gpu.js';                          // 5.1: is the graphics chip used for drawing
 import { ACCENTS } from '../../core/prefs.js';                      // 5.1: the accent colours
+import { groupsCard } from './featgroups.js';
+import { beam } from './beam.js';                                   // 6.3: Beam (file transfer)
+import { checkCard, doctorCard, trustCard, exportRow, windowCard, forgetRow, speedCard } from './safety.js';
+import { whatsNewCard, helpCard } from './help.js';       // 6.0 WP-04 / WP-09                       // 6.0 WP-80: folded groups of switches from the registry
 
 /** 5.1: the accent colours - applied at once, like Theme (kept on this device only). */
 function accentPick() {
@@ -112,10 +116,11 @@ const look = {
   cards: phone => [
     h('h2.section-title', 'Look · this ' + (phone ? 'phone' : 'device')),
     h('section.card',
-      row('Theme', 'Dark suits photos best. System follows ' + (phone ? 'the phone.' : 'Windows.'), seg('theme', [['system', 'System'], ['dark', 'Dark'], ['light', 'Light']], 'Theme')),
-      row('Motion', 'Animations. System follows ' + (phone ? 'the phone.' : 'Windows.'), seg('motion', [['system', 'System'], ['on', 'On'], ['off', 'Off']], 'Motion')),
-      row('Text size', 'Makes words larger.', seg('text', [['1', '100%'], ['1.125', '112%'], ['1.25', '125%']], 'Text size')),
-      row('Accent colour', 'The colour of buttons, links and highlights. Each has its own shade for Dark and Light, and Glacier and Neon follow it. Hearts stay pink; photos are never tinted.', accentPick())),
+      row('Theme', 'Dark suits photos best. System follows ' + (phone ? 'the phone.' : 'Windows.'), seg('theme', [['system', 'System'], ['dark', 'Dark'], ['light', 'Light']], 'Theme'), 'theme'),
+      row('Motion', 'Animations. System follows ' + (phone ? 'the phone.' : 'Windows.'), seg('motion', [['system', 'System'], ['on', 'On'], ['off', 'Off']], 'Motion'), 'motion'),
+      row('Animation level', 'How much the extra effects move. Full on a PC, Gentle on a phone. Off turns every effect off.', seg('anim', [['full', 'Full'], ['gentle', 'Gentle'], ['off', 'Off']], 'Animation level', null, animDefault()), 'anim'),
+      row('Text size', 'Makes words larger.', seg('text', [['1', '100%'], ['1.125', '112%'], ['1.25', '125%']], 'Text size'), 'text'),
+      row('Accent colour', 'The colour of buttons, links and highlights. Each has its own shade for Dark and Light, and Glacier and Neon follow it. Hearts stay pink; photos are never tinted.', accentPick(), 'accent')),
     h('h2.section-title', 'Look · add-ons'),
     h('section.card.glass.addons',
       withClass(switchRow(['glacier', 'Glacier look', 'Frosted glass over the whole app, in Dark or Light. Photos are never touched.' +
@@ -139,7 +144,10 @@ const gallery = {
       h('h2.section-title', 'Gallery · Ways to look'),
       h('section.card.glass', row('Muses', 'Every person and her photos. Always on.', h('span.muted', 'Always on')), looks.map(switchRow), saveBar()),
       h('h2.section-title', phone ? 'Gallery · Live and tools' : 'Gallery · Tools'),
-      h('section.card.glass', lives.map(switchRow), tools.map(switchRow), saveBar())
+      h('section.card.glass', lives.map(switchRow), tools.map(switchRow), saveBar()),
+      h('h2.section-title', 'Gallery · More functions'),
+      ...groupsCard(['tools', 'find', 'memories', 'effects']),
+      h('section.card', forgetRow())
     ];
   }
 };
@@ -237,11 +245,13 @@ const device = {
       h('section.card',
         shake, calm,
         row('Lock everything', phone ? 'Locks the folders open on this phone now (the same as Lock in the bar below).' : 'Locks every folder now' + (hs.panicKey ? ' (same as ' + hs.panicKey + ').' : '.'),
-          h('button.btn.sm', { type: 'button', onclick: lockAll }, icon('lock'), phone ? 'Lock' : 'Lock all')),
-        phone ? null : row('Sign out', 'Closes Velora in this window. Opening it again asks Velora once more.', h('button.btn.sm.ghost', { type: 'button', onclick: signOut }, icon('signout'), 'Sign out')),
+          h('button.btn.sm', { type: 'button', onclick: lockAll }, icon('lock'), phone ? 'Lock' : 'Lock all'), 'lock'),
+        phone ? null : row('Sign out', 'Closes Velora in this window. Opening it again asks Velora once more.', h('button.btn.sm.ghost', { type: 'button', onclick: signOut }, icon('signout'), 'Sign out'), 'signout'),
         phone ? null : restRow(hs)),
+      ...(phone ? [h('h2.section-title', 'More for this phone'), ...groupsCard(['phone'])] : []),
       phone ? null : h('h2.section-title', 'This window · Graphics'),
-      phone ? null : graphicsCard()
+      phone ? null : graphicsCard(),
+      phone ? null : windowCard()
     ];
   }
 };
@@ -249,7 +259,7 @@ const device = {
 /* 5.1 Battery rest (core/BatteryRest.cs, Agent.Rest.cs): read only - it is always on and cannot be switched off (policy B8). */
 function restRow(hs) {
   const r = hs.rest || {};
-  if (!r.battery) return row('Battery rest', 'This PC has no battery, so Velora never rests.', h('span.muted', 'Not needed'));
+  if (!r.battery) return row('Battery rest', 'This PC has no battery, so Velora never rests.', h('span.muted', 'Not needed'), 'rest');
   const warn = r.state === 'warning' ? ' Resting in about ' + r.left + ' s - plug in the charger to keep Velora open.' : '';
   return row('Battery rest', 'Below ' + (r.below || 30) + ' % and not charging, Velora warns you, locks every open folder and rests: this window, the gallery, the music and the phone door close (paired phones are kept). Your folders’ security never rests. Charging again brings everything back by itself.' + warn,
     h('span.muted', 'Always on'));
@@ -263,13 +273,17 @@ const security = {
     return [
       h('h2.section-title', 'Security'),
       h('section.card',
-        row('Panic key', hs.panicKey ? 'Press ' + hs.panicKey + ' anywhere to lock everything at once.' : 'Not set.'),
+        row('Panic key', hs.panicKey ? 'Press ' + hs.panicKey + ' anywhere to lock everything at once.' : 'Not set.', null, 'panic'),
         row('Default auto-lock', autoLock(hs.idleMinutes == null ? 5 : hs.idleMinutes, 0).replace(' (default)', '') + ' of inactivity (folders set to “default”).'),
         row('Lock Windows after 3 wrong passwords', hs.pcLock ? 'On' : 'Off'),
         h('div.row', { style: { marginTop: '12px' } }, h('button.btn', { type: 'button', disabled: !list.length, onclick: () => change(list) }, icon('key'), 'Change'))),
+      h('h2.section-title', 'More protection'),
+      ...groupsCard(['protect']),
+      h('h2.section-title', 'Check and inspect'),
+      checkCard(list),
       h('h2.section-title', 'Backup kit'),
       h('section.card', row('Save or restore the kit', 'One encrypted file with every folder’s passwords and settings - for a new PC or after reinstalling Windows.',
-        h('button.btn.sm', { type: 'button', onclick: () => kit(list) }, icon('export'), list.length ? 'Backup kit' : 'Restore a kit')))
+        h('button.btn.sm', { type: 'button', onclick: () => kit(list) }, icon('export'), list.length ? 'Backup kit' : 'Restore a kit'), 'kit'), exportRow())
     ];
   }
 };
@@ -321,13 +335,16 @@ const about = {
         h('dt', 'Updates'), h('dd', h('button.btn.sm#upd-btn', { type: 'button', onclick: checkForUpdate }, icon('undo'), 'Check for updates'),
           h('div.muted.small#upd-msg', { role: 'status', 'aria-live': 'polite', style: { marginTop: '6px' } }, 'Velora also checks when you come back to it.')),
         h('dt', 'Helper'), h('dd', hs.helper === false ? 'Not running' : 'Running'),
-        h('dt', 'Privacy'), h('dd', 'Everything stays on this PC and your paired phones. No account, no internet, no tracking.')))
+        h('dt', 'Privacy'), h('dd', 'Everything stays on this PC and your paired phones. No account, no internet, no tracking.'))),
+      h('h2.section-title', 'Help and trust'),
+      trustCard(), whatsNewCard(), helpCard(), speedCard(),
+      ...(isPhone() ? [] : [doctorCard()])
     ];
   }
 };
 
 /** The topics in order, for this device. */
-export function topics(phone = isPhone()) { return [look, gallery, galleryFolders, music, device, security, policy, about].filter(t => okHere(t.where, phone)); }
+export function topics(phone = isPhone()) { return [look, gallery, galleryFolders, music, device, beam, security, policy, about].filter(t => okHere(t.where, phone)); }
 export const titleOf = (t, phone) => t.titleFor ? t.titleFor(phone) : t.title;
 export const iconOf = (t, phone) => t.iconFor ? t.iconFor(phone) : t.icon;
 
@@ -356,3 +373,7 @@ async function signOut() {
   try { await post('/api/v1/session/end'); } catch { /* */ }
   location.replace('/');
 }
+
+
+/** 6.0: the Animation level a device starts with when none was chosen: Full on a PC, Gentle on a phone. */
+function animDefault() { return isPhone() ? 'gentle' : 'full'; }

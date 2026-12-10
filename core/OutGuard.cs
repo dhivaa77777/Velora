@@ -101,7 +101,7 @@ namespace SecureFolder
 
         public void Dispose()
         {
-            try { RemoveClipboardFormatListener(Handle); } catch { }
+            try { RemoveClipboardFormatListener(Handle); } catch (System.Exception dx) { Diag.Note("OutGuard", dx); }
             DestroyHandle();
         }
     }

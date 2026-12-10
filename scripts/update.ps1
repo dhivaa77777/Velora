@@ -50,8 +50,37 @@ function Get-Folders {
 # same list as Get-VeloraSums in Velora.ps1 (every file + SHA-256; the phone keys and the list itself left out)
 function Get-Sums([string]$root) {
     $n = $root.TrimEnd('\').Length + 1
-    Get-ChildItem $root -Recurse -File -Force | Where-Object { $_.FullName.Substring($n) -notlike 'phone-keys\*' -and $_.Name -ne 'backup.sha256' } |
+    Get-ChildItem $root -Recurse -File -Force | Where-Object { $_.FullName.Substring($n) -notlike 'phone-keys\*' -and $_.FullName.Substring($n) -notlike 'own-data\*' -and $_.Name -ne 'backup.sha256' } |
         Sort-Object FullName | ForEach-Object { (Get-FileHash $_.FullName -Algorithm SHA256).Hash + '  ' + $_.FullName.Substring($n) }
+}
+# 6.0 WP-81: Velora's OWN data (settings, logs, window and graphics choices - never a vault, never a photo, never the phone
+# keys which have their own copy) is copied into the backup before anything changes, with a SHA-256 list, so a bad upgrade
+# can be rolled back to exactly this state (scripts\restore-data.ps1). Files over 64 MB (caches) and the browser cache are
+# left out. A file that cannot be read is reported, never ignored silently; this step never deletes anything.
+function Get-OwnDataRoots {
+    if ($dry) { return [ordered]@{ 'programdata' = (Join-Path $pd 'SecureFolder'); 'local-secure' = (Join-Path $DryRun 'local\SecureFolder'); 'local-velora' = (Join-Path $DryRun 'local\Velora') } }
+    return [ordered]@{ 'programdata' = (Join-Path $env:ProgramData 'SecureFolder'); 'local-secure' = (Join-Path $env:LOCALAPPDATA 'SecureFolder'); 'local-velora' = (Join-Path $env:LOCALAPPDATA 'Velora') }
+}
+function Backup-OwnData([string]$into) {
+    $skipDirs = 'WebView', 'EdgeApp', 'tmp', 'phone', 'outbox'
+    $lines = @(); $skipped = 0
+    $roots = Get-OwnDataRoots
+    foreach ($k in $roots.Keys) {
+        $src = $roots[$k]; if (-not (Test-Path $src)) { continue }
+        $n = $src.TrimEnd('\').Length + 1
+        foreach ($f in @(Get-ChildItem $src -Recurse -File -Force -ErrorAction SilentlyContinue)) {
+            $rel = $f.FullName.Substring($n)
+            if ($skipDirs -contains $rel.Split('\')[0] -or $f.Length -gt 64MB) { $skipped++; continue }
+            try {
+                $to = Join-Path (Join-Path $into $k) $rel
+                New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
+                Copy-Item -LiteralPath $f.FullName $to -Force
+                $lines += ((Get-FileHash $to -Algorithm SHA256).Hash + '  ' + $k + '\' + $rel)
+            } catch { $skipped++; Say "  [1b] could not copy $k\$rel ($($_.Exception.Message))" Yellow }
+        }
+    }
+    if ($lines.Count) { $lines | Set-Content (Join-Path $into 'own-data.sha256') -Encoding UTF8 }
+    return [pscustomobject]@{ Files = $lines.Count; Skipped = $skipped }
 }
 $note = Join-Path $pd 'VeloraRollback\update-pending.txt'
 function Set-Note([string]$stage) {
@@ -74,7 +103,7 @@ function Copy-Velora {
     Copy-Item "$here\assets\brand\*.ico" "$dst\brand\" -Force
     New-Item -ItemType Directory -Force "$dst\brand\png" | Out-Null; Copy-Item "$here\assets\brand\png\icon-96.png" "$dst\brand\png\" -Force   # the Veil mark in the password window (4.5.2)
     Copy-Item "$here\lib\webview2" "$dst\lib\webview2" -Recurse -Force
-    Copy-Item "$scripts\SecureFolder.ps1", "$scripts\uninstall.ps1", "$scripts\rollback.ps1", "$scripts\update.ps1", "$here\VERSION", "$here\docs\PRIVACY.md" $dst -Force
+    Copy-Item "$scripts\SecureFolder.ps1", "$scripts\uninstall.ps1", "$scripts\rollback.ps1", "$scripts\restore-data.ps1", "$scripts\go-back.ps1", "$scripts\update.ps1", "$here\VERSION", "$here\docs\PRIVACY.md" $dst -Force
     # 5.0.5: blocked networks for this PC (private\blocked-words.txt is never published); none here = the installed list stays.
     # This script never writes ports.txt: an update keeps ports.txt as it is, so paired phones keep working.
     if (Test-Path "$here\private\blocked-words.txt") { Copy-Item "$here\private\blocked-words.txt" (Join-Path $dst 'blocked-words.txt') -Force }
@@ -138,6 +167,8 @@ try {
     if (Compare-Object $sums @(Get-Sums $back)) { Remove-Item $back -Recurse -Force; throw 'the backup copy did not match the installed Velora (it was removed). Nothing was changed.' }
     $sums | Set-Content (Join-Path $back 'backup.sha256') -Encoding UTF8
     Say "  [1] backup of the installed Velora: $back ($($sums.Count) files, each checked)"
+    $own = Backup-OwnData (Join-Path $back 'own-data')
+    Say "  [1b] Velora's own data (settings, logs, choices) copied into the backup: $($own.Files) file(s), $($own.Skipped) left out (caches, browser data, phone keys); put back with restore-data.ps1"
     # Paired phones live in the user's own folder (never in Program Files), so an update cannot touch them; this remembers
     # the certificate so the end of the update can PROVE it is the same one.
     # 5.0.3 (review problem 3): a changed certificate is a FAILED update (every phone would have to pair again): the old Velora
@@ -163,6 +194,12 @@ try {
     $check = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dst\Velora.ps1" --check 2>&1 | Out-String
     if ($check -notmatch 'compiled ok') { throw "the installed copy does not compile: $check" }
     Say "  [2] new files in place ($((Get-ChildItem $dst -Recurse -File).Count) files), installed copy compiles"
+    # 6.0 WP-06: the list of every installed file with its SHA-256 (files.sha256): About / Velora Doctor compare the program against it
+    # 6.1 fix: hash EVERYTHING first (@()), then write. Streaming it let Set-Content open files.sha256 while the old copy of that same file was still being hashed -
+    # "the process cannot access the file" - so the first update FROM 6.0.0 (which already has the file) failed and was rolled back (found by tools	est-update.ps1).
+    $listed = @(Get-Sums $dst | Where-Object { $_ -notlike '*  files.sha256' })
+    $listed | Set-Content (Join-Path $dst 'files.sha256') -Encoding ASCII
+    Say '  [2b] files.sha256 written (the Doctor checks the installed files against it)'
     if ($dry -and $env:VELORA_INSTALL_TEST_FAIL -eq '1') { throw 'test: a failure half-way (dry run only)' }
     Set-Note 'checking'                                                               # every new file is in place and compiles
     Start-Velora
@@ -176,6 +213,9 @@ try {
         Say "  [4] paired phones kept: same certificate: $same, paired-phones list present: $list (phones and the phone app update by themselves)" $(if ($same -and $list) { 'Gray' } else { 'Red' })
         if (-not $same -or -not $list) { throw 'the phone certificate or the paired-phones list changed - every phone would have to pair again' }
     }
+    # 6.0: a stand-alone copy of the go-back script lives beside the saved versions, so it still works if the program folder is damaged
+    Copy-Item "$scripts\go-back.ps1", "$scripts\restore-data.ps1" (Join-Path $pd 'VeloraRollback') -Force
+    Say "  [2c] to go back to $from later: powershell -ExecutionPolicy Bypass -File `"$(Join-Path $pd 'VeloraRollback\go-back.ps1')`""
     Remove-Item $note -Force -ErrorAction SilentlyContinue                            # the update is complete
     # 5.0.3 (review problem 9): keep the newest 5 Velora backups (this one included); older ones are removed for good. Only folders
     # named velora-before-update-* are looked at: the SecureFolder rollback copy (another name) and the update logs always stay.
@@ -191,7 +231,7 @@ catch {
     try {
         Stop-Velora
         Get-ChildItem $dst -Force | Remove-Item -Recurse -Force
-        Copy-Item "$back\*" $dst -Recurse -Force -Exclude 'phone-keys', 'backup.sha256'
+        Copy-Item "$back\*" $dst -Recurse -Force -Exclude 'phone-keys', 'own-data', 'backup.sha256'
         if (Compare-Object @(Get-Sums $dst) @(Get-Content (Join-Path $back 'backup.sha256'))) { throw 'the put-back copy differs from the backup' }
         Say '  every file is back and matches the backup' Yellow
         # 5.0.3: the phone files come back too, but only when they really changed (an untouched file is never rewritten)

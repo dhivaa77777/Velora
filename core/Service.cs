@@ -27,6 +27,7 @@ namespace SecureFolder
         private readonly HashSet<FolderConfig> unlocked = new HashSet<FolderConfig>();
         private readonly Dictionary<FolderConfig, long> tampered = new Dictionary<FolderConfig, long>();
         private DateTime lastPing = DateTime.MinValue, lastRestart = DateTime.MinValue;
+        private string pingOwner;                    // 6.0: the account that last opened a folder (only its pings count)
         private bool broken, goneLogged;                     // broken = settings unreadable: safe mode, change nothing
         private readonly HashSet<FolderConfig> stopped = new HashSet<FolderConfig>();   // safety stop already logged
         private readonly Dictionary<FolderConfig, byte[]> deks = new Dictionary<FolderConfig, byte[]>();   // encryption keys of folders opened since start
@@ -42,7 +43,7 @@ namespace SecureFolder
                 // Never overwrite settings we cannot read: keep a copy and refuse all changes until fixed.
                 broken = true;
                 Log("SETTINGS UNREADABLE - safe mode, nothing will be changed: " + ex.Message);
-                try { File.Copy(Config.ConfigPath, Config.ConfigPath + ".unreadable-" + DateTime.Now.ToString("yyyyMMddHHmmss"), true); } catch { }
+                try { File.Copy(Config.ConfigPath, Config.ConfigPath + ".unreadable-" + DateTime.Now.ToString("yyyyMMddHHmmss"), true); } catch (System.Exception dx) { Diag.Note("Service", dx); }
                 cfg = new Config();
             }
             if (!broken) MoveToVelora();
@@ -113,7 +114,7 @@ namespace SecureFolder
         {
             if (f.HideLocked && r.Complete && !f.HiddenByUs)
             {
-                try { v.SetHidden(true); f.HiddenByUs = true; if (!broken) cfg.Save(); } catch { }
+                try { v.SetHidden(true); f.HiddenByUs = true; if (!broken) cfg.Save(); } catch (System.Exception dx) { Diag.Note("Service", dx); }
             }
             byte[] dek = null;
             if (f.Encrypted) deks.TryGetValue(f, out dek);
