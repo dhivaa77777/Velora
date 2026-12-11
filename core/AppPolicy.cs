@@ -36,6 +36,7 @@ namespace SecureFolder
             new[] { "B", "Battery rest", "A laptop below 30 % and not charging: everything but the folders' security rests." },
             new[] { "H", "The phone door", "Only your hotspot, only your paired phones." },
             new[] { "F", "Beam (file transfer)", "Files move only between your laptop and your paired phones, and the receiving device always says yes." },
+            new[] { "L", "My songs", "Your own songs stay yours: only this PC chooses the folders, and Velora only reads the songs." },
             new[] { "U", "Installing and updating", "Only on your word, always with a backup." },
             new[] { "T", "How Velora is built", "Made-up data only; the policy and the code agree." } };
 
@@ -98,6 +99,11 @@ namespace SecureFolder
             new[] { "F7", "Programs and scripts that arrive are held aside until you press Release (twice); names are cleaned (no path tricks, no Windows device names).", "tested" },
             new[] { "F8", "While a transfer runs the phone gallery waits and a Pause transfer button, on the laptop and the phone, frees it at once.", "tested" },
             new[] { "F9", "The activity log keeps counts only, never a file name; the list of names stays on the laptop and can be cleared.", "tested" },
+            new[] { "L1", "Only this PC chooses, adds or takes off a songs folder, in a Velora window; a phone can read what the analyser found, never change a folder or save a result.", "tested" },
+            new[] { "L2", "A protected folder, a Windows folder or a network folder is refused as a songs folder, and music never reads inside a protected folder.", "tested" },
+            new[] { "L3", "Songs are reached by a private number, never by a path; only audio files of the chosen folders (two levels down, links skipped) are listed.", "tested" },
+            new[] { "L4", "Velora only reads your songs: it never copies, changes or deletes one. Taking a folder off only edits the list of folders.", "tested" },
+            new[] { "L5", "The song analyser keeps a few plain numbers per song (tempo, beats, key, feel), only for songs on the list, with the size written by the laptop; a song that changes is listened to again and a song that is gone takes its numbers with it.", "tested" },
             new[] { "U1", "Nothing is installed or updated unless you say \"update\".", "owner" },
             new[] { "U2", "Every update makes a checked backup first and puts it back if anything fails.", "tested" },
             new[] { "U3", "The code goes to GitHub only when you say so, for a major version; never photos or keys.", "owner" },

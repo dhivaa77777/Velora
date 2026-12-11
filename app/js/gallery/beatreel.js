@@ -16,6 +16,8 @@ import * as P from '../sound/player.js';
 import { keepAwake } from './awake.js';
 import * as K from './marks.js';
 import { analyse } from './beats.js';
+import * as An from '../sound/analyser.js';
+import { prefs } from '../core/ui.js';
 import { basket } from './filters.js';
 import { reduced, count } from './fx.js';
 import { shuffled } from './live.js';
@@ -41,8 +43,10 @@ export function page(root, _arg, ctx) {
   const mk = (label, node) => h('label', h('span.small.muted', label), node);
   const sel = (aria, opts, val) => h('select', { 'aria-label': aria }, opts.map(([v, t]) => h('option', { value: v, selected: v === val || null }, t)));
   const from = h('select', { 'aria-label': 'Photos' }), song = h('select', { 'aria-label': 'Song' });
+  let paceTouched = false;
   const power = sel('How often the photo changes', [['4', 'Calm - every 4 beats'], ['2', 'Medium - every 2 beats'], ['1', 'Strong - every beat']], '2');
   const look = sel('Look of the changes', LOOKS, 'mixed'), where = sel('Where to start', [['start', 'From the beginning'], ['loud', 'At the loudest part']], 'start');
+  power.addEventListener('change', () => { paceTouched = true; });
   const volume = h('input', { type: 'range', min: '0', max: '1', step: '0.02', value: String(vol), 'aria-label': 'Volume', oninput: e => { vol = +e.target.value; if (el) el.volume = vol; } });
   const sources = () => {
     const out = [['fav', 'Favourites'], ...K.allBoards().map(([n, c]) => ['b:' + n, 'Board: ' + n + ' (' + c + ')'])];
@@ -77,7 +81,15 @@ export function page(root, _arg, ctx) {
     if (heard.has(t.id)) return heard.get(t.id);
     const r = await fetch('/api/v1/music/file/' + encodeURIComponent(t.id), { cache: 'no-store', credentials: 'same-origin' });
     if (!r.ok) throw new Error('The song could not be read.');
-    const blob = await r.blob(), ab = await blob.arrayBuffer();
+    const blob = await r.blob();
+    // 6.4: a song the analyser already heard (Settings > My songs) is not listened to again - its beats, loud part and feel are kept
+    if ((prefs().songs_analyse || 'on') === 'on') {
+      await An.loadKept();
+      let k = An.fromKept(An.kept.get(t.id));
+      if (!k) { try { k = An.fromKept(await An.listen(t)); } catch { k = null; } }
+      if (k) { const out = { ...k, blob }; heard.set(t.id, out); return out; }
+    }
+    const ab = await blob.arrayBuffer();
     const ac = new (window.AudioContext || window.webkitAudioContext)();
     let buf; try { buf = await ac.decodeAudioData(ab); } finally { ac.close().catch(() => { }); }
     await new Promise(r2 => setTimeout(r2, 0));
@@ -99,6 +111,7 @@ export function page(root, _arg, ctx) {
     stage.classList.remove('reading');
     if (stop || me !== run) return;
     try { if (P.st.playing) await P.pause(); } catch { }
+    if (an.feel && !paceTouched) power.value = an.feel === 'driving' ? '1' : an.feel === 'tender' ? '4' : '2';          // 6.4: the pace follows the song
     cuts = an.cuts(+power.value);
     if (!cuts.length) { run = 0; go.disabled = false; status.textContent = 'No beat found in this song. Try another one.'; return; }
     url = URL.createObjectURL(an.blob); el = new Audio(url); el.preload = 'auto'; el.volume = vol;
@@ -106,7 +119,7 @@ export function page(root, _arg, ctx) {
     release = keepAwake(); paused = false; k = 0; ready = [];
     stage.classList.add('on'); wake();
     go.disabled = false; go.replaceChildren(icon('pause'), 'Pause'); stopBtn.hidden = false; next.hidden = false;
-    bpmEl.textContent = an.bpm + ' bpm';
+    bpmEl.textContent = an.bpm + ' bpm' + (an.key ? ' · ' + an.key : '');
     status.textContent = an.bpm + ' beats a minute · ' + count(cuts.length) + ' changes of photo · ' + count(list.length) + ' photos' + (from0 ? ' · starting at ' + clock(from0) : '');
     title.textContent = t.title || t.name || ''; title.classList.remove('show'); void title.offsetWidth; title.classList.add('show');
     await fetchMore();

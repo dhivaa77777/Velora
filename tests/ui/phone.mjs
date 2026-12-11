@@ -236,7 +236,7 @@ export async function phoneTests(test, ok, BASE) {
     await p.eval(`document.querySelector('.md-open').click()`); await sleep(500);
     for (let i = 0; i < 40 && await p.eval(`document.querySelectorAll('.mp-song').length`) < 3; i++) await sleep(250);
     const g = await p.eval(`(() => { const pn = document.querySelector('.music-panel').getBoundingClientRect(), r = [...document.querySelectorAll('.mp-song')].map(x => x.getBoundingClientRect()); return { n: r.length, left: Math.round(pn.left), right: Math.round(pn.right), iw: innerWidth, rowH: Math.round(Math.min(...r.map(x => x.height))), sw: document.documentElement.scrollWidth, head: document.querySelector('.mp-mine-h').textContent }; })()`);
-    ok(g.n === 3 && /My songs/.test(g.head), 'the songs are listed on the phone: ' + JSON.stringify(g));
+    ok(g.n === 4 && /My songs/.test(g.head), 'the songs are listed on the phone: ' + JSON.stringify(g));
     ok(g.left >= 0 && g.right <= g.iw && g.sw <= g.iw + 1, 'the panel fits the phone screen: ' + JSON.stringify(g));
     ok(g.rowH >= 40, 'each song is big enough to tap: ' + g.rowH + ' px');
     const pt = await p.eval(`(() => { const r = [...document.querySelectorAll('.mp-song')].find(x => /Mid Tone/.test(x.textContent)); r.scrollIntoView({ block: 'center' }); const q = r.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; })()`);

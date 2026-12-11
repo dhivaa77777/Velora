@@ -16,6 +16,7 @@ export const SCHEMA = {
   accent: ['veil', 'jade', 'red', 'blue', 'amber', 'pink'],   // 5.1 accent colour (css/theme/accent.css); Veil = Velora's own
   orbit: ONOFF,
   canvas_layout: ['people', 'time', 'colour'],
+  songs_analyse: ONOFF,                                // 6.4 My songs: listen to new songs by itself and let the Beat reel use what was heard (default on)
   assist_calm: ONOFF,                                  // 5.0 Phone Assist: low battery / Data Saver -> calmer effects (default on)
   anim: ['full', 'gentle', 'off'],                     // 6.0 Animation level for every Effect (absent = Full on a PC, Gentle on a phone; see core/features.js)
   datasaver: ['auto', 'on', 'off']                     // 6.0 phone: smaller photos on a slow link (absent = auto)

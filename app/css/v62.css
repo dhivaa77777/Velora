@@ -209,3 +209,21 @@ html[data-motion="off"] .sh-stage::before { animation: none; }
 .ca-img { position: relative; max-width: 94vw; max-height: 88vh; object-fit: contain; border-radius: 12px; box-shadow: 0 30px 90px rgba(0, 0, 0, .6); object-position: center !important; }
 .ca-cap { position: absolute; left: 50%; bottom: 18px; translate: -50% 0; display: flex; gap: 10px; align-items: center; padding: 8px 8px 8px 16px; border-radius: var(--r-pill); color: #fff; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .22); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); cursor: default; }
 .ca-cap svg { width: 18px; height: 18px; }
+
+/* 6.4 Photo Shoot: a more modern finish (the art itself is drawn in js/gallery/shoot.js) */
+.sh-stage { border-radius: 28px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), inset 0 1px 0 rgba(255, 255, 255, .18), 0 30px 80px rgba(3, 4, 14, .55); }
+.sh-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1; border-radius: inherit; background: radial-gradient(120% 100% at 50% 50%, transparent 55%, rgba(3, 4, 14, .5) 100%); }   /* a soft vignette */
+.sh-pill { padding: 8px 14px; font-weight: 600; letter-spacing: .01em; background: linear-gradient(160deg, rgba(255, 255, 255, .18), rgba(255, 255, 255, .06)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 8px 24px rgba(3, 4, 14, .35); }
+.sh-pill .sh-n { font-size: 1.08rem; font-weight: 800; }
+.sh-ib { background: linear-gradient(160deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .06)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 8px 24px rgba(3, 4, 14, .35); transition: transform .18s cubic-bezier(.2, 1.4, .4, 1), background .2s; }
+.sh-ib:active { transform: scale(.92); }
+.sh-card { border-radius: 24px; box-shadow: 0 30px 90px rgba(3, 4, 14, .65), 0 0 0 1px rgba(255, 255, 255, .3), 0 0 90px color-mix(in srgb, var(--c, #888) 50%, transparent); }
+.sh-card figcaption { padding: 34px 16px 14px 18px; font-weight: 600; letter-spacing: .01em; background: linear-gradient(0deg, rgba(5, 6, 14, .8), transparent); }
+.sh-time { height: 4px; border-radius: 0 4px 4px 0; box-shadow: 0 0 14px var(--acc); }
+.sh-th { border-radius: 16px; width: 50px; height: 50px; border-color: rgba(255, 255, 255, .5); }
+.sh-glass { border-radius: 30px; padding: 26px; background: linear-gradient(160deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, .05)); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6); }
+.sh-glass h2 { font-weight: 800; letter-spacing: -.02em; }
+.sh-glass .mo-chip { border-radius: 999px; padding: 8px 16px; font-weight: 600; transition: background .2s, transform .15s; }
+.sh-glass .mo-chip:active { transform: scale(.95); }
+.sh-go .btn.big { border-radius: 999px; min-height: 52px; padding: 0 32px; box-shadow: 0 12px 34px color-mix(in srgb, var(--acc) 50%, transparent); }
+@media (max-width: 700px) { .sh-stage { border-radius: 24px; } .sh-glass { padding: 20px; border-radius: 26px; } .sh-pill { padding: 7px 12px; } }

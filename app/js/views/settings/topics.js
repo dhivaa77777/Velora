@@ -14,6 +14,7 @@ import { lockAll } from '../../core/lock.js';                       // 5.0: on a
 import * as Gpu from '../../core/gpu.js';                          // 5.1: is the graphics chip used for drawing
 import { ACCENTS } from '../../core/prefs.js';                      // 5.1: the accent colours
 import { groupsCard } from './featgroups.js';
+import { songs } from './songs.js';                                  // 6.4: My songs (folders + the song analyser)
 import { beam } from './beam.js';                                   // 6.3: Beam (file transfer)
 import { checkCard, doctorCard, trustCard, exportRow, windowCard, forgetRow, speedCard } from './safety.js';
 import { whatsNewCard, helpCard } from './help.js';       // 6.0 WP-04 / WP-09                       // 6.0 WP-80: folded groups of switches from the registry
@@ -344,7 +345,7 @@ const about = {
 };
 
 /** The topics in order, for this device. */
-export function topics(phone = isPhone()) { return [look, gallery, galleryFolders, music, device, beam, security, policy, about].filter(t => okHere(t.where, phone)); }
+export function topics(phone = isPhone()) { return [look, gallery, galleryFolders, music, songs, device, beam, security, policy, about].filter(t => okHere(t.where, phone)); }
 export const titleOf = (t, phone) => t.titleFor ? t.titleFor(phone) : t.title;
 export const iconOf = (t, phone) => t.iconFor ? t.iconFor(phone) : t.icon;
 

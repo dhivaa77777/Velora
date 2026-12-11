@@ -751,7 +751,7 @@ namespace VeloraTests
         }
 
         // ---------------- the real routes, through the phone door's own handler ----------------
-        private sealed class HttpRig : IDisposable
+        internal sealed class HttpRig : IDisposable
         {
             public ServerTests.FakeHost Host = new ServerTests.FakeHost();
             public VeloraServer Server; public PhoneAccess Phone; public BeamEngine E;
@@ -774,9 +774,9 @@ namespace VeloraTests
             public void Dispose() { E.Dispose(); Server.Dispose(); }
         }
 
-        private sealed class BReply { public int Code; public string Head = "", Text = ""; public byte[] Body = new byte[0]; }
+        internal sealed class BReply { public int Code; public string Head = "", Text = ""; public byte[] Body = new byte[0]; }
 
-        private static BReply Remote(HttpRig rig, string method, string path, string cookie, byte[] body, bool origin = true, bool header = true, string extra = "")
+        internal static BReply Remote(HttpRig rig, string method, string path, string cookie, byte[] body, bool origin = true, bool header = true, string extra = "")
         {
             TcpListener l = new TcpListener(IPAddress.Loopback, 0); l.Start();
             int port = ((IPEndPoint)l.LocalEndpoint).Port;

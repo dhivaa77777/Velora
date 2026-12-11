@@ -168,6 +168,26 @@ namespace VeloraDev
                     for (int i = 0; i < n; i++) w.Write((short)(Math.Sin(2 * Math.PI * hz[k] * i / rate) * 6000));
                 }
             }
+            // 6.4: one real-length test song for the song analyser: an A minor chord with a click on every half second (120 beats a minute), 24 s
+            string song = Path.Combine(dir, "Test Artist - Click Song.wav");
+            if (!File.Exists(song))
+            {
+                int rate = 22050, n = rate * 24; short[] pcm = new short[n]; Random rr = new Random(3);
+                for (int i = 0; i < n; i++)
+                {
+                    double t = (double)i / rate, v = 0.12 * (Math.Sin(2 * Math.PI * 220 * t) + Math.Sin(2 * Math.PI * 261.63 * t) + Math.Sin(2 * Math.PI * 329.63 * t));
+                    int into = i % (rate / 2); if (into < 400) v += (rr.NextDouble() * 2 - 1) * Math.Exp(-into / 60.0) * 0.8;
+                    pcm[i] = (short)(Math.Max(-1, Math.Min(1, v)) * 20000);
+                }
+                using (BinaryWriter w = new BinaryWriter(File.Create(song)))
+                {
+                    w.Write(System.Text.Encoding.ASCII.GetBytes("RIFF")); w.Write(36 + n * 2); w.Write(System.Text.Encoding.ASCII.GetBytes("WAVEfmt "));
+                    w.Write(16); w.Write((short)1); w.Write((short)1); w.Write(rate); w.Write(rate * 2); w.Write((short)2); w.Write((short)16);
+                    w.Write(System.Text.Encoding.ASCII.GetBytes("data")); w.Write(n * 2);
+                    foreach (short x in pcm) w.Write(x);
+                }
+            }
+
             File.WriteAllText(list, dir + Environment.NewLine);
             return list;
         }

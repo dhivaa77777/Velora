@@ -19,13 +19,14 @@ const FIXED = [
   ['graphics', 'device', 'Graphics chip', 'gpu card drawing software probe', 'pc'], ['rest', 'device', 'Battery rest', 'low battery lock', 'pc'],
   ['panic', 'security', 'Panic key', 'lock hotkey', 'pc'], ['autolock', 'security', 'Default auto-lock', 'idle minutes', 'pc'],
   ['kit', 'security', 'Backup kit', 'restore export passwords', 'pc'], ['check', 'security', 'Check vault', 'verify inspect health doctor', 'pc'],
+  ['songs', 'songs', 'My songs', 'music folder local files mp3 analyser beat', 'pc'], ['songsanalyse', 'songs', 'Listen to my songs', 'analyse analyzer tempo bpm beat key piano', 'pc'],
   ['beam', 'beam', 'Beam', 'file transfer send receive phone laptop hotspot share', 'pc'], ['beaminbox', 'beam', 'Beam Inbox', 'folder received files downloads', 'pc'],
   ['beamgentle', 'beam', 'Gentle mode', 'speed limit cap slower hotspot', 'pc'],
   ['folders', 'folders', 'Gallery folders', 'subfolders show hide', 'all'], ['policy', 'policy', 'Velora’s policy', 'rules pdf', 'all'],
   ['update', 'about', 'Check for updates', 'version new', 'all'], ['whatsnew', 'about', 'What’s new and help', 'help shortcuts protects', 'all']
 ];
 
-const TOPIC = { look: 'Look', gallery: 'Gallery', device: isPhone() ? 'This phone' : 'This window', security: 'Security & backup', folders: 'Gallery folders', music: 'Music', beam: 'Beam', policy: 'Policy', about: 'About & updates' };
+const TOPIC = { look: 'Look', gallery: 'Gallery', device: isPhone() ? 'This phone' : 'This window', security: 'Security & backup', folders: 'Gallery folders', music: 'Music', songs: 'My songs', beam: 'Beam', policy: 'Policy', about: 'About & updates' };
 
 function index() {
   const phone = isPhone(), out = [];

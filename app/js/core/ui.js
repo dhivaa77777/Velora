@@ -28,7 +28,8 @@ const WAIT_TEXT = {
   session: 'Answer the question in the Velora window on this PC.',
   activity: 'Type the password in the Velora window to show the activity.',
   remove: 'Confirm in the Velora window. Nothing inside the folder is deleted.',
-  protect: 'Follow the steps in the Velora window.'
+  protect: 'Follow the steps in the Velora window.',
+  'music-add': 'Choose the folder with your songs in the Velora window. Nothing is copied or changed.'
 };
 
 /** Shows the waiting overlay while Velora's native window is open; resolves to the answer. */

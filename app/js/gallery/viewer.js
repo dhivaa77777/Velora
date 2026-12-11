@@ -170,6 +170,7 @@ export function openViewer(list, k, fromEl, nav) {
       btn('Previous photo', 'Previous (←)', () => show(k - 1), icon('back')), btn('Next photo', 'Next (→)', () => show(k + 1), icon('chevron')),
       playBtn, fav, sendButton(() => list[k]),
       S.lib && S.lib.canSave ? btn('Save', 'Save the original (D)', saveMenu, icon('download')) : null,
+      ex.toggle,
       btn('Photo info', 'Info (I)', () => box.classList.toggle('show-info'), icon('info')),
       btn('Full screen', 'Full screen (F)', fullscreen, icon('fullscreen')),
       h('button.vbtn.close', { type: 'button', 'aria-label': 'Close', title: 'Close (Esc)', onclick: () => doClose(true) }, icon('close')))));

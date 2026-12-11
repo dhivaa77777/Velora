@@ -154,6 +154,7 @@ On a phone, the folder page only shows information. Protection, the password and
 | **Wall** | A wall of photos to shuffle. |
 | **Canvas** | An endless board of photo islands (PC only). |
 | **Spectrum** | Drag along the rainbow and photos of that colour gather round. |
+| **Shoot** (Photo Shoot) | Glass birds, paper planes, bottles and orbs fly across a night sky, each hiding one of your photos. On a PC aim with the mouse and click or press Space; on a phone tap. Esc pauses. It is the **Shoot** tab at the top of the Gallery (switch it in Settings → Gallery). |
 | **Orbit** | A 3D sphere of photos (off by default; switch it on in Settings). |
 | **Compare** | Two photos and one slider: pick the better one. |
 | **Favourites** | The photos you hearted. |
@@ -168,7 +169,10 @@ On a phone, the folder page only shows information. Protection, the password and
 ## 10. Music
 * Velora makes its own music on the device while you browse. Nothing is downloaded or streamed.
 * Press **M**, or use the round music button, to turn it on or off and choose the kind of music. Settings → **Music** has more options, and can turn it off completely.
-* **My songs** (optional): to play your own songs, list your music folders in the file `%LOCALAPPDATA%\SecureFolder\music-folders.txt`, one folder per line (for example `D:\Music`).
+* **My songs** (optional, chosen on the PC only): open Settings → **My songs**, press **Add a songs folder** and choose the folder in the Velora window that opens (for example `D:\Music`). Take a folder off the same way. (The folders are stored in `%LOCALAPPDATA%\SecureFolder\music-folders.txt`; you can still edit that file by hand.)
+  * The music Velora writes itself stays; your songs are an addition. A phone plays them over your hotspot but cannot change the folders.
+  * **The song analyser:** Velora listens to each of your songs once (press **Listen to my songs**, or it starts by itself after you add a folder) and keeps a few numbers: the tempo, every beat, the loud and quiet parts, the key and how the song feels (tender, steady or driving). The **Beat reel** then cuts exactly on the real beats, can start at the loudest part, and picks its pace from the song. Turn this off with **Use what was heard**.
+  * A song shorter than 8 seconds or bigger than 40 MB is not listened to.
   * Only audio files are played: mp3, m4a, aac, wav, ogg, opus and flac.
   * A folder that is protected, or inside a protected folder, is never read.
   * Your songs are played from where they are. They are never copied anywhere, and the phone plays them over your own hotspot.
@@ -230,6 +234,7 @@ Settings is split into topics. A change is applied when you choose **Save change
 | **Gallery** | Which gallery pages are shown (Moments, Swipe, Pulse, Orbit and the rest), plus **Keep the screen on** and **Music button steps aside** (phone). |
 | **Gallery folders** | Which protected folders and subfolders appear in the gallery, with picture counts and Tick all / Untick all (PC only). |
 | **Music** | Music on or off, its kind and volume. |
+| **My songs** | Your songs folders (add, take off) and the song analyser: progress, the tempo, key and feel found for each song (PC only). |
 | **This window** | How Velora's window behaves on this PC, including **Graphics**: which graphics chip draws the window. The recommended choice is shown first. The chip is chosen **once, when the window opens** (the graphics card when there is one) and kept: since 6.3.1 Velora never switches chips when the power changes. Windows' own graphics settings are never changed. |
 | **Beam** | The Beam switch, the Inbox folder, Gentle mode and this PC's Wi-Fi band (PC only). |
 | **Security & backup** | Panic key and auto-lock. |

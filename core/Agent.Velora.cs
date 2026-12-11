@@ -216,6 +216,7 @@ namespace SecureFolder
                     return "Answer the Velora window that is already open first.";
                 }
                 if (p.Kind == "session") { Post(() => AskAllowWindow(p)); return null; }
+                if (p.Kind == "music-add") { Post(() => MusicAsk(p)); return null; }                          // 6.4: choose a songs folder (Agent.Music.cs)
                 if (p.Kind.StartsWith("beam-")) { Post(() => BeamAsk(p)); return null; }                   // 6.3: Beam's native windows (Agent.Beam.cs)
                 if (p.Kind == "open")
                 {

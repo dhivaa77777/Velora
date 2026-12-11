@@ -21,6 +21,8 @@ Velora is a free, open-source app for **Windows 10 and 11**. Everything stays on
 * **Shows a private gallery.** Open folders become a photo gallery with many ways to browse: Moments, Swipe, Timeline, Wall, Canvas, Memory book and more. Music is made on the device, or you can play your own songs.
 * **Works on your phone.** Pair the phone once with a QR code. It can then view your open folders over your own phone's hotspot, encrypted. This works only on Private networks, never on public Wi-Fi.
 * **Sends any file with Beam.** Move any file (videos, songs, ZIPs, 10 GB and more, many at once) between the PC and a paired phone, both ways, over the phone's hotspot. No internet and no cloud. The receiving device always says yes, every file is checked byte by byte, and a cut connection continues where it stopped. It is off until you switch it on in Settings.
+* **Plays your own songs and listens to them.** Choose your songs folders in Settings → My songs (on the PC only); Velora only reads them. The song analyser finds each song's tempo, beats, key and feel so the Beat reel cuts exactly on the real beat.
+* **Photo Shoot.** A glass-and-light shooting game on the PC and the phone: each bird, plane, bottle or orb hides one of your photos.
 * **Looks the way you like.** Dark, Light or System theme, six accent colours, and the Glacier and Neon looks.
 
 ## What you need
@@ -60,6 +62,7 @@ To try the installer without changing anything: `powershell -NoProfile -Executio
 * If you forget the password of an encrypted folder and have no recovery code, nobody can open it, not even Velora.
 * The phone connection never opens on public networks, or on networks whose name contains a blocked word.
 * Beam files go only to or from your paired phones, are never written over an existing file, and programs that arrive are held aside until you release them. The Beam folder is never a protected folder.
+* Your songs folders are chosen on the PC only; a protected, Windows or network folder is refused, and Velora never copies, changes or deletes a song. The analyser keeps only a few numbers per song, on this PC.
 * The graphics chip is chosen once when the window opens; a change of power never switches it.
 
 Full details: [docs/PRIVACY.md](docs/PRIVACY.md).

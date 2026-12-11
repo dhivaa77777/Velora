@@ -12,8 +12,19 @@ import { addDialog } from './boards.js';
 export function attachExtras(box, stage, pic, getPhoto) {
   const wantMarks = featOn('marks'), wantTags = featOn('tags'), wantShelf = featOn('shelf'), wantZoom = featOn('exact'), wantBoards = featOn('boards');
   const wantLive = effect('livelook') > 0;
-  if (!wantMarks && !wantTags && !wantShelf && !wantZoom && !wantLive && !wantBoards) return { sync() { }, zoom() { }, off() { } };
-  const panel = h('div.v-extras', { role: 'group', 'aria-label': 'Marks' });
+  if (!wantMarks && !wantTags && !wantShelf && !wantZoom && !wantLive && !wantBoards) return { sync() { }, zoom() { }, off() { }, toggle: null };
+  /* 6.3.3 (owner: "organize properly, show it on a side"): the marks are a SIDE PANEL, grouped (Rate, Flag, Sort, On the photo, Hide and date),
+     not one crowded bar over the photo. On a wide screen it sits at the right and is open; on a phone it is a sheet above the buttons and
+     starts closed. The Marks button in the bottom bar opens and closes it (the choice is remembered on this device). */
+  const panel = h('div.v-extras.v-side', { role: 'group', 'aria-label': 'Marks and tools' });
+  const SIDE = 'velora.viewer.side';
+  let isOpen = (() => { try { const v = localStorage.getItem(SIDE); if (v === '0') return false; if (v === '1') return true; } catch { /* private mode */ } return window.innerWidth >= 1000; })();
+  const toggle = h('button.vbtn.v-marks-btn', { type: 'button', 'aria-label': 'Marks and tools', title: 'Marks and tools: stars, colours, pick, tags, boards, date', onclick: () => setOpen(!isOpen, true) }, icon('star'));
+  function setOpen(on, save) {
+    isOpen = !!on; box.classList.toggle('side-open', isOpen); toggle.setAttribute('aria-pressed', String(isOpen));
+    if (save) { try { localStorage.setItem(SIDE, isOpen ? '1' : '0'); } catch { /* private mode */ } }
+    setTimeout(() => { try { pins(); } catch { /* closed */ } }, 60);
+  }
   const tagBox = h('span.v-tags');
   let mode = '';
   const pinLayer = h('div.v-pins', { 'aria-hidden': 'false' });
@@ -47,42 +58,50 @@ export function attachExtras(box, stage, pic, getPhoto) {
   const draw = () => {
     const p = getPhoto();
     panel.replaceChildren();
-    if (!p || !K.markable(p)) return;                                  // a Contact Sheet photo takes no mark
+    if (!p || !K.markable(p)) { panel.append(h('p.v-none', 'A Contact Sheet photo takes no marks.')); return; }   // a Contact Sheet photo takes no mark
+    let row = null;
+    const sec = (title, hint) => { row = h('div.v-row'); panel.append(h('section.v-sec', h('h4', title, hint ? h('small', ' ' + hint) : null), row)); };
+    panel.append(h('header.v-side-head', h('b', 'Marks and tools'), h('button.vbtn.sm.v-side-x', { type: 'button', 'aria-label': 'Close this panel', title: 'Close this panel', onclick: () => setOpen(false) }, icon('close'))));
     const fail = e => toast(e && e.message ? e.message : 'The mark could not be saved.', true);
     if (wantMarks) {
+      sec('Rate', 'stars and a colour');
       const r = K.rating(p);
-      panel.append(h('span.v-stars', [1, 2, 3, 4, 5].map(n => h('button.vbtn.sm', { type: 'button', 'aria-label': n + (n === 1 ? ' star' : ' stars'), 'aria-pressed': String(r >= n), title: n + ' star' + (n > 1 ? 's' : ''),
+      row.append(h('span.v-stars', [1, 2, 3, 4, 5].map(n => h('button.vbtn.sm', { type: 'button', 'aria-label': n + (n === 1 ? ' star' : ' stars'), 'aria-pressed': String(r >= n), title: n + ' star' + (n > 1 ? 's' : ''),
         onclick: () => K.setMark(p, 'r', String(n), r !== n).then(draw, fail) }, icon(r >= n ? 'starFill' : 'star')))));
       const lb = K.label(p);
-      panel.append(h('span.v-labels', K.LABELS.map(([name, col]) => h('button.v-dot', { type: 'button', style: { background: col }, 'aria-label': name + ' label', 'aria-pressed': String(lb === name), title: name,
+      row.append(h('span.v-labels', K.LABELS.map(([name, col]) => h('button.v-dot', { type: 'button', style: { background: col }, 'aria-label': name + ' label', 'aria-pressed': String(lb === name), title: name,
         onclick: () => K.setMark(p, 'l', name, lb !== name).then(draw, fail) }))));
+      sec('Flag', 'keep or skip');
       const fl = K.flag(p);
-      panel.append(h('button.vbtn.sm', { type: 'button', 'aria-pressed': String(fl === 'pick'), title: 'Pick', onclick: () => K.setMark(p, 'f', 'pick', fl !== 'pick').then(draw, fail) }, icon('flag'), ' Pick'),
+      row.append(h('button.vbtn.sm', { type: 'button', 'aria-pressed': String(fl === 'pick'), title: 'Pick', onclick: () => K.setMark(p, 'f', 'pick', fl !== 'pick').then(draw, fail) }, icon('flag'), ' Pick'),
         h('button.vbtn.sm', { type: 'button', 'aria-pressed': String(fl === 'reject'), title: 'Reject (hides nothing)', onclick: () => K.setMark(p, 'f', 'reject', fl !== 'reject').then(draw, fail) }, 'Reject'));
     }
+    if (wantTags || wantBoards) sec('Sort', 'tags and boards');
     if (wantTags) {
       tagBox.replaceChildren(...K.tagsOf(p).map(t => h('button.v-tag', { type: 'button', title: 'Remove tag', onclick: () => K.setMark(p, 't', t, false).then(draw, fail) }, t + ' ×')));
-      panel.append(tagBox, h('button.vbtn.sm', { type: 'button', onclick: async () => { const t = await input({ title: 'Add a tag', text: 'One short word or phrase.', ok: 'Add' }); if (t && t.trim()) K.setMark(p, 't', t.trim().slice(0, 32), true).then(draw, fail); } }, icon('tag'), ' Tag'));
+      row.append(tagBox, h('button.vbtn.sm', { type: 'button', onclick: async () => { const t = await input({ title: 'Add a tag', text: 'One short word or phrase.', ok: 'Add' }); if (t && t.trim()) K.setMark(p, 't', t.trim().slice(0, 32), true).then(draw, fail); } }, icon('tag'), ' Tag'));
     }
     if (wantBoards) {
       const on = K.boardsOf(p);
-      panel.append(h('button.vbtn.sm', { type: 'button', title: on.length ? 'On: ' + on.join(', ') : 'Add this photo to a board (your own collection)', 'aria-pressed': String(on.length > 0), onclick: () => addDialog([p]).then(ok => { if (ok) draw(); }) }, icon('basket'), on.length ? ' Boards ' + on.length : ' Boards'));
+      row.append(h('button.vbtn.sm', { type: 'button', title: on.length ? 'On: ' + on.join(', ') : 'Add this photo to a board (your own collection)', 'aria-pressed': String(on.length > 0), onclick: () => addDialog([p]).then(ok => { if (ok) draw(); }) }, icon('basket'), on.length ? ' Boards ' + on.length : ' Boards'));
     }
+    if (featOn('focus') || wantZoom) sec('On the photo', 'tap the photo after pressing');
     if (featOn('focus')) {
       const f = K.focusOf(p);
-      panel.append(h('button.vbtn.sm', { type: 'button', title: 'Choose the spot square and round tiles keep in view', 'aria-pressed': String(mode === 'focus'), onclick: () => { mode = mode === 'focus' ? '' : 'focus'; toast(mode ? 'Tap the photo where the main subject is.' : 'Cancelled.'); draw(); } }, icon('crop'), f ? ' Focus set' : ' Focus'));
-      if (f) panel.append(h('button.vbtn.sm', { type: 'button', title: 'Forget the chosen spot', onclick: () => K.setMark(p, 'c', '', false).then(draw, fail) }, 'Clear'));
+      row.append(h('button.vbtn.sm', { type: 'button', title: 'Choose the spot square and round tiles keep in view', 'aria-pressed': String(mode === 'focus'), onclick: () => { mode = mode === 'focus' ? '' : 'focus'; toast(mode ? 'Tap the photo where the main subject is.' : 'Cancelled.'); draw(); } }, icon('crop'), f ? ' Focus set' : ' Focus'));
+      if (f) row.append(h('button.vbtn.sm', { type: 'button', title: 'Forget the chosen spot', onclick: () => K.setMark(p, 'c', '', false).then(draw, fail) }, 'Clear'));
     }
-    if (wantZoom) panel.append(h('button.vbtn.sm', { type: 'button', title: 'Put a labelled pin on the photo', 'aria-pressed': String(mode === 'pin'), onclick: () => { mode = mode === 'pin' ? '' : 'pin'; toast(mode ? 'Tap the photo where the pin goes.' : 'Cancelled.'); draw(); } }, icon('pin'), ' Pin'));
+    if (wantZoom) row.append(h('button.vbtn.sm', { type: 'button', title: 'Put a labelled pin on the photo', 'aria-pressed': String(mode === 'pin'), onclick: () => { mode = mode === 'pin' ? '' : 'pin'; toast(mode ? 'Tap the photo where the pin goes.' : 'Cancelled.'); draw(); } }, icon('pin'), ' Pin'));
     pins();
     if (wantShelf) {
-      panel.append(h('button.vbtn.sm', { type: 'button', title: 'Hide this photo from the pages (it is never deleted)', onclick: () => K.setMark(p, 'h', '1', !K.isTucked(p)).then(draw, fail) }, icon('eyeOff'), K.isTucked(p) ? ' Bring back' : ' Tuck away'));
+      sec('Hide and date');
+      row.append(h('button.vbtn.sm', { type: 'button', title: 'Hide this photo from the pages (it is never deleted)', onclick: () => K.setMark(p, 'h', '1', !K.isTucked(p)).then(draw, fail) }, icon('eyeOff'), K.isTucked(p) ? ' Bring back' : ' Tuck away'));
       const di = h('input.v-date', { type: 'date', 'aria-label': 'Corrected date', value: K.hasDateFix(p) ? new Date(K.dateOf(p)).toISOString().slice(0, 10) : '' });
       di.addEventListener('change', () => { const ms = Date.parse(di.value); if (ms) K.setMark(p, 'd', String(Math.floor(ms / 1000)), true).then(draw, fail); else K.setMark(p, 'd', '', false).then(draw, fail); });
-      panel.append(h('label.v-datel', 'Date ', di));
+      row.append(h('label.v-datel', 'Date ', di));
     }
   };
-  box.append(panel); stage.append(pinLayer);
+  box.append(panel); stage.append(pinLayer); setOpen(isOpen);
   /* Live Looks (WP-73): three sliders over the photo - vignette, grain, bloom. View only: nothing is saved, nothing changes the file;
      CSS draws them (v6.css), so they work with or without a graphics chip. */
   let live = null;
@@ -115,5 +134,5 @@ export function attachExtras(box, stage, pic, getPhoto) {
       stage.append(ov);
     }, 260);
   }
-  return { sync: draw, zoom: (z, px, py) => { zoom(z, px, py); pins(); }, off() { pinLayer.remove(); if (live) live.remove(); for (const s of ['--vig', '--grain', '--lglow']) box.style.removeProperty(s); clearTimeout(timer); if (ctl) ctl.abort(); clearOv(); dropRegions(); panel.remove(); } };
+  return { toggle, sync: draw, zoom: (z, px, py) => { zoom(z, px, py); pins(); }, off() { pinLayer.remove(); if (live) live.remove(); for (const s of ['--vig', '--grain', '--lglow']) box.style.removeProperty(s); clearTimeout(timer); if (ctl) ctl.abort(); clearOv(); dropRegions(); panel.remove(); } };
 }

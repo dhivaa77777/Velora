@@ -78,3 +78,23 @@ html[data-theme-resolved="light"] .mp-song:hover { background: rgba(0,0,0,.05); 
 .mp-seg:active { transform: scale(.96); }
 @keyframes mp-panel { from { opacity: 0; transform: translateY(12px) scale(.98); } }
 .music-panel { animation: mp-panel .32s var(--ease-out, ease-out) both; }
+
+/* 6.4 My songs (Settings): folders, the listening bar, the songs found */
+.sg-set .sg-folders { list-style: none; margin: 0; padding: 0 var(--s4) var(--s3); display: grid; gap: var(--s2); }
+.sg-folders li { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: 14px; background: color-mix(in srgb, var(--text) 4%, transparent); }
+.sg-f { display: grid; gap: 2px; min-width: 0; }
+.sg-f > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-warn { color: var(--warn, #ffb020); }
+.sg-set > p, .sg-set > details { margin: 0; padding: 0 var(--s4) var(--s3); }
+.sg-prog { display: grid; gap: 6px; padding: 0 var(--s4) var(--s3); }
+.sg-bar { height: 6px; border-radius: 6px; background: color-mix(in srgb, var(--text) 10%, transparent); overflow: hidden; }
+.sg-bar i { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--acc), var(--acc-2, var(--acc))); transition: width .3s ease; }
+.sg-list { display: grid; max-height: 340px; overflow-y: auto; margin: var(--s3) var(--s4) var(--s4); border: 1px solid var(--line); border-radius: 14px; }
+.sg-song { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); padding: 9px var(--s4); }
+.sg-song + .sg-song { border-top: 1px solid var(--line); }
+.sg-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-tags { display: flex; gap: 6px; flex: none; }
+.sg-tags i { font-style: normal; font-size: .78rem; padding: 2px 9px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text-2); }
+.sg-tags i.driving { background: color-mix(in srgb, var(--acc) 22%, transparent); color: var(--text); }
+.sg-tags i.tender { background: color-mix(in srgb, #7cc0ff 22%, transparent); color: var(--text); }
+@media (max-width: 760px) { .sg-tags i:nth-child(2) { display: none; } }

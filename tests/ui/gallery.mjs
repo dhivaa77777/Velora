@@ -528,16 +528,17 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
     const P = expr => b.eval(`import('/app/js/sound/player.js').then(p => (${expr})(p))`);
     await b.eval(`location.hash = '#/gallery'`); await sleep(900);
     if (!await b.eval(`!!document.querySelector('.music-panel')`)) { await b.eval(`document.querySelector('.md-open').click()`); await sleep(300); }
-    for (let i = 0; i < 40 && await b.eval(`document.querySelectorAll('.mp-song').length`) < 3; i++) await sleep(250);
+    for (let i = 0; i < 40 && await b.eval(`document.querySelectorAll('.mp-song').length`) < 4; i++) await sleep(250);
     const names = await b.eval(`[...document.querySelectorAll('.mp-song b')].map(x => x.textContent)`);
-    ok(names.length === 3 && ['High Tone', 'Low Tone', 'Mid Tone'].every(n => names.includes(n)), 'the three test songs are listed: ' + names.join(', '));
-    ok(/My songs . 3/.test(await b.eval(`document.querySelector('.mp-mine-h').textContent`)), 'the heading counts them');
+    ok(names.length === 4 && ['High Tone', 'Low Tone', 'Mid Tone', 'Click Song'].every(n => names.includes(n)), 'the four test songs are listed: ' + names.join(', '));
+    ok(/My songs . 4/.test(await b.eval(`document.querySelector('.mp-mine-h').textContent`)), 'the heading counts them');
     ok(await b.eval(`[...document.querySelectorAll('.mp-songbar .mp-chip')].map(x => x.textContent).join('|')`) === 'Play all|Shuffle', 'Play all and Shuffle');
-    // Play all
+    // Play all (in order: the 24-second Click Song of the analyser comes after the 2-second tones, so the checks below stay predictable)
+    await P(`p => p.setShuffle(false)`);
     await b.eval(`[...document.querySelectorAll('.mp-songbar .mp-chip')].find(x => /Play all/.test(x.textContent)).click()`);
     let st = null;
     for (let i = 0; i < 40; i++) { await sleep(250); st = await P(`p => ({ source: p.st.source, playing: p.st.playing, title: p.st.track && p.st.track.title, idx: p.mine.idx, error: p.mine.error })`); if (st.playing) break; }
-    ok(st.source === 'mine' && st.playing && ['High Tone', 'Low Tone', 'Mid Tone'].includes(st.title), 'Play all plays one of them: ' + JSON.stringify(st));
+    ok(st.source === 'mine' && st.playing && ['High Tone', 'Low Tone', 'Mid Tone', 'Click Song'].includes(st.title), 'Play all plays one of them: ' + JSON.stringify(st));
     ok(/Test Artist|Other Band/.test(await b.eval(`document.querySelector('.md-sub').textContent`)), 'the dock shows the artist');
     let len = 0; for (let i = 0; i < 20 && !len; i++) { len = await P(`p => p.st.length`); if (!len) await sleep(150); }
     ok(len > 1.5 && len < 2.6, 'the song really loaded from the PC (its length, read from the audio, is ' + len.toFixed(2) + ' s)');
@@ -561,9 +562,9 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
     // a written genre takes over again
     await b.eval(`[...document.querySelectorAll('.mp-genres .mp-chip')].find(x => /Jazz/.test(x.textContent)).click()`); await sleep(400);
     ok((await P(`p => p.st.source`)) === 'made' && await b.eval(`!document.querySelector('.mp-song.on')`), 'choosing a kind of music switches back to written music and un-marks the song');
-    // never anything but the three songs, never a path
+    // never anything but the four songs, never a path
     const lib = await b.eval(`fetch('/api/v1/music/library').then(r => r.json())`);
-    ok(lib.tracks.length === 3 && lib.tracks.every(t => /^[0-9a-f]{16}$/.test(t.id)) && !JSON.stringify(lib).includes(':\\'), 'the list holds ids, no paths');
+    ok(lib.tracks.length === 4 && lib.tracks.every(t => /^[0-9a-f]{16}$/.test(t.id)) && !JSON.stringify(lib).includes(':\\'), 'the list holds ids, no paths');
     ok((await b.eval(`fetch('/api/v1/music/file/..%2f..%2fwindows%2fwin.ini').then(r => r.status)`)) === 404, 'a path is not a song');
     await P(`p => p.pause()`); await sleep(300);
     // 5.0.2: when no song can be used, the panel says why (the folder's name only, never its path) and "Look again" asks the PC again
@@ -574,15 +575,15 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
     ok(await b.eval(`!!document.querySelector('.mp-songs .mp-chip') && /Look again/.test(document.querySelector('.mp-songs .mp-chip').textContent)`), 'and offers "Look again"');
     await b.eval(`window.fetch = window.__realFetch`);
     await b.eval(`document.querySelector('.mp-songs .mp-chip').click()`);
-    for (let i = 0; i < 20 && await b.eval(`document.querySelectorAll('.mp-song').length`) < 3; i++) await sleep(250);
-    ok(await b.eval(`document.querySelectorAll('.mp-song').length`) === 3, 'Look again finds the three songs again');
+    for (let i = 0; i < 20 && await b.eval(`document.querySelectorAll('.mp-song').length`) < 4; i++) await sleep(250);
+    ok(await b.eval(`document.querySelectorAll('.mp-song').length`) === 4, 'Look again finds the four songs again');
     // 5.0.3: right after Velora starts it cannot yet tell which folders are protected: the panel asks again BY ITSELF (no tap)
     await b.eval(`(() => { let n = 0; window.__realFetch = window.fetch; window.fetch = (u, o) => /music\\/library/.test(String(u)) && n++ === 0 ? Promise.resolve(new Response(JSON.stringify({ tracks: [], folders: [], problems: ['C:\\\\Users\\\\Test\\\\Pop - not used: could not check the protected folders (Velora is still starting)'] }), { headers: { 'Content-Type': 'application/json' } })) : window.__realFetch(u, o); })()`);
     await P(`p => p.loadMine(true)`); await sleep(300);
     ok(/still starting/.test(await b.eval(`(document.querySelector('.mp-songs') || {}).innerText || ''`)), 'still starting: the panel says so');
-    for (let i = 0; i < 24 && await b.eval(`document.querySelectorAll('.mp-song').length`) < 3; i++) await sleep(250);
+    for (let i = 0; i < 24 && await b.eval(`document.querySelectorAll('.mp-song').length`) < 4; i++) await sleep(250);
     await b.eval(`window.fetch = window.__realFetch`);
-    ok(await b.eval(`document.querySelectorAll('.mp-song').length`) === 3, 'a few seconds later the songs are back without a tap');
+    ok(await b.eval(`document.querySelectorAll('.mp-song').length`) === 4, 'a few seconds later the songs are back without a tap');
     const errs = errorsExceptPhone(b).filter(e => !/AudioContext|autoplay|api\/v1\/music\/file\/\.\./i.test(e));
     ok(errs.length === 0, 'console errors: ' + errs.join(' | '));
   });

@@ -75,65 +75,96 @@ const rgba = (hex, a) => { const c = String(hex || '').replace('#', ''); if (!/^
 const GOLD = '#ffd36a';
 
 function path(points) { const p = new Path2D(); points.forEach(([x, y], i) => i ? p.lineTo(x, y) : p.moveTo(x, y)); p.closePath(); return p; }
-const BIRD = path([[1, 0], [.55, -.13], [.1, -.28], [-.7, -.1], [-1.06, -.34], [-1, .12], [-.7, .15], [-.1, .3], [.55, .15]]);
-const PLANE = path([[1.1, 0], [-.9, -.62], [-.45, 0], [-.9, .62]]);
+const BIRD = (() => { const p = new Path2D(); p.moveTo(1.1, -.04); p.lineTo(.8, -.1); p.bezierCurveTo(.7, -.27, .45, -.29, .25, -.25); p.bezierCurveTo(-.2, -.21, -.55, -.1, -1.1, -.22); p.lineTo(-.86, -.02); p.lineTo(-1.1, .15); p.bezierCurveTo(-.6, .1, -.25, .32, .2, .32); p.bezierCurveTo(.55, .32, .76, .16, .8, .0); p.closePath(); return p; })();           // 6.4: a bird with a head, a forked tail and a belly
+const PLANE = (() => { const p = new Path2D(); p.moveTo(1.12, 0); p.quadraticCurveTo(.1, -.2, -.9, -.64); p.quadraticCurveTo(-.62, -.28, -.46, 0); p.quadraticCurveTo(-.62, .28, -.9, .64); p.quadraticCurveTo(.1, .2, 1.12, 0); p.closePath(); return p; })();
 const BOTTLE = (() => { const p = new Path2D(); p.moveTo(-1.1, -.3); p.quadraticCurveTo(-1.1, -.44, -.95, -.44); p.lineTo(.3, -.44); p.bezierCurveTo(.55, -.44, .58, -.14, .7, -.13); p.lineTo(1.1, -.13); p.quadraticCurveTo(1.2, -.13, 1.2, -.05); p.lineTo(1.2, .05); p.quadraticCurveTo(1.2, .13, 1.1, .13); p.lineTo(.7, .13); p.bezierCurveTo(.58, .14, .55, .44, .3, .44); p.lineTo(-.95, .44); p.quadraticCurveTo(-1.1, .44, -1.1, .3); p.closePath(); return p; })();
 const CIRCLE = (() => { const p = new Path2D(); p.arc(0, 0, 1, 0, Math.PI * 2); return p; })();
 
-/** One frosted-glass target (unit size 1, centred, facing +x). acc = the accent colour; the photo only shows as a soft wash of its own colours. */
-function drawTarget(c, t, acc, now) {
-  const tone = t.golden ? GOLD : acc, flap = Math.sin(t.age * 15 + t.phase);
-  if (t.trail.length > 2) {                                   // the trail first: a fading ribbon behind it
-    c.save(); c.lineCap = 'round';
-    for (let i = 1; i < t.trail.length; i++) { const a = t.trail[i - 1], b = t.trail[i], k = i / t.trail.length; c.strokeStyle = rgba(tone, .18 * k); c.lineWidth = t.size * .5 * k; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
+/** Soft light for the glow behind things: one small radial sprite per colour (drawn bigger with "lighter"); far cheaper on a phone than shadowBlur. */
+const glows = new Map();
+function glow(color) {
+  let g = glows.get(color); if (g) return g;
+  g = document.createElement('canvas'); g.width = g.height = 96;
+  const x = g.getContext('2d'), r = x.createRadialGradient(48, 48, 0, 48, 48, 48);
+  r.addColorStop(0, rgba(color, .85)); r.addColorStop(.3, rgba(color, .34)); r.addColorStop(.65, rgba(color, .08)); r.addColorStop(1, rgba(color, 0));
+  x.fillStyle = r; x.fillRect(0, 0, 96, 96); glows.set(color, g); return g;
+}
+
+/** A wing from the shoulder to a tip that swings up and down with the flap (unit space, facing +x). */
+function wing(c, k, flap) {
+  const ty = -.1 - 1.15 * flap * k, tx = -.5 * k - .1;
+  c.beginPath(); c.moveTo(.4, -.1); c.bezierCurveTo(.18, ty * .35 - .16, -.05, ty * .9, tx, ty); c.bezierCurveTo(-.42, ty * .5, -.28, .02, -.34, .02); c.bezierCurveTo(-.05, .1, .3, 0, .4, -.1); c.closePath();
+}
+
+/** One glass target (unit size 1, centred, facing +x): a frosted-glass body that only shows the colours of its photo, an edge that catches light
+    (brighter toward the rim, like real glass), a shine, and a soft bloom around it. acc = the accent colour. */
+export function drawTarget(c, t, acc, now) {
+  const tone = t.golden ? GOLD : acc, flap = Math.sin(t.age * 15 + t.phase), calm = reduced();
+  if (t.trail.length > 2) {                                   // a ribbon of light behind it
+    c.save(); c.lineCap = 'round'; c.lineJoin = 'round'; c.globalCompositeOperation = 'lighter';
+    for (let i = 1; i < t.trail.length; i++) { const a = t.trail[i - 1], b = t.trail[i], k = i / t.trail.length; c.strokeStyle = rgba(tone, .2 * k); c.lineWidth = t.size * .46 * k; c.beginPath(); c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); c.stroke(); }
     c.restore();
   }
+  c.save(); c.globalCompositeOperation = 'lighter'; c.globalAlpha = (t.golden ? .95 : .6) * (calm ? .7 : 1);        // the bloom
+  const gs = t.size * (t.golden ? 4.4 : 3.4); c.drawImage(glow(tone), t.x - gs / 2, t.y - gs / 2, gs, gs); c.restore();
   c.save(); c.translate(t.x, t.y); c.rotate(t.rot); if (t.kind === 'bird' && t.dir < 0) c.scale(-1, 1);
   c.scale(t.size, t.size);
   const body = t.kind === 'bird' ? BIRD : t.kind === 'plane' ? PLANE : t.kind === 'bottle' ? BOTTLE : CIRCLE;
-  const glass = c.createLinearGradient(-1, -1, 1, 1); glass.addColorStop(0, 'rgba(255,255,255,.42)'); glass.addColorStop(.5, 'rgba(255,255,255,.12)'); glass.addColorStop(1, rgba(tone, .3));
-  const lw = .045;
+  const lw = .04;
   if (t.kind === 'bird') {                                   // the far wing, behind the body
-    c.fillStyle = rgba(t.p && t.p.c, .38); c.beginPath(); c.moveTo(.3, -.08); c.lineTo(-.55, -.08); c.lineTo(-.25, -.08 + .95 * flap * .8); c.closePath(); c.fill();
+    c.fillStyle = rgba(t.p && t.p.c, .4); wing(c, .72, -flap); c.fill(); c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = .025; c.stroke();
   }
-  // soft glow, then the glass body
-  c.shadowColor = rgba(tone, .55); c.shadowBlur = reduced() ? 0 : 14 / Math.max(.5, t.size / 60);
-  c.fillStyle = glass; c.fill(body); c.shadowBlur = 0;
+  const glass = c.createLinearGradient(-1, -1, 1, 1); glass.addColorStop(0, 'rgba(255,255,255,.36)'); glass.addColorStop(.55, 'rgba(255,255,255,.1)'); glass.addColorStop(1, rgba(tone, .28));
+  c.fillStyle = glass; c.fill(body);
   c.save(); c.clip(body);
-  if (t.tease) { c.globalAlpha = .82; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(t.tease, -1.25, -1.25, 2.5, 2.5); c.globalAlpha = 1; }
+  if (t.tease) { c.globalAlpha = .88; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high'; c.drawImage(t.tease, -1.3, -1.3, 2.6, 2.6); c.globalAlpha = 1; }
   else { c.fillStyle = rgba(t.p && t.p.c, .5); c.fillRect(-1.3, -1.3, 2.6, 2.6); }
-  const sheen = c.createLinearGradient(-1, -1, 1, 1); sheen.addColorStop(0, 'rgba(255,255,255,.55)'); sheen.addColorStop(.38, 'rgba(255,255,255,0)'); sheen.addColorStop(1, 'rgba(0,0,0,.28)');
+  const inner = c.createRadialGradient(0, .35, 0, 0, .1, 1.1); inner.addColorStop(0, rgba(tone, .34)); inner.addColorStop(1, rgba(tone, 0));          // light gathered inside, low down
+  c.fillStyle = inner; c.fillRect(-1.3, -1.3, 2.6, 2.6);
+  const rim = c.createRadialGradient(0, 0, .25, 0, 0, 1.18); rim.addColorStop(0, 'rgba(255,255,255,0)'); rim.addColorStop(.62, 'rgba(255,255,255,0)'); rim.addColorStop(1, 'rgba(255,255,255,.62)');    // glass is brightest at its edge
+  c.fillStyle = rim; c.fillRect(-1.3, -1.3, 2.6, 2.6);
+  const sheen = c.createLinearGradient(-1, -1, .9, 1); sheen.addColorStop(0, 'rgba(255,255,255,.5)'); sheen.addColorStop(.34, 'rgba(255,255,255,0)'); sheen.addColorStop(1, 'rgba(0,0,0,.26)');
   c.fillStyle = sheen; c.fillRect(-1.3, -1.3, 2.6, 2.6);
-  if (t.kind === 'bottle') { c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(-.55, -.5, .7, 1); c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(-.95, -.34, 1.2, .07); }
-  if (t.kind === 'plane') { c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = .025; c.beginPath(); c.moveTo(1.1, 0); c.lineTo(-.45, 0); c.stroke(); }
-  if (t.kind === 'orb') { c.strokeStyle = rgba(tone, .8); c.lineWidth = .05; c.beginPath(); c.arc(0, 0, .7 + Math.sin(now / 260 + t.phase) * .04, 0, 6.283); c.stroke(); }
+  if (t.kind === 'bottle') { c.fillStyle = 'rgba(255,255,255,.2)'; c.fillRect(-.55, -.5, .7, 1); c.fillStyle = 'rgba(255,255,255,.55)'; c.fillRect(-.95, -.34, 1.2, .07); }
+  if (t.kind === 'plane') { c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = .025; c.beginPath(); c.moveTo(1.1, 0); c.lineTo(-.45, 0); c.moveTo(-.45, 0); c.lineTo(-.9, -.3); c.moveTo(-.45, 0); c.lineTo(-.9, .3); c.stroke(); }
+  if (t.kind === 'orb') {                                    // a glass ball: a ring inside, a caustic low down, a bright reflection up
+    c.strokeStyle = rgba(tone, .8); c.lineWidth = .045; c.beginPath(); c.arc(0, 0, .68 + Math.sin(now / 260 + t.phase) * .035, 0, 6.283); c.stroke();
+    const caus = c.createRadialGradient(.1, .62, 0, .1, .62, .5); caus.addColorStop(0, 'rgba(255,255,255,.6)'); caus.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = caus; c.fillRect(-1, -1, 2, 2);
+    c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.ellipse(-.36, -.44, .3, .13, -.62, 0, 6.283); c.fill();
+  } else {
+    c.fillStyle = 'rgba(255,255,255,.7)'; c.beginPath(); c.ellipse(t.kind === 'bottle' ? -.1 : .15, -.16, .2, .045, -.12, 0, 6.283); c.fill();             // a small shine
+  }
   c.restore();
-  c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = lw; c.stroke(body);
+  const edge = c.createLinearGradient(-1, -1, 1, 1); edge.addColorStop(0, 'rgba(255,255,255,.95)'); edge.addColorStop(.5, 'rgba(255,255,255,.5)'); edge.addColorStop(1, rgba(tone, .9));
+  c.strokeStyle = edge; c.lineWidth = lw; c.lineJoin = 'round'; c.stroke(body);
   if (t.kind === 'bird') {                                   // the near wing, in front
-    c.fillStyle = 'rgba(255,255,255,.34)'; c.strokeStyle = 'rgba(255,255,255,.7)'; c.lineWidth = lw * .7;
-    c.beginPath(); c.moveTo(.3, -.08); c.lineTo(-.55, -.08); c.lineTo(-.25, -.08 - .95 * flap); c.closePath(); c.fill(); c.stroke();
-    c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.arc(.62, -.07, .045, 0, 6.283); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.34)'; c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = lw * .7; c.lineJoin = 'round';
+    wing(c, 1, flap); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.arc(.64, -.09, .04, 0, 6.283); c.fill();
   }
   c.restore();
 }
 
-/** The blaster: a minimal glass-and-metal barrel on a round dock at the bottom, turned toward the aim. */
+/** The launcher: a frosted-glass dome with a glowing rim and a slim glass barrel with a light inside, turned toward the aim. */
 function drawGun(c, w, hh, aim, recoil, acc) {
   const rr = (x, y, ww, hh2, r) => c.roundRect ? c.roundRect(x, y, ww, hh2, r) : c.rect(x, y, ww, hh2);
   const s = Math.max(90, Math.min(150, Math.min(w, hh) * .22)), gx = w / 2, gy = hh - s * .02;
   const a = Math.max(-Math.PI + .35, Math.min(-.35, aim));
   c.save(); c.translate(gx, gy);
-  const dock = c.createRadialGradient(0, -s * .08, s * .04, 0, 0, s * .34); dock.addColorStop(0, 'rgba(255,255,255,.5)'); dock.addColorStop(1, 'rgba(255,255,255,.1)');
-  c.fillStyle = dock; c.strokeStyle = rgba(acc, .8); c.lineWidth = 2; c.beginPath(); c.arc(0, 0, s * .34, Math.PI, 0); c.fill(); c.stroke();
+  const dome = c.createRadialGradient(0, -s * .14, s * .02, 0, 0, s * .38); dome.addColorStop(0, 'rgba(255,255,255,.55)'); dome.addColorStop(.55, rgba(acc, .2)); dome.addColorStop(1, 'rgba(255,255,255,.05)');
+  c.fillStyle = dome; c.beginPath(); c.arc(0, 0, s * .34, Math.PI, 0); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = 1.4; c.beginPath(); c.arc(0, 0, s * .34, Math.PI, 0); c.stroke();
+  c.globalCompositeOperation = 'lighter'; c.strokeStyle = rgba(acc, .6); c.lineWidth = 3; c.beginPath(); c.arc(0, 0, s * .31, Math.PI * 1.08, Math.PI * 1.92); c.stroke(); c.globalCompositeOperation = 'source-over';
   c.rotate(a); c.translate(-recoil * s * .09, 0);
-  const metal = c.createLinearGradient(0, -s * .1, 0, s * .1); metal.addColorStop(0, '#eef2ff'); metal.addColorStop(.45, '#8d98b8'); metal.addColorStop(1, '#3d4561');
-  c.shadowColor = rgba(acc, .5); c.shadowBlur = reduced() ? 0 : 18;
-  c.fillStyle = metal; c.beginPath(); rr(s * .05, -s * .095, s * .86, s * .19, s * .05); c.fill(); c.shadowBlur = 0;
-  c.fillStyle = rgba(acc, .95); c.fillRect(s * .16, -s * .014, s * .6, s * .028);
-  c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); rr(s * .88, -s * .12, s * .07, s * .24, s * .03); c.fill();
+  const tube = c.createLinearGradient(0, -s * .08, 0, s * .08); tube.addColorStop(0, 'rgba(255,255,255,.78)'); tube.addColorStop(.45, 'rgba(255,255,255,.2)'); tube.addColorStop(1, rgba(acc, .5));
+  c.fillStyle = tube; c.beginPath(); rr(s * .06, -s * .075, s * .82, s * .15, s * .075); c.fill();
+  c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 1.2; c.stroke();
+  c.globalCompositeOperation = 'lighter'; c.fillStyle = rgba(acc, .95); c.beginPath(); rr(s * .14, -s * .012, s * .64, s * .024, s * .012); c.fill();           // the light inside
+  const tip = s * .52; c.globalAlpha = .75 + recoil * .25; c.drawImage(glow(acc), s * .9 - tip / 2, -tip / 2, tip, tip); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
   c.restore();
   return { x: gx + Math.cos(a) * (s * .98 - recoil * s * .09), y: gy + Math.sin(a) * (s * .98 - recoil * s * .09), a };
 }
+
 
 /** A 24-pixel version of the photo: the frosted look inside a target (drawn bigger, it blurs by itself). */
 function teaser(im, p) {
@@ -176,7 +207,7 @@ export function page(root, _arg, ctx) {
   let shots = 0, hits = 0, streak = 0, bestStreak = 0, found = [], used = new Set(), goldenAt = 0;
   let aimX = 0, aimY = 0, px = 0, py = 0, aim = -Math.PI / 2, recoil = 0, shake = 0, slow = 0, flash = 0, cardEl = null, cardTimer = 0, over = false, hoverHit = false;
   const rnd = Math.random, acc = (getComputedStyle(document.documentElement).getPropertyValue('--acc') || '').trim() || '#b89cff';
-  const dust = Array.from({ length: 34 }, () => ({ x: rnd(), y: rnd(), r: .6 + rnd() * 2.2, v: .004 + rnd() * .012, a: .12 + rnd() * .3 }));
+  const dust = Array.from({ length: 46 }, () => { const z = rnd(); return { x: rnd(), y: rnd(), z, r: .5 + z * 2.1, v: .003 + z * .014, a: .1 + z * .34, ph: rnd() * 6.283 }; });          // 6.4: stars in depth: the near ones are bigger, quicker and twinkle
   const bestOf = () => +store.get('best', 0) || 0;
 
   const canvas = h('canvas.sh-canvas', { 'aria-label': 'Photo Shoot playing field', role: 'img' });
@@ -238,7 +269,7 @@ export function page(root, _arg, ctx) {
     for (let i = 0; i < n; i++) { const a = rnd() * 6.283, v = 120 + rnd() * 320; shards.push({ x: t.x, y: t.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 80, rot: rnd() * 6.283, vr: (rnd() - .5) * 14, s: t.size * (.1 + rnd() * .2), life: 1, col: rnd() < .5 ? 'rgba(255,255,255,.75)' : rgba(col, .75) }); }
     ring(t.x, t.y, rgba(col, .9), t.size * 1.6); puff(t.x, t.y, rgba(col, .95), t.golden ? 26 : 12);
     if (!reduced()) { slow = .22; shake = Math.max(shake, t.golden ? 1 : .6); }
-    pops.push({ x: t.x, y: t.y, text: t.golden ? 'Favourite +1' : '+1', life: 1, col });
+    pops.push({ x: t.x, y: t.y, text: t.golden ? 'Favourite +1' : streak >= 10 ? 'Unstoppable ×' + streak : streak >= 5 ? 'On fire ×' + streak : streak >= 3 ? 'Nice ×' + streak : '+1', life: 1, col, big: t.golden || streak >= 3 });
     sound.glass(t.golden); if (featOn('vibrate') && navigator.vibrate) navigator.vibrate(t.golden ? [12, 40, 12] : 14);
     live.textContent = 'Found a photo from ' + display(t.p.muse);
     card(t);
@@ -309,18 +340,19 @@ export function page(root, _arg, ctx) {
     c.clearRect(0, 0, W, H);
     c.save();
     if (shake > 0) c.translate((rnd() - .5) * shake * 9, (rnd() - .5) * shake * 9);
-    for (const d of dust) { c.fillStyle = 'rgba(255,255,255,' + d.a + ')'; c.beginPath(); c.arc(d.x * W, d.y * H, d.r, 0, 6.283); c.fill(); }
+    for (const d of dust) { c.fillStyle = 'rgba(255,255,255,' + (d.a * (reduced() ? 1 : .65 + .35 * Math.sin(now / (500 + d.z * 500) + d.ph))).toFixed(3) + ')'; c.beginPath(); c.arc(d.x * W, d.y * H, d.r, 0, 6.283); c.fill(); }
+    if (fine && started && !over && !reduced()) { const m = muzzle(); c.save(); c.setLineDash([2, 9]); c.lineCap = 'round'; c.strokeStyle = 'rgba(255,255,255,.22)'; c.lineWidth = 1.6; c.beginPath(); c.moveTo(m.x, m.y); c.lineTo(px, py); c.stroke(); c.restore(); }          // a dotted guide from the launcher to where you aim
     for (const t of targets) drawTarget(c, t, acc, now);
     for (const r of rings) { c.strokeStyle = r.col.replace(/[\d.]+\)$/, (r.life * .8).toFixed(2) + ')'); c.lineWidth = 2.5 * r.life + .5; c.beginPath(); c.arc(r.x, r.y, r.r * (1.5 - r.life * .5) , 0, 6.283); c.stroke(); }
     for (const s of shards) { c.save(); c.translate(s.x, s.y); c.rotate(s.rot); c.globalAlpha = Math.max(0, s.life); c.fillStyle = s.col; c.beginPath(); c.moveTo(0, -s.s); c.lineTo(s.s * .8, s.s * .6); c.lineTo(-s.s * .8, s.s * .5); c.closePath(); c.fill(); c.restore(); }
     c.globalCompositeOperation = 'lighter';
     for (const s of sparks) { c.fillStyle = s.col.replace(/[\d.]+\)$/, Math.max(0, s.life).toFixed(2) + ')'); c.beginPath(); c.arc(s.x, s.y, s.r, 0, 6.283); c.fill(); }
-    for (const t of tracers) { const g = c.createLinearGradient(t.x0, t.y0, t.x1, t.y1); g.addColorStop(0, rgba(acc, 0)); g.addColorStop(1, 'rgba(255,255,255,' + (t.life * .9).toFixed(2) + ')'); c.strokeStyle = g; c.lineWidth = 2; c.beginPath(); c.moveTo(t.x0, t.y0); c.lineTo(t.x1, t.y1); c.stroke(); }
+    for (const t of tracers) { const g = c.createLinearGradient(t.x0, t.y0, t.x1, t.y1); g.addColorStop(0, rgba(acc, 0)); g.addColorStop(1, 'rgba(255,255,255,' + (t.life * .9).toFixed(2) + ')'); c.lineCap = 'round'; c.strokeStyle = rgba(acc, .3 * t.life); c.lineWidth = 8; c.beginPath(); c.moveTo(t.x0, t.y0); c.lineTo(t.x1, t.y1); c.stroke(); c.strokeStyle = g; c.lineWidth = 2.2; c.beginPath(); c.moveTo(t.x0, t.y0); c.lineTo(t.x1, t.y1); c.stroke(); }
     c.globalCompositeOperation = 'source-over';
     const gun = drawGun(c, W, H, aim, recoil, acc);
     if (flash > 0) { c.globalCompositeOperation = 'lighter'; const f = c.createRadialGradient(gun.x, gun.y, 0, gun.x, gun.y, 46 * flash + 8); f.addColorStop(0, 'rgba(255,255,255,' + flash.toFixed(2) + ')'); f.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = f; c.beginPath(); c.arc(gun.x, gun.y, 54, 0, 6.283); c.fill(); c.globalCompositeOperation = 'source-over'; }
-    c.font = '700 15px system-ui, sans-serif'; c.textAlign = 'center';
-    for (const p of pops) { c.globalAlpha = Math.max(0, Math.min(1, p.life * 1.4)); c.fillStyle = '#fff'; c.shadowColor = rgba(p.col, .9); c.shadowBlur = 10; c.fillText(p.text, p.x, p.y - 28); c.shadowBlur = 0; c.globalAlpha = 1; }
+    c.textAlign = 'center';
+    for (const p of pops) { const born = Math.min(1, (1 - p.life) * 7), k = .7 + .3 * born + (p.big ? .14 : 0); c.font = '800 ' + Math.round((p.big ? 22 : 16) * k) + 'px system-ui, sans-serif'; c.globalAlpha = Math.max(0, Math.min(1, p.life * 1.4)); c.lineWidth = 4; c.strokeStyle = 'rgba(8,10,24,.55)'; c.lineJoin = 'round'; c.strokeText(p.text, p.x, p.y - 30); c.fillStyle = p.big ? rgba(p.col, 1) : '#fff'; c.shadowColor = rgba(p.col, .9); c.shadowBlur = reduced() ? 0 : 10; c.fillText(p.text, p.x, p.y - 30); c.shadowBlur = 0; c.globalAlpha = 1; }
     if (fine && started && !over) {                              // the crosshair (a mouse only; a finger needs none)
       const r = 13 + recoil * 7 + (hoverHit ? -3 : 0), col = hoverHit ? GOLD : 'rgba(255,255,255,.95)';
       c.strokeStyle = col; c.lineWidth = 1.6; c.shadowColor = rgba(hoverHit ? GOLD : acc, .9); c.shadowBlur = 10;

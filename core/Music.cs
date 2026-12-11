@@ -119,6 +119,158 @@ namespace SecureFolder
             return false;
         }
 
+        // ---- 6.4: the owner chooses the folders in Settings (PC only; the page can only ASK for the native window, see Agent.Music.cs) ----
+        public const int MaxFolders = 20;
+        private const int MaxAnalysisBytes = 24000;
+        private static readonly System.Text.RegularExpressions.Regex AnalysisShape = new System.Text.RegularExpressions.Regex(
+            "^\\{(\"[a-z]{1,12}\":(-?[0-9]{1,9}(\\.[0-9]{1,6})?|\"[A-Za-z# ]{0,24}\"|\\[(-?[0-9]{1,6}(\\.[0-9]{1,3})?(,|(?=\\])))*\\]),?)*\\}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+        /// <summary>Adds a music folder to the list. Returns null when it was added, else the reason (shown to the owner).</summary>
+        public string AddFolder(string path)
+        {
+            string full;
+            try { full = System.IO.Path.GetFullPath((path ?? "").Trim().Trim('"')); }
+            catch { return "That is not a folder."; }
+            if (full.StartsWith("\\\\")) return "A network folder cannot be used. Choose a folder on this PC.";
+            if (!Directory.Exists(full)) return "That folder is not there.";
+            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            if (win.Length > 0 && Overlaps(full, win)) return "A Windows folder cannot be used. Choose your music folder.";
+            if (IsProtectedRoot(full)) return "That is a protected folder (or inside one): music never reads inside it.";
+            lock (sync)
+            {
+                List<string> now = Folders();
+                if (now.Count >= MaxFolders) return "That is enough folders (" + MaxFolders + "). Take one off first.";
+                foreach (string f in now) if (Overlaps(full, f)) return "Its songs are already used (" + Label(f) + ").";
+                try
+                {
+                    string text = File.Exists(file) ? File.ReadAllText(file, Encoding.UTF8) : "# Velora \"My songs\": one music folder per line. Only audio files in these folders can be played.\r\n";
+                    if (text.Length > 0 && !text.EndsWith("\n")) text += "\r\n";
+                    WriteAtomic(file, text + full + "\r\n");
+                    scanned = DateTime.MinValue;
+                }
+                catch (System.Exception ex) { Diag.Note("Music", ex); return "The list could not be saved (" + NoPaths(ex.Message) + ")."; }
+            }
+            return null;
+        }
+
+        /// <summary>Takes the folder at this position (as FoldersJson lists them) off the list. The songs themselves are never touched.</summary>
+        public string RemoveFolder(int index)
+        {
+            lock (sync)
+            {
+                try
+                {
+                    if (!File.Exists(file)) return "That folder is not on the list.";
+                    List<string> lines = new List<string>(File.ReadAllLines(file, Encoding.UTF8));
+                    int seen = -1, at = -1;
+                    List<string> unique = new List<string>();
+                    for (int i = 0; i < lines.Count; i++)
+                    {
+                        string line = lines[i].Trim().Trim('"');
+                        if (line.Length == 0 || line[0] == '#') continue;
+                        string full; try { full = System.IO.Path.GetFullPath(line); } catch { continue; }
+                        if (unique.Contains(full, StringComparer.OrdinalIgnoreCase)) continue;
+                        unique.Add(full); seen++;
+                        if (seen == index) { at = i; break; }
+                    }
+                    if (at < 0) return "That folder is not on the list.";
+                    string gone = System.IO.Path.GetFullPath(lines[at].Trim().Trim('"'));
+                    lines.RemoveAll(l => { try { string t = l.Trim().Trim('"'); return t.Length > 0 && t[0] != '#' && string.Equals(System.IO.Path.GetFullPath(t), gone, StringComparison.OrdinalIgnoreCase); } catch { return false; } });
+                    WriteAtomic(file, string.Join("\r\n", lines) + "\r\n");
+                    scanned = DateTime.MinValue;
+                }
+                catch (System.Exception ex) { Diag.Note("Music", ex); return "The list could not be saved (" + NoPaths(ex.Message) + ")."; }
+            }
+            return null;
+        }
+
+        private static void WriteAtomic(string path, string text)
+        {
+            string dir = System.IO.Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+            string tmp = path + ".tmp";
+            File.WriteAllText(tmp, text, new UTF8Encoding(true));
+            if (File.Exists(path)) File.Delete(path);
+            File.Move(tmp, path);
+        }
+
+        /// <summary>For the laptop's Settings only (never sent to a phone): {"folders":[{"path","name","note"}],"songs":N,"max":N}.</summary>
+        public string FoldersJson()
+        {
+            List<string> problems; List<MusicTrack> list = Tracks(out problems);
+            StringBuilder sb = new StringBuilder("{\"folders\":[");
+            List<string> fs = Folders();
+            for (int i = 0; i < fs.Count; i++)
+            {
+                string note = "";
+                foreach (string p in problems) if (p.StartsWith(Label(fs[i]) + " - ")) { note = p.Substring(Label(fs[i]).Length + 3); break; }
+                int count = 0; foreach (MusicTrack t in list) if (t.Path.StartsWith(Slash(fs[i]), StringComparison.OrdinalIgnoreCase)) count++;
+                sb.Append(i > 0 ? "," : "").Append("{\"path\":").Append(Http.Json(fs[i])).Append(",\"name\":").Append(Http.Json(Label(fs[i]))).Append(",\"songs\":").Append(count).Append(",\"note\":").Append(Http.Json(note)).Append('}');
+            }
+            return sb.Append("],\"songs\":").Append(list.Count).Append(",\"max\":").Append(MaxFolders).Append('}').ToString();
+        }
+
+        // ---- 6.4: what the song analyser found (tempo, beats, loud part...). Worked out by the laptop's window, kept here so a song is listened to once. ----
+        private string AnalysisFile { get { return file + ".analysis.json"; } }
+        private Dictionary<string, string> ReadAnalysis()
+        {
+            Dictionary<string, string> d = new Dictionary<string, string>();
+            try
+            {
+                if (!File.Exists(AnalysisFile)) return d;
+                foreach (string line in File.ReadAllLines(AnalysisFile, Encoding.UTF8))
+                {
+                    int tab = line.IndexOf('\t');
+                    if (tab == 16 && line.Length - tab - 1 <= MaxAnalysisBytes && AnalysisShape.IsMatch(line.Substring(tab + 1))) d[line.Substring(0, 16)] = line.Substring(tab + 1);
+                }
+            }
+            catch (System.Exception ex) { Diag.Note("Music", ex); }
+            return d;
+        }
+
+        /// <summary>{"<id>":{...}} for the songs that are still there AND have not changed (same size). Songs never analysed are simply missing.</summary>
+        public string AnalysisJson()
+        {
+            List<string> problems; Tracks(out problems);
+            Dictionary<string, string> d = ReadAnalysis();
+            StringBuilder sb = new StringBuilder("{"); bool first = true;
+            lock (sync)
+            {
+                foreach (KeyValuePair<string, string> kv in d)
+                {
+                    MusicTrack t; if (!byId.TryGetValue(kv.Key, out t)) continue;
+                    if (!kv.Value.Contains("\"sz\":" + t.Size + ",") && !kv.Value.EndsWith("\"sz\":" + t.Size + "}")) continue;
+                    sb.Append(first ? "" : ",").Append('"').Append(kv.Key).Append("\":").Append(kv.Value); first = false;
+                }
+            }
+            return sb.Append('}').ToString();
+        }
+
+        /// <summary>Keeps one song's analysis. Only a known song, only plain numbers / short words / a list of numbers, never more than 24 KB.</summary>
+        public string SaveAnalysis(string id, string json)
+        {
+            MusicTrack t = Find(id);
+            if (t == null) return "That song is not on the list.";
+            json = (json ?? "").Trim();
+            if (json.Length < 2 || json.Length > MaxAnalysisBytes - 40 || !AnalysisShape.IsMatch(json)) return "That result does not look right.";
+            json = System.Text.RegularExpressions.Regex.Replace(json, "\"sz\":[^,}]*,?", "").Replace(",}", "}");
+            json = json.Length == 2 ? "{\"sz\":" + t.Size + "}" : json.Substring(0, json.Length - 1) + ",\"sz\":" + t.Size + "}";
+            lock (sync)
+            {
+                try
+                {
+                    Dictionary<string, string> d = ReadAnalysis();
+                    d[id] = json;
+                    foreach (string k in new List<string>(d.Keys)) if (!byId.ContainsKey(k)) d.Remove(k);        // songs that are gone take their result with them
+                    StringBuilder sb = new StringBuilder();
+                    foreach (KeyValuePair<string, string> kv in d) sb.Append(kv.Key).Append('\t').Append(kv.Value).Append("\r\n");
+                    WriteAtomic(AnalysisFile, sb.ToString());
+                }
+                catch (System.Exception ex) { Diag.Note("Music", ex); return "The result could not be saved."; }
+            }
+            return null;
+        }
+
         /// <summary>The songs now (re-read when the folders file changed or after 20 s). Folder problems are in <paramref name="problems"/>.</summary>
         public List<MusicTrack> Tracks(out List<string> problems)
         {

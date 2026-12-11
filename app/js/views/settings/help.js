@@ -12,6 +12,9 @@ const NEW = [
   ['Birthday card', 'Give a muse a birthday (kept on this device only); on that day her page opens with a card of her best photos and years ago. Nothing is sent or announced.'],
   ['Show on laptop', 'A button in the phone viewer sends the photo to the laptop’s gallery window. Same hotspot only; one photo code, kept in memory for 10 minutes.'],
   ['Fixes', 'The accent colour now tints the whole app including the side bar and logo, and the Size button works inside a muse too.'],
+  ['My songs and the analyser', 'Choose your own songs folders in Settings (on the PC only). Velora listens to each song once and finds its tempo, beats, key and feel, so the Beat reel cuts on the real beat.'],
+  ['Photo Shoot, redrawn', 'Glass birds, planes, bottles and orbs with light and shine, on the PC and the phone.'],
+  ['Viewer fixed', 'The Looks (Vivid, Film, Noir ...) work again, and the marks (stars, colours, tags ...) sit in a tidy side panel with a Marks button.'],
   ['Safer by default', 'A copy of your settings is taken before every update, the vault can be checked without opening it, and Velora Doctor shows facts about this PC (never names).'],
   ['Marks', 'Stars, colour labels, pick / reject, tags, tucked-away photos and a corrected date. They live in the folder’s .velora, never in a photo.'],
   ['Find things', 'A filter bar, saved searches and a selection basket. Nothing is changed in a photo.'],
@@ -26,7 +29,7 @@ const NEW = [
 
 export function whatsNewCard() {
   const v = (state.hello && state.hello.version) || '';
-  return h('section.card.help-card', h('h3', 'What’s new in Velora 6.3'), h('ul.trust-list', NEW.map(([t, x]) => h('li', h('b', t + ': '), x))),
+  return h('section.card.help-card', h('h3', 'What’s new in Velora 6.4'), h('ul.trust-list', NEW.map(([t, x]) => h('li', h('b', t + ': '), x))),
     v ? h('p.small.muted', 'This is Velora ' + v + '.') : null);
 }
 

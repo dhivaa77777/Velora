@@ -65,6 +65,58 @@ export async function v6Tests(b, test, ok, BASE) {
     ok(await b.eval(`fetch('/api/library').then(x => x.json()).then(l => l.marks.length === 0)`), 'taking them off clears them in the folder too');
   });
 
+  await test('6.3.3 viewer: every Look changes the photo even with the glow on; the marks are a grouped side panel and still work', async () => {
+    await b.eval(`location.hash = '#/gallery/muse/Karina'`); await sleep(1500);
+    const r = JSON.parse(await b.eval(`(async () => {
+      const wait = ms => new Promise(x => setTimeout(x, ms));
+      const L = await import('/app/js/gallery/lib.js'), V = await import('/app/js/gallery/viewer.js');
+      try { localStorage.setItem('velora.viewer.side', '1'); } catch {}
+      document.documentElement.setAttribute('data-fx-glow', '');             // the glow effect is on: it used to hide every Look
+      V.openViewer(L.photosOf(L.S.byName.get('Karina')), 0, null); await wait(900);
+      const out = { filters: {} };
+      for (const name of ['Vivid', 'Film', 'Noir', 'Glow', 'Dream', 'Cool', 'Warm', 'Fade']) {
+        [...document.querySelectorAll('.v-looks button')].find(x => x.textContent.trim() === name).click(); await wait(120);
+        out.filters[name] = getComputedStyle(document.querySelector('.v-img')).filter;
+      }
+      [...document.querySelectorAll('.v-looks button')].find(x => x.textContent.trim() === 'Original').click(); await wait(120);
+      out.original = getComputedStyle(document.querySelector('.v-img')).filter;
+      out.sections = [...document.querySelectorAll('.v-extras .v-sec h4')].map(x => x.textContent.split(' ')[0]);
+      const side = document.querySelector('.v-extras').getBoundingClientRect(), stage = document.querySelector('.v-stage').getBoundingClientRect();
+      out.apart = side.left >= stage.right - 1; out.visible = side.width > 150;
+      out.button = !!document.querySelector('.v-marks-btn');
+      document.querySelector('.v-stars button:nth-child(2)').click(); await wait(900);
+      out.stars = [...document.querySelectorAll('.v-stars button')].map(x => x.getAttribute('aria-pressed')).join();
+      document.querySelector('.v-stars button:nth-child(2)').click(); await wait(600);          // taking it off again
+      document.querySelector('.v-marks-btn').click(); await wait(200); out.closed = !document.querySelector('.viewer').classList.contains('side-open');
+      document.querySelector('.v-marks-btn').click(); await wait(200); out.reopened = document.querySelector('.viewer').classList.contains('side-open');
+      V.close(); document.documentElement.removeAttribute('data-fx-glow');
+      return JSON.stringify(out);
+    })()`));
+    for (const [name, f] of Object.entries(r.filters)) ok(/saturate|grayscale|sepia|brightness|contrast|hue-rotate/.test(f) && /drop-shadow/.test(f), name + ' changes the photo and keeps the glow: ' + f.slice(0, 80));
+    ok(!/grayscale|sepia|hue-rotate/.test(r.original), 'Original adds no look: ' + r.original.slice(0, 60));
+    ok(r.sections.join() === 'Rate,Flag,Sort,On,Hide', 'the marks are grouped: ' + r.sections.join());
+    ok(r.apart && r.visible, 'the panel sits beside the photo, not over it');
+    ok(r.button && r.closed && r.reopened, 'the Marks button closes and opens it');
+    ok(r.stars.startsWith('true,true,false'), 'two stars were set by clicking in the panel: ' + r.stars);
+  });
+  await test('6.4 songs: the analyser finds tempo, beats and key of a song; Settings > My songs lets the PC choose folders', async () => {
+    const r = JSON.parse(await b.eval(`(async () => {
+      const A = await import('/app/js/sound/analyser.js');
+      const rate = 22050, n = rate * 30, a = new Float32Array(n);
+      for (let i = 0; i < n; i++) { const t = i / rate; a[i] = .12 * (Math.sin(2*Math.PI*220*t) + Math.sin(2*Math.PI*261.63*t) + Math.sin(2*Math.PI*329.63*t)); }      // an A minor chord
+      for (let k = 0; k < 60; k++) { const s0 = Math.floor(k * .5 * rate); for (let j = 0; j < 400 && s0 + j < n; j++) a[s0 + j] += (((k * 7919 + j * 104729) % 2000) / 1000 - 1) * Math.exp(-j / 60) * .8; }   // 120 beats a minute
+      const d = A.describe([a], rate), back = A.fromKept(d);
+      const f = await fetch('/api/v1/music/folders').then(x => x.json());
+      location.hash = '#/settings/songs'; await new Promise(x => setTimeout(x, 1800));
+      const add = document.querySelector('[data-songs-add]'), findRow = !!document.querySelector('[data-find="songsanalyse"]');
+      return JSON.stringify({ d: { bpm: d.bpm, key: d.key, feel: d.feel, beats: d.beats.length }, cuts: back.cuts(2).length, kept: back.kept === true, folders: Array.isArray(f.folders) && typeof f.max === 'number', add: !!add, findRow });
+    })()`));
+    ok(Math.abs(r.d.bpm - 120) <= 2, 'the tempo of a 120 bpm song is found: ' + r.d.bpm);
+    ok(r.d.key === 'A minor', 'the key is found: ' + r.d.key);
+    ok(r.d.beats >= 55 && r.cuts >= 25 && r.kept, 'beats and cut times come back from the kept result (' + r.d.beats + ' beats, ' + r.cuts + ' cuts)');
+    ok(r.folders, 'the laptop answers with its songs folders');
+    ok(r.add && r.findRow, 'Settings shows My songs with an Add a songs folder button and the analyser row');
+  });
   await test('6.0 stacks: look-alike shots fold into one tile (switch on), and everything is back when it is off', async () => {
     for (let i = 0; i < 40 && !await b.eval(`import('/app/js/gallery/lib.js').then(l => l.S.dups.length > 0)`); i++) await sleep(500);   // the look-alike groups arrive when the warm-up is done
     const g = JSON.parse(await b.eval(`import('/app/js/gallery/lib.js').then(l => { const grp = l.S.dups[0], m = grp[0].muse; return JSON.stringify({ muse: m, n: l.photosOf(l.S.byName.get(m)).length, inMuse: grp.filter(p => p.muse === m).length }); })`));

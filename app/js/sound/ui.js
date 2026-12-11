@@ -4,6 +4,7 @@ import { h, icon } from '../core/dom.js';
 import * as P from './player.js';
 import { GENRES, GENRE_IDS } from './genres.js';
 import { PIECES } from './songs.js';
+import { isPhone } from '../core/store.js';
 import { toolOn } from '../gallery/modes.js';   // 4.5.5: "Music button steps aside" is a switch in Settings
 
 const HUE = { lofi: 28, synthwave: 300, ambient: 200, house: 262, pop: 330, folk: 90, jazz: 40, cinematic: 220, classic: 50, bossa: 160, trap: 280, dnb: 180, dub: 130, dream: 310, chip: 120, latin: 10, mine: 330 };
@@ -103,9 +104,11 @@ function refreshPanel(p) {
     h('button.mp-seg' + (now === 'made' ? '.on' : ''), { type: 'button', 'aria-pressed': String(now === 'made'), onclick: () => P.setSource('made') }, 'Written here')] : []));
   // 5.0.1: a music folder that could not be used says why (before, the section simply vanished and the songs seemed lost)
   const why = (m.problems || []).map(x => String(x).replace(/^.*[\\/]([^\\/]+) - /, '$1 - '));
-  head.hidden = box.hidden = m.loaded && !m.list.length && !m.error && !why.length;
+  const bare = m.loaded && !m.list.length && !m.error && !why.length;                       // 6.4: on the PC an empty list tells where to add songs; a phone cannot choose folders
+  head.hidden = box.hidden = bare && isPhone();
   head.textContent = m.list.length ? 'My songs · ' + m.list.length : 'My songs';
   if (!m.loaded) box.replaceChildren(h('p.mp-note', 'Looking for your songs…'));
+  else if (bare) box.replaceChildren(h('p.mp-note', 'Add your own songs: choose a folder in Settings, then My songs.'), h('a.mp-chip', { href: '#/settings/songs' }, 'Choose a songs folder'));
   else if (m.error && !m.list.length) box.replaceChildren(h('p.mp-note', m.error));
   else if (!m.list.length && why.length) box.replaceChildren(h('p.mp-note', 'No songs found. ' + why.join(' · ')), h('button.mp-chip', { type: 'button', onclick: () => P.loadMine(true) }, 'Look again'));
   else {

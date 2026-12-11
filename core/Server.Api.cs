@@ -60,6 +60,25 @@ namespace SecureFolder
             if (p == "/prompts" && r.Method == "POST") { AskOther(r, s, keep, kind, ses); return; }
             if (p.StartsWith("/prompts/") && r.Method != "POST") { PromptReply(r, s, keep, ses, p.Substring(9)); return; }
             if (p == "/beam" || p.StartsWith("/beam/")) { BeamApi(r, s, keep, kind, p); return; }                       // 6.3: Beam (Beam.Http.cs)
+            // 6.4: the songs folders and the song analyser. Changing anything is for the laptop's own window only - a phone can read the analysis, never write.
+            if (p == "/music/folders" && r.Method != "POST") { if (r.Remote) { Http.JsonReply(s, r, 403, "{\"error\":\"Do this on the laptop.\"}", keep); return; } Http.JsonReply(s, r, 200, Music.FoldersJson(), keep); return; }
+            if (p == "/music/folders/remove" && r.Method == "POST")
+            {
+                if (r.Remote) { Http.JsonReply(s, r, 403, "{\"error\":\"Do this on the laptop.\"}", keep); return; }
+                int at; if (!int.TryParse(Http.Arg(r, "i"), out at) || at < 0) { Http.JsonReply(s, r, 400, "{\"error\":\"Choose a folder.\"}", keep); return; }
+                string gone = Music.RemoveFolder(at); Result(s, r, keep, gone); if (gone == null) Changed(); return;
+            }
+            if (p == "/music/analysis" && r.Method != "POST")
+            {
+                if (r.Remote && BeamBusy) { Http.JsonReply(s, r, 423, "{\"beamBusy\":true,\"error\":\"A file transfer is running.\"}", keep); return; }
+                Http.JsonReply(s, r, 200, Music.AnalysisJson(), keep); return;
+            }
+            if (p.StartsWith("/music/analysis/") && r.Method == "POST")
+            {
+                if (r.Remote) { Http.JsonReply(s, r, 403, "{\"error\":\"Do this on the laptop.\"}", keep); return; }
+                string bad = Music.SaveAnalysis(p.Substring("/music/analysis/".Length), r.Body == null ? "" : Encoding.UTF8.GetString(r.Body));
+                Result(s, r, keep, bad); return;
+            }
             if ((p == "/music/library" || p.StartsWith("/music/file/")) && r.Method != "POST")
             {
                 if (r.Remote && BeamBusy) { Http.JsonReply(s, r, 423, "{\"beamBusy\":true,\"error\":\"A file transfer is running. The songs wait for it.\"}", keep); return; }

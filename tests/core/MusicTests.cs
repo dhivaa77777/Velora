@@ -137,6 +137,105 @@ namespace VeloraTests
             }
         }
 
+        // ---- 6.4: the owner's own folders (Settings > My songs) and the song analyser ----
+        public static void Test_Music_AddAndRemoveFolders_SafeAndKeepsTheFile()
+        {
+            string root = Runner.NewFolder("music-add");
+            string a = Path.Combine(root, "A"), b = Path.Combine(root, "B"), inner = Path.Combine(a, "Inner"), prot = Path.Combine(root, "Prot");
+            foreach (string d in new[] { a, b, inner, prot }) Directory.CreateDirectory(d);
+            File.WriteAllBytes(Path.Combine(a, "x - one.mp3"), Bytes(3000, 1)); File.WriteAllBytes(Path.Combine(b, "y - two.mp3"), Bytes(3000, 2));
+            string list = Path.Combine(root, "music-folders.txt");
+            File.WriteAllText(list, "# my own note\r\n");
+            MusicLibrary m = new MusicLibrary(list);
+            m.ProtectedPaths = () => new[] { prot };
+            Runner.True(m.AddFolder(a) == null, "a normal folder is added");
+            Runner.True(m.AddFolder(a) != null && m.AddFolder(inner) != null, "the same folder, or one inside it, is refused (its songs are already used)");
+            Runner.True(m.AddFolder(root) != null, "a folder that CONTAINS one already used is refused too");
+            Runner.True(m.AddFolder(Path.Combine(root, "nowhere")) != null, "a folder that is not there is refused");
+            Runner.True(m.AddFolder(prot) != null && m.AddFolder(Path.Combine(prot, "sub")) != null, "a protected folder is refused");
+            Runner.True(m.AddFolder("\\\\server\\share\\music") != null, "a network folder is refused");
+            Runner.True(m.AddFolder(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) != null, "a Windows folder is refused");
+            Runner.True(m.AddFolder(b) == null, "a second folder is added");
+            List<string> p; Runner.Equal(2, m.Tracks(out p).Count, "both folders play at once (the list was re-read)");
+            string text = File.ReadAllText(list);
+            Runner.True(text.Contains("# my own note") && text.Contains(a) && text.Contains(b), "the file keeps the owner's own note and has both folders");
+            string json = m.FoldersJson();
+            Runner.True(json.Contains("\"songs\":1") && json.Contains("\"name\":\"A\"") && json.Contains("\"max\":20"), "the laptop sees each folder with its song count: " + json);
+            Runner.True(m.RemoveFolder(0) == null, "the first folder is taken off");
+            Runner.True(m.Tracks(out p).Count == 1 && File.Exists(Path.Combine(a, "x - one.mp3")), "its song is gone from the list but the file is untouched");
+            Runner.True(File.ReadAllText(list).Contains("# my own note") && !File.ReadAllText(list).Contains(a), "the note stays, the folder is gone");
+            Runner.True(m.RemoveFolder(5) != null && m.RemoveFolder(-1) != null, "a position that is not there is refused");
+        }
+
+        public static void Test_Music_Analysis_OnlyForKnownSongs_PlainNumbersOnly()
+        {
+            string list, dir; Make(out list, out dir);
+            MusicLibrary m = new MusicLibrary(list);
+            List<string> p; MusicTrack drama = m.Tracks(out p).Find(x => x.Title == "Drama");
+            string good = "{\"v\":1,\"bpm\":120,\"strength\":0.42,\"key\":\"A minor\",\"feel\":\"driving\",\"dur\":201.5,\"loud\":44.2,\"beats\":[0.5,1.0,1.5,2.0],\"sec\":[1,1.2,0.4]}";
+            Runner.True(m.SaveAnalysis(drama.Id, good) == null, "a proper result is kept");
+            string all = m.AnalysisJson();
+            Runner.True(all.Contains(drama.Id) && all.Contains("\"bpm\":120") && all.Contains("\"sz\":200000"), "and given back with the size of the song: " + all);
+            Runner.True(!all.Contains(dir.Replace("\\", "/")) && !all.Contains(Path.GetFileName(drama.Path)), "no path or file name is in it");
+            Runner.True(m.SaveAnalysis("0000000000000000", good) != null && m.SaveAnalysis("../x", good) != null, "a song that is not on the list: refused");
+            foreach (string bad in new[] { "", "{}x", "[1]", "{\"a\":\"<script>\"}", "{\"bpm\":1e9}", "{\"key\":\"C:\\\\Windows\"}", "{\"BPM\":1}", "{\"beats\":[1,2,\"x\"]}", new string(' ', 30000) })
+                Runner.True(m.SaveAnalysis(drama.Id, bad) != null, "refused: " + (bad.Length > 30 ? "a huge text" : bad));
+            Runner.True(m.SaveAnalysis(drama.Id, "{\"v\":1,\"sz\":5,\"bpm\":99}") == null && m.AnalysisJson().Contains("\"sz\":200000") && !m.AnalysisJson().Contains("\"sz\":5"), "a size sent by the page is never believed: the laptop writes the real one");
+            File.WriteAllBytes(drama.Path, Bytes(210000, 9));
+            Runner.True(new MusicLibrary(list).AnalysisJson() == "{}", "a song that changed (new size) is not trusted: it will be listened to again");
+            File.WriteAllBytes(drama.Path, Bytes(200000, 1));
+            MusicLibrary m2 = new MusicLibrary(list); List<string> p2; m2.Tracks(out p2);
+            Runner.True(m2.SaveAnalysis(drama.Id, good) == null, "kept again");
+            File.Delete(drama.Path);
+            Runner.True(new MusicLibrary(list).AnalysisJson() == "{}", "a song that is gone takes its result with it");
+        }
+
+        public static void Test_Music_Server_FoldersAndAnalysis_PhoneReadsOnly()
+        {
+            string list, dir; Make(out list, out dir);
+            using (BeamTests.HttpRig rig = new BeamTests.HttpRig())
+            {
+                rig.Server.Music = new MusicLibrary(list);
+                List<string> p; MusicTrack t = rig.Server.Music.Tracks(out p)[1];
+                string body = "{\"v\":1,\"bpm\":100}";
+                Runner.Equal(401, BeamTests.Remote(rig, "GET", "/api/v1/music/analysis", null, null).Code, "no pairing: nothing");
+                Runner.Equal(403, BeamTests.Remote(rig, "GET", "/api/v1/music/folders", rig.Cookie, null).Code, "a phone never sees the laptop's folder paths");
+                Runner.Equal(403, BeamTests.Remote(rig, "POST", "/api/v1/music/folders/remove?i=0", rig.Cookie, null).Code, "a phone cannot take a folder off");
+                Runner.Equal(403, BeamTests.Remote(rig, "POST", "/api/v1/music/analysis/" + t.Id, rig.Cookie, Encoding.UTF8.GetBytes(body)).Code, "a phone cannot save a result");
+                Runner.Equal(200, BeamTests.Remote(rig, "GET", "/api/v1/music/analysis", rig.Cookie, null).Code, "a phone may read what was heard (for its own beat features)");
+                Runner.Equal(1, rig.Server.Music.Folders().Count, "the list is untouched");
+                string c = rig.LaptopCookie;
+                Runner.Equal(200, Get(rig.Server, "/api/v1/music/folders", c, null).Code, "the laptop sees its folders");
+                Runner.True(Encoding.UTF8.GetString(Get(rig.Server, "/api/v1/music/folders", c, null).Body).Contains("\"songs\":4"), "with the number of songs");
+                Runner.Equal(401, Get(rig.Server, "/api/v1/music/folders", null, null).Code, "no session: no folders");
+                Runner.Equal(401, Post(rig.Server, "/api/v1/music/analysis/" + t.Id, null, body).Code, "no session: no saving");
+                Runner.Equal(200, Post(rig.Server, "/api/v1/music/analysis/" + t.Id, c, body).Code, "the laptop saves what it heard");
+                Runner.True(Encoding.UTF8.GetString(Get(rig.Server, "/api/v1/music/analysis", c, null).Body).Contains("\"bpm\":100"), "and reads it back");
+                Runner.Equal(400, Post(rig.Server, "/api/v1/music/folders/remove?i=x", c, "").Code, "a position that is not a number");
+                Runner.Equal(409, Post(rig.Server, "/api/v1/music/analysis/" + t.Id, c, "{\"x\":\"<b>\"}").Code, "a result that is not plain numbers is refused");
+            }
+        }
+
+        private static Raw Post(VeloraServer s, string path, string cookie, string body)
+        {
+            using (TcpClient c = new TcpClient("127.0.0.1", s.Port))
+            {
+                c.ReceiveTimeout = 30000;
+                NetworkStream ns = c.GetStream();
+                byte[] bb = Encoding.UTF8.GetBytes(body ?? "");
+                string q = "POST " + path + " HTTP/1.1\r\nHost: 127.0.0.1:" + s.Port + "\r\nOrigin: http://127.0.0.1:" + s.Port + "\r\nX-Velora: 1\r\n" + (cookie != null ? "Cookie: " + VeloraServer.CookieName + "=" + cookie + "\r\n" : "") + "Content-Length: " + bb.Length + "\r\nConnection: close\r\n\r\n";
+                byte[] b = Encoding.ASCII.GetBytes(q); ns.Write(b, 0, b.Length); ns.Write(bb, 0, bb.Length);
+                MemoryStream ms = new MemoryStream(); ns.CopyTo(ms);
+                byte[] all = ms.ToArray();
+                string text = Encoding.GetEncoding(28591).GetString(all);
+                int split = text.IndexOf("\r\n\r\n");
+                Raw r = new Raw { Head = text.Substring(0, split), Body = new byte[all.Length - split - 4] };
+                Array.Copy(all, split + 4, r.Body, 0, r.Body.Length);
+                r.Code = int.Parse(r.Head.Split(' ')[1]);
+                return r;
+            }
+        }
+
         public static void Test_Music_Server_NeedsASession()
         {
             string list, dir; Make(out list, out dir);
