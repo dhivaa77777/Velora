@@ -29,17 +29,19 @@ const WAIT_TEXT = {
   activity: 'Type the password in the Velora window to show the activity.',
   remove: 'Confirm in the Velora window. Nothing inside the folder is deleted.',
   protect: 'Follow the steps in the Velora window.',
-  'music-add': 'Choose the folder with your songs in the Velora window. Nothing is copied or changed.'
+  'music-add': 'Choose the folder with your songs in the Velora window. Nothing is copied or changed.',
+  'rejector-unblock': 'Type an Open password in the Velora window to let Velora use this network again.',
+  'home-mark': 'Answer in the Velora window: is this your home network? Only you can say Yes, on this PC.'
 };
 
 /** Shows the waiting overlay while Velora's native window is open; resolves to the answer. */
-export async function nativeAsk(kind, folder, label) {
+export async function nativeAsk(kind, folder, label, extra) {
   const dlg = h('div.waiting', { 'aria-labelledby': 'w-t', tabindex: '-1' },
     mark('locked'), h('h2#w-t', label || 'Over to Velora'), h('p.muted', WAIT_TEXT[kind] || 'Answer in the Velora window that just opened.'),
     h('p.small.muted', { style: { marginTop: '12px' } }, 'Passwords are only ever typed into Velora’s own windows, never into this page.'));
   const box = Dialogs.show(dlg, { mustAnswer: true, focus: dlg });       // must be answered in the Velora window: no Escape, no tap-away
   try {
-    const a = await ask(kind, folder);
+    const a = await ask(kind, folder, extra);
     if (a.state === 'busy') toast(a.message, true);
     else if (a.state === 'error') toast(a.message || 'That did not work.', true);
     else if (a.state === 'refused' && a.message) toast(a.message, true);

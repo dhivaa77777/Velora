@@ -80,6 +80,7 @@
 /* Compare */
 .cp-stage { touch-action: pan-y; cursor: ew-resize; background: #05040a; }
 .cp-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.cp-stage.cp-fill .cp-img { object-fit: cover; object-position: 50% 30%; }       /* 6.6: alike shapes fill the same frame - both photos the same size */
 .cp-top { position: absolute; inset: 0; clip-path: inset(0 50% 0 0); pointer-events: none; }
 .cp-line { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 12px rgba(0,0,0,.55); z-index: 3; outline-offset: 4px; }
 .cp-line i { position: absolute; top: 50%; left: 50%; width: 38px; height: 38px; margin: -19px; border-radius: 50%; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.5); }

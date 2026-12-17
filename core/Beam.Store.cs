@@ -27,13 +27,14 @@ namespace SecureFolder
             lock (sync)
             {
                 active = IsActive(b.State);
-                sb.Append("BEAM1\n").Append("id=").Append(b.Id).Append('\n').Append("device=").Append(b.Device).Append('\n').Append("devname=").Append(B64(b.DeviceName)).Append('\n')
+                sb.Append("BEAM1\n").Append("v=2\n").Append("id=").Append(b.Id).Append('\n').Append("device=").Append(b.Device).Append('\n').Append("devname=").Append(B64(b.DeviceName)).Append('\n')
                   .Append("inbox=").Append(B64(b.Inbox)).Append('\n').Append("state=").Append(b.State).Append('\n').Append("created=").Append(b.Created.Ticks).Append('\n')
                   .Append("started=").Append(b.StartedTicks).Append('\n').Append("message=").Append(B64(b.Message)).Append('\n');
                 foreach (BeamFile f in b.Files)
                     sb.Append("F\t").Append(f.Index).Append('\t').Append(f.State).Append('\t').Append(f.Size).Append('\t').Append(f.Have).Append('\t').Append(f.Mtime).Append('\t')
                       .Append(f.Held ? 1 : 0).Append('\t').Append(f.Dup ? 1 : 0).Append('\t').Append(B64(f.Name)).Append('\t').Append(f.Sha).Append('\t').Append(B64(f.Saved)).Append('\t')
                       .Append(string.Join(",", f.Chunks.ToArray())).Append('\t').Append(f.Expect).Append('\n');
+                sb.Append("END\n");                                       // 6.8: a state file without this last line was cut short and is not trusted
             }
             if (!active) return;
             lock (b.SaveLock)
@@ -63,7 +64,7 @@ namespace SecureFolder
                     try
                     {
                         BeamBatch b = ParseState(File.ReadAllText(file, Encoding.UTF8));
-                        if (b == null) { File.Delete(file); continue; }
+                        if (b == null) { try { File.Move(file, file + ".bad"); } catch (System.Exception mx) { Diag.Note("Beam", mx); } continue; }       // 6.8: a damaged state file is set aside (not deleted) and never stops the start
                         lock (sync) { if (batches.ContainsKey(b.Id)) continue; }
                         // a week old: the owner has forgotten it - clean up
                         if (DateTime.UtcNow - b.Updated > TimeSpan.FromDays(7)) { foreach (BeamFile f in b.Files) { try { File.Delete(PartPath(b, f)); } catch (System.Exception dx) { Diag.Note("Beam", dx); } } File.Delete(file); continue; }
@@ -84,6 +85,9 @@ namespace SecureFolder
                     }
                     catch (System.Exception dx) { Diag.Note("Beam", dx); }
                 }
+                // leftovers of an interrupted state-file write, and damaged state files, are removed after a week
+                foreach (string junk in Directory.GetFiles(pd, "*.state.*"))
+                    if (DateTime.UtcNow - File.GetLastWriteTimeUtc(junk) > TimeSpan.FromDays(7) || junk.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) { try { File.Delete(junk); } catch (System.Exception dx) { Diag.Note("Beam", dx); } }
                 // an old .part file nobody remembers (a state file lost to a crash) is removed after a week
                 foreach (string part in Directory.GetFiles(pd, "*.part"))
                 {
@@ -101,7 +105,7 @@ namespace SecureFolder
             string[] lines = text.Split('\n');
             if (lines.Length == 0 || lines[0].Trim() != "BEAM1") return null;
             BeamBatch b = new BeamBatch { Dir = "up" };
-            long ticks;
+            long ticks; bool v2 = false, sawEnd = false;
             foreach (string raw in lines)
             {
                 string line = raw.TrimEnd('\r');
@@ -120,9 +124,11 @@ namespace SecureFolder
                     b.Files.Add(f);
                     continue;
                 }
+                if (line == "END") { sawEnd = true; continue; }
                 int eq = line.IndexOf('=');
                 if (eq <= 0) continue;
                 string k = line.Substring(0, eq), v = line.Substring(eq + 1);
+                if (k == "v") { v2 = v == "2"; continue; }
                 if (k == "id" && System.Text.RegularExpressions.Regex.IsMatch(v, "^[0-9a-f]{16}$")) b.Id = v;
                 else if (k == "device") b.Device = v;
                 else if (k == "devname") b.DeviceName = UnB64(v);
@@ -132,6 +138,7 @@ namespace SecureFolder
                 else if (k == "created" && long.TryParse(v, out ticks)) { try { b.Created = new DateTime(ticks, DateTimeKind.Utc); b.Updated = b.Created; } catch (System.Exception dx) { Diag.Note("Beam", dx); } }
                 else if (k == "started" && long.TryParse(v, out ticks)) b.StartedTicks = ticks;
             }
+            if (v2 && !sawEnd) return null;
             if (b.Id == null || b.Inbox.Length == 0 || b.Files.Count == 0) return null;
             try { b.Updated = File.GetLastWriteTimeUtc(Path.Combine(PartDir(b.Inbox), b.Id + ".state")); } catch (System.Exception dx) { Diag.Note("Beam", dx); }
             return b;
@@ -155,7 +162,9 @@ namespace SecureFolder
                     if (File.Exists(HistoryFile)) all.AddRange(File.ReadAllLines(HistoryFile, Encoding.UTF8));
                     all.Add(line);
                     if (all.Count > 300) all.RemoveRange(0, all.Count - 300);
-                    File.WriteAllLines(HistoryFile, all.ToArray(), Encoding.UTF8);
+                    string tmpH = HistoryFile + ".tmp";
+                    File.WriteAllLines(tmpH, all.ToArray(), Encoding.UTF8);
+                    if (File.Exists(HistoryFile)) File.Replace(tmpH, HistoryFile, null); else File.Move(tmpH, HistoryFile);      // 6.8: replaced in one step
                 }
             }
             catch (System.Exception dx) { Diag.Note("Beam", dx); }
@@ -215,7 +224,7 @@ namespace SecureFolder
             bool held = false;
             while (!disposed)
             {
-                wake.WaitOne(10000); wake.Reset();
+                wake.WaitOne(fastTick ? 400 : 10000); wake.Reset();
                 if (disposed) break;
                 bool run = Running;
                 try
@@ -225,6 +234,7 @@ namespace SecureFolder
                 }
                 catch (System.Exception dx) { Diag.Note("Beam", dx); }
                 Sweep();
+                try { Watchdog(); } catch (System.Exception wx) { Diag.Note("Beam.Watchdog", wx); }        // 6.8: stalled / silent transfers are stopped, the next one may start
             }
             try { if (held) SetThreadExecutionState(EsContinuous); } catch (System.Exception dx) { Diag.Note("Beam", dx); }
         }

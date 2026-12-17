@@ -52,9 +52,14 @@ namespace SecureFolder
             if (b == null || b.Dir != "down") return BeamResult.Fail(404, "That offer is gone.");
             lock (sync)
             {
-                if (b.State == "offered") { b.Device = device; b.DeviceName = deviceName ?? ""; b.State = "ready"; b.Message = ""; b.Updated = DateTime.UtcNow; }
+                if (b.State == "offered")
+                {
+                    b.Device = device; b.DeviceName = deviceName ?? ""; b.State = "ready"; b.Message = ""; b.Updated = DateTime.UtcNow;
+                    if (oneAtATime) { b.YesAt = DateTime.UtcNow; Enter(b, false); }      // 6.8: the phone's accept is its Yes: it takes its place in line (the Pump below gives it the lane when it is free)
+                }
                 else if (b.Device != device) return BeamResult.Fail(409, "Another phone already took this offer.");
             }
+            Pump();
             Fire();
             return BeamResult.Ok(StatusJsonOne(b, true));
         }
@@ -69,13 +74,17 @@ namespace SecureFolder
             if (b == null || b.Dir != "down" || b.Device != device) return BeamResult.Fail(404, "No such file.");
             if (index < 0 || index >= b.Files.Count) return BeamResult.Fail(404, "No such file.");
             f = b.Files[index];
+            bool pump = false;
             lock (sync)
             {
                 if (b.State == "paused") return BeamResult.Fail(409, "The transfer is paused.");
                 if (b.State == "cancelled" || b.State == "done" || b.State == "refused" || b.State == "failed") return BeamResult.Fail(410, "This transfer is over.");
                 if (b.State == "offered") return BeamResult.Fail(409, "Accept the offer first.");
                 if (f.State == "failed") return BeamResult.Fail(409, f.Error.Length > 0 ? f.Error : "This file cannot be sent.");
+                if (oneAtATime && (b.State == "ready" || b.State == "interrupted")) { Enter(b, false); pump = true; }      // 6.8: a phone that comes back asks for its data again: it waits in line like anyone
             }
+            if (pump) Pump();
+            lock (sync) { if (oneAtATime && b.State == "queued") return NotYourTurn(b); }                                    // not its turn: the page waits and asks again (nothing is wrong)
             try
             {
                 FileInfo fi = new FileInfo(f.Source);
@@ -91,7 +100,8 @@ namespace SecureFolder
             catch (System.Exception ex) { return BeamResult.Fail(404, "The file cannot be read: " + ex.Message); }
             lock (sync)
             {
-                if (b.State != "running") { b.State = "running"; b.Message = ""; b.Updated = DateTime.UtcNow; if (b.StartedTicks == 0) b.StartedTicks = DateTime.UtcNow.Ticks; }
+                if (oneAtATime) { if (b.State != "running") return NotYourTurn(b); }                      // 6.8: only the Pump gives the lane
+                else if (b.State != "running") { b.State = "running"; b.Message = ""; b.Updated = DateTime.UtcNow; b.Granted = DateTime.UtcNow; if (b.StartedTicks == 0) b.StartedTicks = DateTime.UtcNow.Ticks; }
             }
             UpdateAwake(); Fire();
             return null;
@@ -102,7 +112,7 @@ namespace SecureFolder
         {
             Interlocked.Add(ref f.Inflight, n);
             b.Meter.Add(n);
-            long limit = MaxBytesPerSecond(Gentle);
+            long limit = MaxBytesPerSecond(EffectiveGentle(b.Device));
             if (limit > 0)
             {
                 double ahead = sentSoFar / (double)limit - watch.Elapsed.TotalSeconds;
@@ -131,19 +141,23 @@ namespace SecureFolder
                     b.Updated = DateTime.UtcNow;
                 }
             }
-            if (!completed) { MarkInterruptedDown(b); return; }
-            CheckFinishedDown(b);
+            if (!completed) MarkInterruptedDown(b);
+            CheckFinishedDown(b);          // 6.5: whatever way the last response ended, a batch whose every file is complete is done
         }
 
         private void MarkInterruptedDown(BeamBatch b)
         {
+            bool allOut = true;
             lock (sync)
             {
                 if (b.State != "running") return;
                 // other downloads of the same batch may still be going (the phone can fetch parts of a file in parallel)
                 foreach (BeamFile f in b.Files) if (Interlocked.Read(ref f.Inflight) > 0) return;
-                b.State = "interrupted"; b.Message = "The connection to the phone was lost. The phone continues by itself when it is back."; b.Updated = DateTime.UtcNow;
+                // 6.5: when every file already went out in full, the phone's connection only closed a moment early: that is "done", not "interrupted"
+                foreach (BeamFile f in b.Files) if (f.State != "done" && f.State != "failed" && f.State != "skipped" && f.State != "cancelled") allOut = false;
+                if (!allOut) { b.State = "interrupted"; b.Message = "The connection to the phone was lost. The phone continues by itself when it is back."; b.Updated = DateTime.UtcNow; }
             }
+            if (allOut) { CheckFinishedDown(b); return; }
             UpdateAwake(); Fire();
         }
 
@@ -194,8 +208,10 @@ namespace SecureFolder
                     else if (cur < 0 && (f.State == "sending" || f.State == "verifying" || f.Inflight > 0)) cur = f.Index;
                 }
                 if (cur < 0) foreach (BeamFile f in b.Files) if (f.State == "pending" || f.State == "sending") { cur = f.Index; break; }
+                string afterWho; int qpos = QueueInfo(b, out afterWho);
                 sb.Append("{\"id\":\"").Append(b.Id).Append("\",\"dir\":\"").Append(b.Dir).Append("\",\"state\":").Append(Http.Json(b.State)).Append(",\"msg\":").Append(Http.Json(b.Message))
-                  .Append(",\"device\":").Append(Http.Json(b.DeviceName)).Append(",\"created\":").Append(ms).Append(",\"bytes\":").Append(done).Append(",\"total\":").Append(total)
+                  .Append(",\"pos\":").Append(qpos).Append(",\"after\":").Append(Http.Json(afterWho)).Append(",\"yes\":").Append(b.YesSeq)
+                  .Append(",\"device\":").Append(Http.Json(b.DeviceName)).Append(",\"created\":").Append(ms).Append(",\"finished\":").Append(b.Finished.Ticks > 0 && (b.State == "done" || b.State == "failed" || b.State == "cancelled") ? Num((b.Finished.Ticks - new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks) / TimeSpan.TicksPerMillisecond) : "0").Append(",\"bytes\":").Append(done).Append(",\"total\":").Append(total)
                   .Append(",\"speed\":").Append(Num(speed)).Append(",\"eta\":").Append(speed > 1 && total > done ? Num((total - done) / speed) : "-1")
                   .Append(",\"filesDone\":").Append(fdone).Append(",\"filesTotal\":").Append(ftotal).Append(",\"cur\":").Append(cur).Append(",\"chunk\":").Append(Chunk).Append(",\"files\":[");
                 bool first = true; int shown = 0;
@@ -220,16 +236,21 @@ namespace SecureFolder
         }
 
         /// <summary>What a page needs: the settings, the Wi-Fi, and the batches (a phone sees only its own and the laptop's open offers; the laptop sees all).</summary>
-        public string StatusJson(string device, bool laptop)
+        public string StatusJson(string device, bool laptop) { return StatusJson(device, laptop, null); }
+
+        /// <summary><paramref name="address"/> = the laptop address a phone connected to (6.8: its Wi-Fi label is that adapter's own, not the first adapter's); null = the laptop's own window.</summary>
+        public string StatusJson(string device, bool laptop, string address)
         {
-            foreach (BeamBatch x in SnapshotBatches()) ResolveApproval(x);
+            ResolveAll(); Pump();
+            if (device != null) lock (sync) foreach (BeamBatch x in batches.Values) if (x.Device == device) x.Seen = DateTime.UtcNow;      // 6.8: that phone is here
             StringBuilder sb = new StringBuilder("{\"enabled\":");
             bool on = Enabled;
             string inb = Inbox;
-            sb.Append(on ? "true" : "false").Append(",\"gentle\":").Append(Gentle).Append(",\"chunk\":").Append(Chunk).Append(",\"running\":").Append(Running ? "true" : "false")
+            sb.Append(on ? "true" : "false").Append(",\"gentle\":").Append(Gentle).Append(",\"gentleNow\":").Append(device != null ? EffectiveGentle(device) : Gentle).Append(",\"chunk\":").Append(Chunk).Append(",\"running\":").Append(Running ? "true" : "false").Append(",\"one\":").Append(OneAtATime ? "true" : "false")
               .Append(",\"ready\":").Append(on && inb.Length > 0 && CheckInbox(inb) == null ? "true" : "false");
             if (laptop) sb.Append(",\"inbox\":").Append(Http.Json(inb)).Append(",\"awake\":").Append(KeepingAwake ? "true" : "false");
-            sb.Append(",\"wifi\":").Append(BeamWifi.Json());
+            sb.Append(",\"wifi\":").Append(address != null ? BeamWifi.JsonFor(address) : BeamWifi.Json());
+            if (laptop) sb.Append(",\"wifis\":").Append(BeamWifi.JsonAll());
             string sp = LastSpeedJson();
             sb.Append(",\"speedtest\":").Append(sp);
             sb.Append(",\"batches\":[");

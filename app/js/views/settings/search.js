@@ -21,12 +21,17 @@ const FIXED = [
   ['kit', 'security', 'Backup kit', 'restore export passwords', 'pc'], ['check', 'security', 'Check vault', 'verify inspect health doctor', 'pc'],
   ['songs', 'songs', 'My songs', 'music folder local files mp3 analyser beat', 'pc'], ['songsanalyse', 'songs', 'Listen to my songs', 'analyse analyzer tempo bpm beat key piano', 'pc'],
   ['beam', 'beam', 'Beam', 'file transfer send receive phone laptop hotspot share', 'pc'], ['beaminbox', 'beam', 'Beam Inbox', 'folder received files downloads', 'pc'],
-  ['beamgentle', 'beam', 'Gentle mode', 'speed limit cap slower hotspot', 'pc'],
+  ['beamgentle', 'beam', 'Gentle mode', 'speed limit cap slower hotspot', 'pc'], ['beamqueue', 'beam', 'One transfer at a time', 'queue line wait one at once together lane', 'pc'],
+  ['rejector', 'network', 'Wi-Fi rejector', 'block network college school office public wifi never use', 'pc'], ['rejectorword', 'network', 'Block a network by a word', 'college name block wifi word', 'pc'],
+  ['rejectoronly', 'network', 'Only my marked networks', 'trusted hotspot only strict marked', 'pc'],
+  ['ways', 'network', 'Which way to connect', 'automatic home only hotspot only both ways conductor wifi connect', 'pc'], ['master', 'security', 'Velora master password', 'master password app settings unblock folder password different set change remove', 'pc'], ['people', 'people', 'People info', 'birthday born place debut date group excel paste table columns information details person', 'pc'], ['terralook', 'gallery', 'Terra globe look', 'globe colour water ocean earth night sunset theme between photos terra', 'all'], ['engine', 'network', 'Engine', 'slider engine hotspot home wifi move switch manual automatic', 'pc'], ['homedoor', 'network', 'Home Wi-Fi way', 'home wifi door switch on off router phones local', 'pc'],
+  ['homebeam', 'network', 'Beam speed on the home Wi-Fi', 'gentle very gentle home beam speed family wifi', 'pc'], ['hometest', 'network', 'Test the home Wi-Fi', 'self test isolation guest double nat vpn round trip', 'pc'],
+  ['homenet', 'network', 'Home network', 'this is my home wifi mark router judge trust forget', 'pc'], ['homenotice', 'network', 'Tell me when my home router looks different', 'notice router changed new router home', 'pc'],
   ['folders', 'folders', 'Gallery folders', 'subfolders show hide', 'all'], ['policy', 'policy', 'Velora’s policy', 'rules pdf', 'all'],
   ['update', 'about', 'Check for updates', 'version new', 'all'], ['whatsnew', 'about', 'What’s new and help', 'help shortcuts protects', 'all']
 ];
 
-const TOPIC = { look: 'Look', gallery: 'Gallery', device: isPhone() ? 'This phone' : 'This window', security: 'Security & backup', folders: 'Gallery folders', music: 'Music', songs: 'My songs', beam: 'Beam', policy: 'Policy', about: 'About & updates' };
+const TOPIC = { look: 'Look', gallery: 'Gallery', device: isPhone() ? 'This phone' : 'This window', security: 'Security & backup', folders: 'Gallery folders', music: 'Music', songs: 'My songs', beam: 'Beam', network: 'Network', policy: 'Policy', about: 'About & updates' };
 
 function index() {
   const phone = isPhone(), out = [];

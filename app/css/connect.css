@@ -1,0 +1,23 @@
+/* Velora - css/connect.css (6.8.12): the phone's "Not connected" screen, the Scan a Velora code box, the places list.
+   Colours come from the theme variables, so every accent and Dark / Light follows. */
+.connect { display: grid; justify-items: center; }
+.connect-actions { display: flex; gap: var(--s2); flex-wrap: wrap; justify-content: center; margin-top: var(--s3); }
+.connect-why { margin-top: var(--s2); }
+.connect-place { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; padding: var(--s2) var(--s3); border-radius: var(--r-pill); background: var(--surface-2); margin-bottom: var(--s2); }
+.cp-name { min-width: 0; overflow-wrap: anywhere; }
+/* the camera box sits at the TOP of the screen, over the content, and is never part of a page that stays */
+.scan-box { position: sticky; top: 0; z-index: 30; width: min(94vw, 420px); margin: 0 auto var(--s3); padding: var(--s3); border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); text-align: center; }
+.scan-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s2); }
+.scan-view { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--r-md); background: #000; }
+.scan-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-box[data-scan-state="looking"] .scan-view::after { content: ''; position: absolute; inset: 14%; border: 2px solid var(--acc, #fff); border-radius: var(--r-md); opacity: .85; pointer-events: none; }
+.scan-box:not([data-scan-state="looking"]):not([data-scan-state="starting"]) .scan-view { display: none; }          /* the camera is off: no black box */
+.scan-say { margin: var(--s2) 0 0; }
+.scan-host { font-size: 1.25em; letter-spacing: .04em; }
+.scan-actions { display: flex; gap: var(--s2); justify-content: center; flex-wrap: wrap; margin-top: var(--s2); }
+.scan-actions:empty { display: none; }
+.scan-note { margin: var(--s2) 0 0; }
+.scan-box[data-scan-state="velora"] .scan-note, .scan-box[data-scan-state="other"] .scan-note { display: none; }
+/* Devices (phone): the places this phone knows, with the camera button */
+.places-card .connect-place { margin-bottom: var(--s2); }
+.pl-door { display: inline-block; font-size: var(--t-sm); padding: 2px 10px; border-radius: var(--r-pill); border: 1px solid var(--line); color: var(--text-2); margin-right: 6px; }

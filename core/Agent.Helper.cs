@@ -58,7 +58,7 @@ namespace SecureFolder
                     if (firstRun)
                     {
                         firstRun = false;
-                        if (guarded.Count == 0) Post(FirstFolder);
+                        Post(() => { OfferMaster(); if (guarded.Count == 0) FirstFolder(); });      // 7.0.0: first the one-time offer of a master password, then (fresh install) the first folder
                     }
                 });
             });

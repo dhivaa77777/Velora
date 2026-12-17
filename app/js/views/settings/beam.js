@@ -27,11 +27,18 @@ function card() {
       s.inbox ? h('button.btn.ghost.sm', { type: 'button', onclick: async () => { const a = await nativeAsk('beam-open', null, 'Opening the Inbox'); if (a.state === 'error') toast(a.message, true); } }, 'Open') : null);
     const gentle = h('div.seg', { role: 'group', 'aria-label': 'Gentle mode' }, [[0, 'Off'], [1, 'Gentle'], [2, 'Very gentle']].map(([v, t]) =>
       h('button', { type: 'button', 'data-gentle': String(v), 'aria-pressed': String((s.gentle || 0) === v), onclick: async () => { await B.send('settings', { gentle: String(v) }); load(); } }, t)));
+    const one = h('button.toggle', { type: 'button', role: 'switch', 'aria-checked': String(s.one !== false), 'aria-label': 'One transfer at a time', 'data-beam-queue': '', onclick: async () => {
+      const r = await B.send('settings', { queue: s.one !== false ? '0' : '1' });
+      if (!r.ok) toast(r.data.error || 'The setting could not be changed.', true); else toast(s.one !== false ? 'Several transfers may move together.' : 'One transfer at a time.');
+      load();
+    } });
+    const wifis = s.wifis || [];
     box.replaceChildren(
       row('Beam', s.enabled ? 'On. Phones you paired can offer files to this laptop (you are asked every time), and you can send files to them.' : 'Off. Nothing can be sent or received.', toggle, 'beam'),
       row('Inbox', s.inbox ? s.inbox + (s.ready ? '' : ' - this folder cannot be used right now. Choose another.') : 'The folder where files from phones are saved. Choose an ordinary folder - a protected folder is refused. Beam only switches on once it is chosen.', inbox, 'beaminbox'),
       row('Gentle mode', 'Caps the speed so the hotspot stays usable for other things: Gentle 10 MB/s, Very gentle 4 MB/s. Off = as fast as the link allows.', gentle, 'beamgentle'),
-      row('This laptop’s Wi-Fi', s.wifi ? B.bandText(s.wifi) + (s.wifi.band === '2.4 GHz' ? '. 2.4 GHz is slow for big files - switch the phone’s hotspot to 5 GHz.' : '.') : 'Not connected to Wi-Fi right now.', null));
+      row('One transfer at a time', s.one !== false ? 'On (recommended). Only one batch of files moves at any moment, across all phones and both directions - the others wait in line, in the order you said Yes, and start by themselves. Two heavy transfers together can overload the laptop.' : 'Off. Several batches may move at the same time (the way Beam worked before 6.8). Heavy transfers together can slow or overload the laptop.', one, 'beamqueue'),
+      row('This laptop’s Wi-Fi', wifis.length > 1 ? wifis.map(w => w.adapter + ': ' + B.bandText(w)).join(' · ') + (wifis.some(w => w.band === '2.4 GHz') ? '. 2.4 GHz is slow for big files - switch that phone’s hotspot to 5 GHz.' : '.') : s.wifi ? B.bandText(s.wifi) + (s.wifi.band === '2.4 GHz' ? '. 2.4 GHz is slow for big files - switch the phone’s hotspot to 5 GHz.' : '.') : 'Not connected to Wi-Fi right now.', null));
   };
   load();
   return box;

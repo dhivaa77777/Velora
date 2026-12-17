@@ -38,6 +38,7 @@ namespace SecureFolder
             // 5.1.1: Settings > Gallery folders (core/GalleryChoice.cs). The laptop's own window only: folder and subfolder
             // names never go to a phone, and a phone cannot change what the gallery shows.
             if (p == "/gallery-folders") { GalleryFolders(r, s, keep, kind); return; }
+            if (p == "/master" && r.Method != "POST") { MasterStatus(r, s, keep, kind); return; }              // 7.0.0: is a master password set? (Server.Master.cs)
 
             if (p == "/status" && r.Method != "POST")
             {
@@ -53,13 +54,15 @@ namespace SecureFolder
                     if (gf != null && (pa == null || !pa.IsShared(gf))) gf = null;
                 }
                 bool typingOn = kind == "phone" && r.Remote && r.Device != null && phone != null && phone.CanType(r.Device);
-                Http.JsonReply(s, r, 200, "{\"session\":" + Http.Json(kind) + ",\"gallery\":" + Http.Json(gf) + ",\"v\":" + Interlocked.Read(ref version_) + ",\"typing\":" + (typingOn ? "true" : "false") + ",\"beam\":" + Beam.SummaryJson() + ",\"host\":" + st + "}", keep);
+                Http.JsonReply(s, r, 200, "{\"session\":" + Http.Json(kind) + ",\"gallery\":" + Http.Json(gf) + ",\"v\":" + Interlocked.Read(ref version_) + ",\"typing\":" + (typingOn ? "true" : "false") + ",\"beam\":" + Beam.SummaryJson() + HomeTestJson(r, kind) + ",\"host\":" + st + "}", keep);
                 return;
             }
             if (p == "/events" && r.Method != "POST") { Events(r, s, keep); return; }
             if (p == "/prompts" && r.Method == "POST") { AskOther(r, s, keep, kind, ses); return; }
             if (p.StartsWith("/prompts/") && r.Method != "POST") { PromptReply(r, s, keep, ses, p.Substring(9)); return; }
-            if (p == "/beam" || p.StartsWith("/beam/")) { BeamApi(r, s, keep, kind, p); return; }                       // 6.3: Beam (Beam.Http.cs)
+            if (p == "/beam" || p.StartsWith("/beam/")) { BeamApi(r, s, keep, kind, p); return; }
+            if (p == "/places" && r.Method != "POST") { PlacesApi(r, s, keep); return; }                                // 6.8.12: the places this phone knows (Server.HomeDoor.cs)
+            if (p.StartsWith("/home/")) { HomeDoorApi(r, s, keep, kind, p); return; }                                  // 6.8.11: the home Wi-Fi self-test, phone side (Server.HomeDoor.cs)
             // 6.4: the songs folders and the song analyser. Changing anything is for the laptop's own window only - a phone can read the analysis, never write.
             if (p == "/music/folders" && r.Method != "POST") { if (r.Remote) { Http.JsonReply(s, r, 403, "{\"error\":\"Do this on the laptop.\"}", keep); return; } Http.JsonReply(s, r, 200, Music.FoldersJson(), keep); return; }
             if (p == "/music/folders/remove" && r.Method == "POST")

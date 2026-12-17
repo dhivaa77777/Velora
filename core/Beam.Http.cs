@@ -31,13 +31,31 @@ namespace SecureFolder
                 lock (gate)
                 {
                     if (beam == null) { beam = new BeamEngine(Program.UserDir); beam.Changed = Changed; }
+                    beam.GentleFilter = GentleThroughServer;
                     return beam;
                 }
             }
-            set { lock (gate) { beam = value; if (beam != null) beam.Changed = Changed; } }
+            set { lock (gate) { beam = value; if (beam != null) { beam.Changed = Changed; beam.GentleFilter = GentleThroughServer; } } }
         }
 
-        private bool BeamBusy { get { BeamEngine b; lock (gate) b = beam; return b != null && b.Running; } }
+        /// <summary>6.8.11: the home Wi-Fi courtesy speed (set by the agent): (the owner's level, the phone) -> the level that applies. Null = the owner's level for everyone.</summary>
+        internal Func<int, string, int> BeamGentleFilter;
+        private int GentleThroughServer(int owner, string device) { Func<int, string, int> f = BeamGentleFilter; return f != null ? f(owner, device) : owner; }
+
+        internal bool BeamBusy { get { BeamEngine b; lock (gate) b = beam; return b != null && b.Running; } }
+
+        // 6.8.11: which way (phone hotspot / home Wi-Fi) each paired phone used last. The Conductor asks "is a Beam batch running on THIS way?" so a way
+        // that rests keeps its running batch for the grace time while the other way is not held up by a batch that is not on it.
+        private readonly Dictionary<string, bool> doorOf = new Dictionary<string, bool>();
+        private readonly object doorLock = new object();
+        private void NoteDoor(string device, bool home) { lock (doorLock) { if (doorOf.Count > 400 && !doorOf.ContainsKey(device)) doorOf.Clear(); doorOf[device] = home; } }
+        /// <summary>The way a paired phone last used: true = home Wi-Fi, false = phone hotspot (a phone not seen since Velora started counts as the hotspot).</summary>
+        internal bool PhoneIsHome(string device) { lock (doorLock) { bool h; return device != null && doorOf.TryGetValue(device, out h) && h; } }
+        /// <summary>A Beam batch is moving data for a phone that uses the home Wi-Fi way (true) or the phone-hotspot way (false).</summary>
+        internal bool BeamBusyOn(bool home) { BeamEngine b; lock (gate) b = beam; return b != null && b.RunningWhere(d => PhoneIsHome(d) == home); }
+
+        /// <summary>6.8.11: the home Wi-Fi engine (set by the agent; the tests put their own in). Null = no home way.</summary>
+        internal HomeEngine HomeDoorEngine;
 
         /// <summary>Phone requests that would fight a running transfer for the hotspot: the gallery's data, the photos, the songs. (Pairing and the app itself are never held back.)</summary>
         internal static bool IsGalleryTraffic(string path)
@@ -49,9 +67,18 @@ namespace SecureFolder
             return path.StartsWith("/api/");
         }
 
+        /// <summary>6.8: the laptop address a phone connected to ("https://192.168.43.5:8766" -> "192.168.43.5").</summary>
+        private static string SelfAddress(HttpReq r)
+        {
+            string self = r.Self ?? "";
+            int i = self.IndexOf("//"); if (i < 0) return "";
+            string rest = self.Substring(i + 2); int c = rest.LastIndexOf(':');
+            return c > 0 ? rest.Substring(0, c) : rest;
+        }
+
         private static bool Streamed(HttpReq r)
         {
-            return r.Method == "POST" && (r.Path == "/api/v1/beam/chunk" || r.Path == "/api/v1/beam/speed/up");
+            return r.Method == "POST" && (r.Path == "/api/v1/beam/chunk" || r.Path == "/api/v1/beam/speed/up" || r.Path == "/api/v1/home/up");
         }
 
         private static void Reply(Stream s, HttpReq r, bool keep, BeamResult res)
@@ -71,7 +98,7 @@ namespace SecureFolder
             string sub = p.Substring("/beam".Length);
 
             // ---- both ----
-            if (sub == "/status" && r.Method != "POST") { Http.JsonReply(s, r, 200, e.StatusJson(device, laptop), keep); return; }
+            if (sub == "/status" && r.Method != "POST") { Http.JsonReply(s, r, 200, e.StatusJson(device, laptop, phoneSide ? SelfAddress(r) : null), keep); return; }
 
             // ---- the laptop only ----
             if (laptop)
@@ -81,8 +108,9 @@ namespace SecureFolder
                 {
                     if (sub == "/settings")
                     {
-                        string on = Http.Arg(r, "on"), gentle = Http.Arg(r, "gentle");
+                        string on = Http.Arg(r, "on"), gentle = Http.Arg(r, "gentle"), queue = Http.Arg(r, "queue");
                         if (gentle.Length > 0) { int g; if (int.TryParse(gentle, out g)) e.SetGentle(g); }
+                        if (queue.Length > 0) { e.SetOneAtATime(queue != "0"); try { host.Note(queue != "0" ? "Beam: one transfer at a time ON" : "Beam: one transfer at a time off", "The Beam setting \"One transfer at a time\" was changed to " + (queue != "0" ? "on" : "off") + " in Velora on this PC."); } catch (System.Exception dx) { Diag.Note("Server.Beam", dx); } }
                         if (on.Length > 0)
                         {
                             string why = e.SetEnabled(on == "1");
@@ -95,6 +123,7 @@ namespace SecureFolder
                     if (sub == "/release") { Reply(s, r, keep, e.ReleaseHeld(Http.Arg(r, "name"))); return; }
                     if (sub == "/discard") { Reply(s, r, keep, e.DiscardHeld(Http.Arg(r, "name"))); return; }
                     if (sub == "/forget") { Reply(s, r, keep, e.Forget(Http.Arg(r, "b"))); return; }
+                    if (sub == "/run-next") { Reply(s, r, keep, e.RunNext(Http.Arg(r, "b"))); return; }
                     if (sub == "/clear-history") { e.ClearHistory(); Reply(s, r, keep, BeamResult.Ok("{\"ok\":true}")); return; }
                 }
             }

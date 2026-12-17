@@ -157,6 +157,34 @@ await test('Add a phone: the QR code appears at once and stays still; Cancel rem
   await sleep(2600);                                            // the page picks up the real phone settings again before the next test
 });
 
+await test('Add a phone with TWO private networks (Wi-Fi card + dongle): choose the network the phone is on (6.7)', async () => {
+  await b.eval(`location.hash = '#/devices'`); await sleep(600);
+  // pretend the laptop has two doors; record what the page asks for when a phone is added
+  await b.eval(`(() => { const of = window.fetch; window.__fetch0 = of; window.__pairAsked = []; window.fetch = async (u, o) => { const s = String(u);
+    if (/\\/api\\/v1\\/phone\\/pair/.test(s)) { window.__pairAsked.push(s); const addr = (/address=([^&]+)/.exec(s) || [])[1] || '10.0.0.2'; return new Response(JSON.stringify({ url: 'https://' + addr + ':8766/pair?c=00112233445566778899aabbccddeeff', number: '4821', address: addr, name: addr === '192.168.1.9' ? 'iPhone hotspot' : 'Pixel hotspot' }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
+    const r = await of(u, o);
+    if (/\\/api\\/v1\\/phone(\\?|$)/.test(s) && (!o || !o.method || o.method === 'GET')) { const j = await r.clone().json(); j.enabled = true; j.addresses = ['10.0.0.2', '192.168.1.9']; j.nets = [{ address: '10.0.0.2', name: 'Pixel hotspot' }, { address: '192.168.1.9', name: 'iPhone hotspot' }]; j.why = ''; return new Response(JSON.stringify(j), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
+    return r; }; })()`);
+  await b.eval(`location.hash = '#/home'`); await sleep(500); await b.eval(`location.hash = '#/devices'`); await sleep(500);
+  for (let i = 0; i < 40; i++) { if (await b.eval(`!!document.querySelector('select[data-nets]')`)) break; await sleep(250); }
+  const opts = await b.eval(`[...document.querySelectorAll('select[data-nets] option')].map(o => o.textContent)`);
+  ok(opts.length === 2 && /Pixel hotspot \(10\.0\.0\.2\)/.test(opts[0]) && /iPhone hotspot \(192\.168\.1\.9\)/.test(opts[1]), 'both networks are offered by name: ' + JSON.stringify(opts));
+  // default: the first network, nothing extra asked for
+  await b.eval(`[...document.querySelectorAll('button')].find(x => /Add a phone/.test(x.textContent)).click()`); await sleep(500);
+  let asked = await b.eval(`window.__pairAsked.slice()`);
+  ok(asked.length === 1 && /address=10\.0\.0\.2/.test(asked[0]) && !/192\.168/.test(asked[0]), 'default: the first network (' + asked.join(' ') + ')');
+  await b.eval(`[...document.querySelectorAll('.pairing button')].find(x => /Cancel|Done/.test(x.textContent)).click()`); await sleep(300);
+  // the owner picks the second network: the QR code is made for THAT address
+  await b.eval(`(() => { const sel = document.querySelector('select[data-nets]'); sel.value = '192.168.1.9'; sel.dispatchEvent(new Event('change', { bubbles: true })); })()`); await sleep(200);
+  await b.eval(`[...document.querySelectorAll('button')].find(x => /Add a phone/.test(x.textContent)).click()`); await sleep(500);
+  asked = await b.eval(`window.__pairAsked.slice()`);
+  ok(asked.length === 2 && /address=192\.168\.1\.9/.test(asked[1]), 'the second network was asked for (' + asked[1] + ')');
+  ok(/192\.168\.1\.9/.test(await b.eval(`(document.querySelector('.pairing') || {}).innerText || ''`)) || await b.eval(`!!document.querySelector('.pairing')`), 'the pairing card is shown');
+  await b.eval(`[...document.querySelectorAll('.pairing button')].find(x => /Cancel|Done/.test(x.textContent)).click()`); await sleep(200);
+  await b.eval(`window.fetch = window.__fetch0`);
+  await sleep(2600);
+});
+
 await test('Light theme and motion switch apply at once', async () => {
   await b.eval(`location.hash = '#/settings'`); await sleep(400);
   await b.eval(`[...document.querySelectorAll('.seg button')].find(x => x.textContent === 'Light').click()`); await sleep(300);

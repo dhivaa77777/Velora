@@ -97,6 +97,9 @@ export function openViewer(list, k, fromEl, nav) {
   const fullscreen = () => { if (window.chrome && window.chrome.webview) { toggleFull(); return; } try { if (document.fullscreenElement) document.exitFullscreen(); else box.requestFullscreen(); } catch { } };
   function key(e) {
     const c = e.key;
+    /* 6.6: typing in a field of the Marks panel (the corrected date, a tag) must not be taken as a viewer shortcut: the digits of a date
+       switched the Look and the letters f, i, l, d did other things, so the date box could not be filled in */
+    if (c !== 'Escape' && c !== 'Tab' && e.target && /^(input|textarea|select)$/i.test(e.target.tagName || '')) return;
     if (c === 'Escape') { if (document.fullscreenElement) return; if (box.querySelector('.save-menu')) box.querySelector('.save-menu').remove(); else if (z > 1) resetZoom(); else doClose(true); }
     else if (c === 'ArrowRight') show(k + 1); else if (c === 'ArrowLeft') show(k - 1);
     else if (c === ' ' && e.target.tagName !== 'BUTTON') play(); else if (c === 'f' || c === 'F') fullscreen(); else if (c === 'i' || c === 'I') box.classList.toggle('show-info');

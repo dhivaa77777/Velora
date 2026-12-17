@@ -50,7 +50,11 @@ namespace SecureFolder
 
         public static ActionResult Settings(IWin32Window owner, IFolderHost host, FolderInfo f)
         {
-            return With(owner, host, f, "Enter the Open password of \"" + f.Name + "\" to change the panic key and auto-lock.", pw => { using (GlobalForm d = new GlobalForm(host, f, pw)) d.ShowDialog(owner); });
+            string pw = PasswordForm.AskApp(owner, "Panic key & auto-lock", "These settings belong to Velora itself. Enter the master password, or the Open password of any folder you protect.");
+            if (pw == null) return ActionResult.Cancelled();
+            using (GlobalForm d = new GlobalForm(host, "*", pw)) d.ShowDialog(owner);
+            host.Refresh();
+            return ActionResult.Done();
         }
 
         public static ActionResult Kit(IWin32Window owner, IFolderHost host, FolderInfo f)
@@ -157,11 +161,10 @@ namespace SecureFolder
             List<FolderInfo> list = host.Folders;
             if (list.Count > 0)
             {
-                if (auth == null) auth = list[0];
-                string pw = PasswordForm.AskOpen(owner, auth, "Protect another folder",
-                    "To protect another folder, first enter the Open password of \"" + auth.Name + "\" (one you already protect).");
+                string pw = PasswordForm.AskApp(owner, "Protect another folder",
+                    "To protect another folder, first enter the master password, or the Open password of any folder you already protect.");
                 if (pw == null) return ActionResult.Cancelled();
-                using (AddFolderForm a = new AddFolderForm(list, auth.FolderPath, pw)) if (a.ShowDialog(owner) != DialogResult.OK) return ActionResult.Cancelled();
+                using (AddFolderForm a = new AddFolderForm(list, "*", pw)) if (a.ShowDialog(owner) != DialogResult.OK) return ActionResult.Cancelled();
             }
             else
             {

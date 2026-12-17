@@ -13,6 +13,17 @@ namespace SecureFolder
 {
     internal sealed partial class Agent
     {
+        /// <summary>6.5: files dropped on the Beam page become an offer to the phone, with exactly the checks of "Choose files" (protected folders refused; the phone still has to accept).</summary>
+        private string[] BeamDropped(List<string> paths)
+        {
+            VeloraServer srv = server;
+            if (srv == null) return new string[] { "error", "Velora is not ready." };
+            BeamBatch made;
+            BeamResult res = srv.Beam.Offer(paths, out made);
+            if (res.Code == 200) return new string[] { "allowed", made != null ? made.Message : "" };
+            return new string[] { "error", res.Error };
+        }
+
         /// <summary>Runs on the window thread (posted by IVeloraHost.Ask).</summary>
         private void BeamAsk(VeloraPrompt p)
         {

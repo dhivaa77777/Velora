@@ -22,6 +22,7 @@ export const MODES = [
   ['canvas', 'Canvas', 'An endless board of photo islands. PC only.', true, 'pc', 'look'],
   ['spectrum', 'Spectrum', 'Drag along the rainbow; photos of that colour gather round.', true, 'all', 'look'],
   ['orbit', 'Orbit', 'The 3D sphere of photos.', false, 'all', 'look'],
+  ['terra', 'Terra', 'A real 3D globe of your photos: each person is her own patch, and it turns under your hand. Every person’s own page has its own Terra button, always there.', false, 'all', 'look'],
   ['compare', 'Compare', 'Two photos, one slider, pick the better.', true, 'all', 'look'],
   ['favs', 'Favourites', 'Photos you hearted.', true, 'all', 'look'],
   ['book', 'Memory book', 'A photo book that turns its pages: random memories of everyone, or one person’s own book from her page. On a phone, one page at a time - swipe to turn.', true, 'all', 'look'],   // 5.1 (phone: 8 Dec)

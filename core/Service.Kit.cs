@@ -203,8 +203,9 @@ namespace SecureFolder
             // Once something is protected, protecting more needs the Open password of an existing folder.
             if (cfg.Folders.Count > 0)
             {
-                if (a.Length < 10) throw new HelperError("Enter the Open password of one of your protected folders to protect another one.");
-                Check(Find(a[8]), PwKind.Open, a[9]);
+                if (a.Length < 10) throw new HelperError("Enter the master password, or the Open password of one of your protected folders, to protect another one.");
+                if (a[8] == "*") AppAuthorize(a[9]);                                    // 7.0.0: the master password, or any folder's Open password
+                else Check(Find(a[8]), PwKind.Open, a[9]);
             }
             string path;
             try { path = Path.GetFullPath(a[0]).TrimEnd('\\'); } catch { throw new HelperError("That is not a valid folder path."); }
@@ -221,6 +222,7 @@ namespace SecureFolder
             catch (Exception ex) { throw new HelperError("This folder cannot be protected: " + ex.Message); }
             bool pin = a[3].Length == 0;                                   // Velora: Open password + approval PIN
             string r1 = PasswordRules(a[1]); if (r1 != null) throw new HelperError(r1);
+            NotMaster(a[1]); if (!pin) { NotMaster(a[2]); NotMaster(a[3]); }                // 7.0.0: a folder password is never the master password
             string r2 = pin ? PinRules(a[2]) : PasswordRules(a[2]); if (r2 != null) throw new HelperError(r2);
             if (!pin) { string r3 = PasswordRules(a[3]); if (r3 != null) throw new HelperError(r3); }
             if (a[1] == a[2] || (!pin && (a[1] == a[3] || a[2] == a[3]))) throw new HelperError(pin ? "The approval PIN must be different from the Open password." : "The three passwords must all be different.");

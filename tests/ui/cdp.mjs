@@ -19,11 +19,17 @@ function killTree(p) {
 process.on('exit', () => { for (const p of [...live]) killTree(p); });
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => process.exit(1));
 
+// 6.8.7: VELORA_LOCALONLY=1 starts the test browser with the SAME network-off flags as Velora's own window (core/AppWindow.cs LocalOnlyArguments),
+// so tools\check-outbound.ps1 can show that Velora's pages and server cause no traffic. Off by default: the tests run exactly as before.
+const LOCAL_ONLY = process.env.VELORA_LOCALONLY === '1' ? ['--disable-background-networking', '--disable-component-update', '--disable-sync', '--disable-domain-reliability',
+  '--disable-client-side-phishing-detection', '--no-pings', '--metrics-recording-only', '--disable-breakpad', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1 , EXCLUDE localhost',
+  '--force-webrtc-ip-handling-policy=disable_non_proxied_udp', '--disable-quic', '--disable-features=msSmartScreenProtection,msEdgeShoppingAssistant,msWebOOUI,msEdgeSidebarV2,msUndersideButton,msImplicitSignin,msDiagnosticDataForceOptIn'] : [];
+
 export async function launch({ width = 1280, height = 820, mobile = false, args = [], ua = null, dpr = 3 } = {}) {
   const profile = mkdtempSync(join(tmpdir(), 'velora-ui-'));
   const port = 9300 + Math.floor(Math.random() * 500);
   const proc = spawn(EDGE, ['--headless=new', '--mute-audio', '--disable-gpu', '--no-first-run', '--disable-extensions', '--remote-debugging-port=' + port,
-    '--user-data-dir=' + profile, '--window-size=' + width + ',' + height, ...args, 'about:blank'], { stdio: 'ignore' });
+    '--user-data-dir=' + profile, '--window-size=' + width + ',' + height, ...LOCAL_ONLY, ...args, 'about:blank'], { stdio: 'ignore' });
   proc.profile = profile; live.add(proc);
   let targets;
   for (let i = 0; i < 50; i++) {

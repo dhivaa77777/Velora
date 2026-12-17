@@ -21,6 +21,10 @@ namespace SecureFolder
         public string Self = "";
         /// <summary>The remembered phone that sent it (checked from its device cookie), or null.</summary>
         public string Device;
+        /// <summary>6.8.9: the phone the long cookie names, even when it has a key and has not shown its proof (null = not a remembered phone).</summary>
+        public string CookieDevice;
+        /// <summary>6.8.11: the request came in through the HOME Wi-Fi door (core/HomeEngine.cs), not the phone-hotspot door.</summary>
+        public bool HomeDoor;
         /// <summary>6.3 (Beam): a big body that is NOT read into memory - the handler reads it from here, straight to disk. Null for every other request.</summary>
         public BodyReader Stream;
     }
@@ -156,7 +160,9 @@ namespace SecureFolder
             if (!ownCache) h.Append("Cache-Control: no-store, max-age=0\r\nPragma: no-cache\r\n");
             h.Append("X-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\n");
             h.Append("Cross-Origin-Resource-Policy: same-origin\r\nCross-Origin-Opener-Policy: same-origin\r\n");
-            h.Append("Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()\r\n");
+            bool ownPolicy = false;                                                                      // 6.8.12: the phone's app page says camera=(self) itself (the scan box); every other reply keeps the camera off
+            if (extra != null) foreach (string x in extra) if (x.StartsWith("Permissions-Policy:", StringComparison.OrdinalIgnoreCase)) ownPolicy = true;
+            if (!ownPolicy) h.Append("Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()\r\n");
             h.Append("Content-Security-Policy: default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'\r\n");
             if (extra != null) foreach (string x in extra) h.Append(x).Append("\r\n");
             h.Append(keep ? "Connection: keep-alive\r\n" : "Connection: close\r\n");

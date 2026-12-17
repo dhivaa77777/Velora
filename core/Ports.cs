@@ -16,16 +16,18 @@ namespace SecureFolder
 {
     internal static class Ports
     {
-        public const int AppDefault = 8765, PhoneDefault = 8766;
+        public const int AppDefault = 8765, PhoneDefault = 8766, HomeDefault = 8767;
         public const string FileName = "ports.txt";
         private static readonly object sync = new object();
         private static bool loaded;
-        private static int app = AppDefault, phone = PhoneDefault;
+        private static int app = AppDefault, phone = PhoneDefault, home = HomeDefault;
 
         /// <summary>The local server's port (127.0.0.1).</summary>
         public static int App { get { Load(); return app; } }
         /// <summary>The phone door's port.</summary>
         public static int Phone { get { Load(); return phone; } }
+        /// <summary>6.8.11: the HOME Wi-Fi door's port (home=N in ports.txt; 8767 when there is none). Always different from the other two.</summary>
+        public static int Home { get { Load(); return home; } }
 
         private static void Load()
         {
@@ -40,10 +42,26 @@ namespace SecureFolder
                     if (!File.Exists(f)) return;
                     int a, p;
                     Parse(File.ReadAllLines(f), out a, out p);
-                    app = a; phone = p;
+                    app = a; phone = p; home = ParseHome(File.ReadAllLines(f), a, p);
                 }
                 catch (System.Exception dx) { Diag.Note("Ports", dx); }
             }
+        }
+
+        /// <summary>6.8.11: the home door's port from a "home=N" line (1024-65535, not the app or phone port); otherwise the first free number from 8767 up.</summary>
+        public static int ParseHome(string[] lines, int appPort, int phonePort)
+        {
+            foreach (string raw in lines ?? new string[0])
+            {
+                string line = (raw ?? "").Trim();
+                int eq = line.IndexOf('=');
+                if (eq <= 0 || line.Substring(0, eq).Trim().ToLowerInvariant() != "home") continue;
+                int n;
+                if (int.TryParse(line.Substring(eq + 1).Trim(), out n) && n >= 1024 && n <= 65535 && n != appPort && n != phonePort) return n;
+            }
+            int d = HomeDefault;
+            while (d == appPort || d == phonePort) d++;
+            return d;
         }
 
         /// <summary>Reads "app=N" and "phone=N" lines; anything wrong falls back to the defaults (used by the tests too).</summary>

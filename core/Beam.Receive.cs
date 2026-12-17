@@ -35,6 +35,7 @@ namespace SecureFolder
             BeamFile f;
             lock (sync)
             {
+                if (b.State == "queued") return Closing(NotYourTurn(b));                    // 6.8: it waits for the lane: the phone asks again in a moment
                 if (b.State != "running")
                 {
                     BeamResult r = BeamResult.Fail(409, b.State == "paused" ? "The transfer is paused." : b.State == "cancelled" ? "The transfer was cancelled." : "The transfer is not running (" + b.State + ").");
@@ -63,7 +64,7 @@ namespace SecureFolder
                 byte[] buf = new byte[64 * 1024];
                 long got = 0;
                 System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
-                long limit = MaxBytesPerSecond(Gentle);
+                long limit = MaxBytesPerSecond(EffectiveGentle(b.Device));
                 using (FileStream fs = new FileStream(part, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read))
                 {
                     if (fs.Length < offset)
@@ -151,7 +152,7 @@ namespace SecureFolder
         private void DiskFull(BeamBatch b)
         {
             lock (sync) { if (b.State == "running") { b.State = "paused"; b.Message = "The laptop's drive is full. Free some space, then continue."; b.Updated = DateTime.UtcNow; } }
-            Save(b); UpdateAwake(); Fire();
+            Save(b); UpdateAwake(); Fire();          // (Fire looks at the lane: the next waiting batch gets its turn)
         }
 
         /// <summary>Starts the check again for files whose last byte is in but whose check was cut short (a restart, for example).</summary>
@@ -268,7 +269,7 @@ namespace SecureFolder
                 try { File.SetLastWriteTimeUtc(finalPath, new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(f.Mtime)); } catch (System.Exception dx) { Diag.Note("Beam", dx); }
             }
             lock (sync) { f.Saved = Path.GetFileName(finalPath); f.State = f.Held ? "held" : "done"; f.Busy = false; f.Error = ""; b.Updated = DateTime.UtcNow; }
-            Save(b); CheckFinished(b); Fire();
+            CheckFinished(b); Save(b); Fire();          // 6.8: the batch is finished (and the lane freed) before the slower state-file write
         }
 
         private void CompleteEmpty(BeamBatch b, BeamFile f)

@@ -13,6 +13,21 @@ namespace SecureFolder
     {
         private PhoneAccess phone;
         private PhoneServer phoneServer;
+        private Conductor conductor;                                           // 6.8.8: says which way of connecting is awake (only the hotspot way exists until step F)
+
+        /// <summary>6.8.8: puts today's phone door behind the Link contract and (re)registers it with the Conductor.</summary>
+        private void BindConductor()
+        {
+            PhoneServer door = phoneServer; PhoneAccess pa = phone;
+            if (door == null || pa == null) return;
+            if (conductor == null)
+            {
+                conductor = new Conductor();
+                conductor.Log = t => LogEvent(null, "Way of connecting: " + t, "Only one way of connecting is awake at a time (Settings > Network). No names are written here.");
+            }
+            conductor.SetHotspot(new HotspotLink(door, pa, () => { VeloraServer s = server; return s != null && s.BeamBusyOn(false); }));     // 6.8.11: busy = a batch on THIS way
+            BindHomeEngine();                                                                                                         // 6.8.11: the home Wi-Fi way (Agent.HomeDoor.cs)
+        }
 
         private void EnsurePhone()
         {
@@ -25,7 +40,12 @@ namespace SecureFolder
                     phone.Confirm = ConfirmPhone;
                     phone.ConfirmReplace = ConfirmPhone;
                     phone.Note = t => LogEvent(null, "Phone door: an address was paused", t);
+                    phone.KeyNote = t => LogEvent(null, "Phone device key", t);                                        // 6.8.9: no phone names are written here
+                    phone.PairNote = t => LogEvent(null, "Phone door: a wrong pairing code was tried", t);
+                    phone.ConfirmRekey = ConfirmRekey;
+                    BindHomeJudge();                                                                                   // 6.8.10: the home-network judge (Agent.Home.cs)
                     phoneServer = new PhoneServer(phone, () => server);
+                    BindConductor();
                     if (server != null) server.Phone = phone;
                     if (muse != null) muse.Phone = phone;
                 }
@@ -34,7 +54,7 @@ namespace SecureFolder
             // 5.1: after a battery rest the door is built again around the SAME pairings
             if (phoneServer == null)
             {
-                try { phoneServer = new PhoneServer(phone, () => server); phoneDirty = true; }
+                try { phoneServer = new PhoneServer(phone, () => server); BindConductor(); phoneDirty = true; }
                 catch (Exception ex) { Program.Trace("phone door could not start again: " + ex.Message); return; }
             }
             // Velora 4.5.2: the door follows the networks by EVENT (Windows says when an address or connection changes) instead of
@@ -49,6 +69,8 @@ namespace SecureFolder
                 tray.BalloonTipClicked += (s, e) => { string route = balloonRoute; balloonRoute = null; if (route != null) OpenVeloraWindow(route); };
             }
             CheckReconnect();
+            Conductor cd = conductor;
+            if (cd != null && cd.NeedsTick) ThreadPool.QueueUserWorkItem(_ => { try { cd.Tick(DateTime.UtcNow); } catch (Exception ex) { Program.Trace("conductor: " + ex.Message); } });   // a switch is waiting out its delay
             bool on = false, listening = false;
             try { on = phone.Enabled; listening = on && phone.Addresses != null && phone.Addresses().Count > 0; } catch (System.Exception dx) { Diag.Note("Agent.Phone", dx); }
             TimeSpan age = DateTime.UtcNow - phoneLast;
@@ -56,7 +78,7 @@ namespace SecureFolder
             {
                 phoneDirty = false; phoneWasOn = on; phoneLast = DateTime.UtcNow;
                 PhoneServer door = phoneServer;
-                ThreadPool.QueueUserWorkItem(_ => { try { if (door != null) door.Refresh(); } catch (Exception ex) { Program.Trace("phone refresh: " + ex.Message); } });
+                ThreadPool.QueueUserWorkItem(_ => { try { if (door != null) door.Refresh(); RefreshHomeEngine(); if (cd != null) cd.Tick(DateTime.UtcNow); if (Rejector.TakeNotice()) LogEvent(null, "Wi-Fi rejector: a blocked network was seen", "This PC joined a network that is blocked (by the installer's list, by you in Settings, or learned). Velora opened no phone door on it and sent nothing on it. The network's name is not written here."); } catch (Exception ex) { Program.Trace("phone refresh: " + ex.Message); } try { HomeJudge.Observe(); } catch (Exception ex) { Program.Trace("home judge: " + ex.Message); } });
             }
         }
 
@@ -79,13 +101,43 @@ namespace SecureFolder
             if (key != reconnectFor) { reconnectFor = key; reconnectSince = DateTime.UtcNow; return; }          // a new address: give the phone a minute to find it
             if (DateTime.UtcNow - reconnectSince < TimeSpan.FromSeconds(60) || reconnectNoticed == key) return;
             reconnectNoticed = key;
-            Notify("This laptop has a new address on the hotspot (" + key.Split(',')[0] + ") and no paired phone has found it yet. If your phone says \"Not connected\", click here and scan the Reconnect code - it takes a few seconds.",
+            Notify("This laptop has a new address (" + key.Split(',')[0] + ") and no paired phone has found it yet. If your phone says \"Not connected\", click here and scan the Reconnect code - it takes a few seconds.",
                 ToolTipIcon.Info, "#/devices");
-            LogEvent(null, "Phone address changed", "The phone door opened on " + key + ", an address no paired phone has reached before. Devices shows a Reconnect code (scan it once with the phone's camera).");
+            LogEvent(null, "Phone address changed", "A phone door (hotspot or home Wi-Fi) opened on " + key + ", an address no paired phone has reached before. Devices shows a Reconnect code (scan it once with the phone's camera).");
         }
 
         /// <summary>Runs on the phone door's thread: asks you on the laptop and waits (up to 2 minutes) for the answer.</summary>
         private bool ConfirmPhone(string name, string number) { return ConfirmPhone(name, number, null); }
+
+        /// <summary>6.8.9: a phone that lost its device key asks for a new one. Same comparison number as pairing; only a Yes on this laptop changes it.</summary>
+        private bool ConfirmRekey(string name, string number)
+        {
+            bool answer = false;
+            using (ManualResetEvent done = new ManualResetEvent(false))
+            {
+                ManualResetEvent ev = done;
+                Post(() =>
+                {
+                    try
+                    {
+                        using (Form owner = new Form())
+                        {
+                            owner.TopMost = true; owner.ShowInTaskbar = false; owner.StartPosition = FormStartPosition.CenterScreen; owner.Size = new System.Drawing.Size(1, 1);
+                            owner.Show(); owner.Activate();
+                            answer = NoteForm.Ask(owner, "Velora - New key for a phone?", Glyph.Shield, "Give this phone a new key?",
+                                "The phone you paired as:\n\n" + name + "\n\nlost its device key (its browser cleared the saved data) and asks for a new one.\n\nDoes the phone show this number?\n\n" + number +
+                                "\n\nChoose Yes only if it is YOUR phone and you just asked for this. If you did not, choose No: then nobody can use that phone's old cookie.",
+                                "Yes, it matches", "No");
+                        }
+                    }
+                    catch { answer = false; }
+                    try { ev.Set(); } catch (System.Exception dx) { Diag.Note("Agent.Phone", dx); }
+                });
+                done.WaitOne(TimeSpan.FromMinutes(2));
+            }
+            LogEvent(null, answer ? "Phone got a new device key" : "Phone new-key request refused", "A paired phone asked for a new device key. Result: " + (answer ? "ALLOWED." : "REFUSED (its old cookie stays useless without the key)."));
+            return answer;
+        }
 
         private bool ConfirmPhone(string name, string number, PhoneDevice replaces)
         {

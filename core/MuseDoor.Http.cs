@@ -123,6 +123,7 @@ namespace SecureFolder
                 if (r.Path == "/api/favs") { Fav(s, r, keep); return; }
                 if (r.Path == "/api/marks") { Marks(s, r, keep); return; }
                 if (r.Path == "/api/add") { AddPhoto(s, r, keep); return; }
+                if (r.Path == "/api/people/columns" || r.Path == "/api/people/cells") { PeopleChange(s, r, keep); return; }   // 7.0.0 (People info; MuseDoor.People.cs) - the laptop only
                 if (r.Path == "/api/cast") { CastSend(s, r, keep); return; }                    // 6.2 (Cast to laptop; MuseDoor.Cast.cs)
                 Send(s, r, 404, "application/json", Encoding.UTF8.GetBytes("{\"error\":\"unknown\"}"), keep, null);
                 return;
@@ -170,6 +171,7 @@ namespace SecureFolder
             }
             if (r.Path.StartsWith("/api/file/")) { Download(s, r, r.Path.Substring(10), keep); return; }
             if (r.Path == "/api/added") { Added(s, r, keep); return; }
+            if (r.Path == "/api/people") { PeopleReply(s, r, keep); return; }                              // 7.0.0 (People info; MuseDoor.People.cs)
             if (r.Path == "/api/datehints") { DateHintsReply(s, r, keep); return; }              // 6.1 (Date Detective; MuseDoor.Dates.cs)
             if (r.Path == "/api/places") { PlacesReply(s, r, keep); return; }                 // 6.0 (Places page; Library: MuseDoor.Places.cs)
             if (r.Path == "/api/cast") { CastAsk(s, r, keep); return; }                         // 6.2 (Cast to laptop; MuseDoor.Cast.cs)

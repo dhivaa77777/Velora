@@ -14,13 +14,15 @@ export function pickPair(muses, rnd = Math.random, last = null) {
   const rich = muses.filter(m => m.photos.length >= 2);
   if (!rich.length) return null;
   const ar = p => (p.w > 0 && p.h > 0 ? p.w / p.h : .75);
+  /* 6.6: the partner is the photo whose shape is CLOSEST to the first one (it used to be the first one within 12 %, else just the next
+     photo - so a portrait could meet a landscape and one side looked tiny). Same orientation is preferred over everything else. */
+  const closest = (a, rest) => rest.slice().sort((p, q) => Math.abs(Math.log(ar(p) / ar(a))) - Math.abs(Math.log(ar(q) / ar(a))))[0];
   for (let tries = 0; tries < 12; tries++) {
-    const m = rich[Math.floor(rnd() * rich.length)], ph = shuffled(m.photos, rnd), a = ph[0];
-    const b = ph.slice(1).find(p => Math.abs(ar(p) - ar(a)) < .12) || ph[1];
+    const m = rich[Math.floor(rnd() * rich.length)], ph = shuffled(m.photos, rnd), a = ph[0], b = closest(a, ph.slice(1));
     if (last && a.key === last[0].key && b.key === last[1].key) continue;
     return [a, b, m];
   }
-  const m = rich[0]; return [m.photos[0], m.photos[1], m];
+  const m = rich[0]; return [m.photos[0], closest(m.photos[0], m.photos.slice(1)), m];
 }
 
 export function page(root, _arg, ctx) {
@@ -69,7 +71,11 @@ export function page(root, _arg, ctx) {
   function fit() {
     const wide = innerWidth >= 900, room = body.clientWidth || innerWidth - 32;
     const t = body.getBoundingClientRect().top, bottom = screenBottom();
-    const ar = pp => (pp && pp.w > 0 && pp.h > 0 ? pp.w / pp.h : .75), a = Math.max(.45, Math.min(2.2, (ar(pair[0]) + ar(pair[1])) / 2));
+    const ar = pp => (pp && pp.w > 0 && pp.h > 0 ? pp.w / pp.h : .75), a = Math.max(.45, Math.min(2.2, Math.sqrt(ar(pair[0]) * ar(pair[1]))));
+    /* 6.6: both photos fill the SAME frame at the same size (the frame has their middle shape). When the shapes are alike (within about 40 %)
+       each photo is cropped a little to fill it - so neither looks smaller than the other; only a very different pair (a tall portrait against
+       a wide landscape) is shown whole, with bars, rather than cutting a face off. */
+    stage.classList.toggle('cp-fill', Math.abs(Math.log(ar(pair[0]) / ar(pair[1]))) <= .35);
     let H = Math.max(280, Math.floor(bottom - t - (wide ? 28 : 190))), W = Math.floor(H * a);
     const maxW = wide ? room - 300 : room;
     if (W > maxW) { W = maxW; H = Math.max(220, Math.floor(W / a)); }

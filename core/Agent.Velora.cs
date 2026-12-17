@@ -54,7 +54,7 @@ namespace SecureFolder
             // 6.3 (Beam): never an Inbox inside / next to a protected folder, never a file sent out of one; the activity log gets counts only
             s.Beam.ProtectedPaths = s.Music.ProtectedPaths;
             s.Beam.Note = (t, d) => { try { ((IVeloraHost)this).Note(t, d); } catch (System.Exception dx) { Diag.Note("Agent.Velora", dx); } };
-            try { s.Start(); s.Phone = phone; server = s; serverWarned = false; }
+            try { s.Start(); s.Phone = phone; server = s; serverWarned = false; BindHomeServer(); }
             catch (Exception ex)
             {
                 s.Dispose();
@@ -75,6 +75,7 @@ namespace SecureFolder
             if (s == null) { Notify("Velora's app could not start (see the earlier message).", ToolTipIcon.Error); return; }
             string entry = s.NewWindowEntry();
             bool shown = false;
+            AppWindow.BeamDrop = BeamDropped;
             try { shown = AppWindow.Show(entry, route, () => { VeloraServer v = server; if (v != null) v.EndSessions("window"); },
                 () => { VeloraServer v = server; if (v == null) return null; v.EndSessions("window"); return v.NewWindowEntry(); }); }   // 5.1: a graphics switch restarts the window's browser part
             catch (Exception ex) { Program.Trace("app window: " + ex.Message); }
@@ -217,6 +218,9 @@ namespace SecureFolder
                 }
                 if (p.Kind == "session") { Post(() => AskAllowWindow(p)); return null; }
                 if (p.Kind == "music-add") { Post(() => MusicAsk(p)); return null; }                          // 6.4: choose a songs folder (Agent.Music.cs)
+                if (p.Kind == "home-mark") { Post(() => HomeAsk(p)); return null; }                                // 6.8.10: "This is my home network" asks in a native window (Agent.Home.cs)
+                if (p.Kind == "master") { Post(() => MasterAsk(p)); return null; }                           // 7.0.0: set / change / remove the Velora master password (Agent.Master.cs)
+                if (p.Kind == "rejector-unblock") { Post(() => RejectorAsk(p)); return null; }               // 6.8.6: Unblock asks for the Open password in a native window (Agent.Rejector.cs)
                 if (p.Kind.StartsWith("beam-")) { Post(() => BeamAsk(p)); return null; }                   // 6.3: Beam's native windows (Agent.Beam.cs)
                 if (p.Kind == "open")
                 {

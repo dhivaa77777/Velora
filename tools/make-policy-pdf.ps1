@@ -15,6 +15,16 @@ $asm = (Add-Type -Path $files -ReferencedAssemblies $refs -PassThru | Select-Obj
 $pol = $asm.GetType('SecureFolder.AppPolicy', $true)
 $json = $pol.GetMethod('Json').Invoke($null, @($false))
 $sum = $pol.GetMethod('Fingerprint').Invoke($null, @())
+# 7.0.0: the exact numbers are read from the code and written into the policy document between its two markers (a test fails if they differ)
+$factsMd = ([string]$pol.GetMethod('FactsMarkdown').Invoke($null, @())).TrimEnd()
+$mdPath = Join-Path $root 'docs\VELORA-POLICY.md'
+$mdText = [IO.File]::ReadAllText($mdPath)
+$crlf = $mdText.Contains("`r`n"); if ($crlf) { $mdText = $mdText.Replace("`r`n", "`n") }
+$re = New-Object System.Text.RegularExpressions.Regex('(?s)<!-- facts:start -->.*?<!-- facts:end -->')
+if (-not $re.IsMatch($mdText)) { throw 'docs\VELORA-POLICY.md has no facts markers' }
+$mdNew = $re.Replace($mdText, { param($m) "<!-- facts:start -->`n$factsMd`n<!-- facts:end -->" }, 1)
+if ($crlf) { $mdNew = $mdNew.Replace("`n", "`r`n") }
+if ($mdNew -ne $mdText -or $crlf) { [IO.File]::WriteAllText($mdPath, $mdNew, (New-Object System.Text.UTF8Encoding($false))) }
 
 $b64 = { param($p) [Convert]::ToBase64String([IO.File]::ReadAllBytes($p)) }
 $version = (Get-Content "$root\VERSION" -Raw).Trim()

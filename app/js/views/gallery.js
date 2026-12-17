@@ -4,6 +4,7 @@
      #/gallery/timeline             by month          #/gallery/wall      living mosaic
      #/gallery/orbit                3D sphere (only when switched on in Settings)   #/gallery/favs      favourites
      #/gallery/canvas               the endless canvas (Windows)
+     #/gallery/terra[/<person>]     7.0.0: Terra, a photo globe - everyone's (a switch in Settings) or one person's (always there, a button on her page)
      #/gallery/book[/<person>]      5.1: the Memory book - everyone's random memories, or one person's (PC and phone)
      (look-alikes: hidden)          #/gallery/reel/<name | * | ♥>   slideshow  (♥ is only the address of "favourites")
    Any page + "/@<photo>" = that photo open in the viewer (refresh, back and forward keep it).
@@ -17,6 +18,7 @@ import { openViewer, isOpen, close as closeViewer, showKey } from '../gallery/vi
 import { open as openFolder } from './vault.js';
 import { setupCard } from '../core/install.js';
 import { glance } from '../core/glance.js';
+import { forget as forgetPeople } from '../gallery/people.js';   // 7.0.0: People info belongs to the open folder
 import { featOn } from '../core/features.js';
 import { filterBar, basketPill } from '../gallery/filters.js';
 import { viewOn } from '../gallery/modes.js';
@@ -30,19 +32,20 @@ export const keepsScroll = false;
 
 // 4.3: Look-alikes is hidden (owner's wish) - alike.js stays in the source, but no menu, no link, and an old address
 // opens the gallery home instead.
-const PAGES = { home: 'home', muse: 'muse', feed: 'feed', timeline: 'timeline', wall: 'wall', orbit: 'orbit', canvas: 'canvas', spectrum: 'spectrum', favs: 'favs', reel: 'reel', deck: 'deck',
+const PAGES = { home: 'home', muse: 'muse', feed: 'feed', timeline: 'timeline', wall: 'wall', orbit: 'orbit', terra: 'terra', canvas: 'canvas', spectrum: 'spectrum', favs: 'favs', reel: 'reel', deck: 'deck',
   moments: 'moments', shoot: 'shoot', sorter: 'sorter', pocket: 'pocket', bedside: 'bedside', pulse: 'pulse', tunnel: 'tunnel', bubbles: 'bubbles', sky: 'sky', compare: 'compare', book: 'book',
   events: 'events', stats: 'stats', places: 'places', room: 'room', tools: 'tools', sketch: 'sketch', judge: 'judge', boards: 'boards', beatreel: 'beatreel', dates: 'dates' };
 const PLAY = new Set(['shoot', 'sorter', 'pocket', 'bedside']);                 // 6.2: pages that fill the screen themselves - no filter bar or basket over them
 const EXTRA = new Set(['events', 'stats', 'places', 'room', 'tools', ...toolPages.keys()]);          // 6.0 / 6.1: pages behind a Settings switch of their own (core/features.js)
 const extraOn = k => k === 'tools' ? anyTool() : featOn(toolPages.get(k) || k);
 const SUBNAV = [['', 'Muses', 'gallery'], ['/moments', 'Moments', 'moments'], ['/deck', 'Swipe', 'layers'], ['/feed', 'Feed', 'film'], ['/shoot', 'Shoot', 'target'], ['/sorter', 'Sorter', 'sorter'], ['/pocket', 'Pocket', 'sparkle'], ['/bedside', 'Bedside', 'moon'], ['/pulse', 'Pulse', 'pulse'], ['/tunnel', 'Tunnel', 'tunnel'], ['/bubbles', 'Bubbles', 'bubbles'], ['/sky', 'Sky', 'sky'],
-  ['/timeline', 'Timeline', 'activity'], ['/wall', 'Wall', 'dice'], ['/canvas', 'Canvas', 'canvas'], ['/spectrum', 'Spectrum', 'spectrum'], ['/orbit', 'Orbit', 'orbit'], ['/compare', 'Compare', 'compare'], ['/events', 'Events', 'calendar'], ['/stats', 'Stats', 'activity'], ['/places', 'Places', 'map'], ['/room', 'Room', 'gallery'], ['/tools', 'Tools', 'sparkle'], ['/book', 'Book', 'book'], ['/favs', 'Favourites', 'heart']];
+  ['/timeline', 'Timeline', 'activity'], ['/wall', 'Wall', 'dice'], ['/canvas', 'Canvas', 'canvas'], ['/spectrum', 'Spectrum', 'spectrum'], ['/orbit', 'Orbit', 'orbit'], ['/terra', 'Terra', 'globe'], ['/compare', 'Compare', 'compare'], ['/events', 'Events', 'calendar'], ['/stats', 'Stats', 'activity'], ['/places', 'Places', 'map'], ['/room', 'Room', 'gallery'], ['/tools', 'Tools', 'sparkle'], ['/book', 'Book', 'book'], ['/favs', 'Favourites', 'heart']];
 installSelect();
 
 let ctx = null;            // the page on screen: { base, list, key }
 
-const pageOk = k => !!PAGES[k] && (EXTRA.has(k) ? extraOn(k) : viewOn(k));                                  // every way to look at the gallery is a switch in Settings (gallery/modes.js)
+const pageOk = (k, withArg) => !!PAGES[k] && (k === 'terra' && withArg ? true : EXTRA.has(k) ? extraOn(k) : viewOn(k));   // 7.0.0: one person's Terra (#/gallery/terra/<person>) is always there; only the everyone-globe has a switch
+                                // every way to look at the gallery is a switch in Settings (gallery/modes.js)
 const subnavItems = () => SUBNAV.filter(([href]) => EXTRA.has(href.slice(1)) ? extraOn(href.slice(1)) : viewOn(href.slice(1)));
 
 function parse(sub) {
@@ -50,7 +53,7 @@ function parse(sub) {
   const at = s.lastIndexOf('/@');
   const base = at >= 0 ? s.slice(0, at) : s, key = at >= 0 ? s.slice(at + 2) : null;
   const parts = base.replace(/^\//, '').split('/');
-  return { base, key: key && /^[0-9a-f]{12}$/.test(key) ? key : null, page: pageOk(parts[0]) ? parts[0] : 'home', arg: parts.length > 1 ? decodeURIComponent(parts.slice(1).join('/')) : '' };
+  return { base, key: key && /^[0-9a-f]{12}$/.test(key) ? key : null, page: pageOk(parts[0], parts.length > 1) ? parts[0] : 'home', arg: parts.length > 1 ? decodeURIComponent(parts.slice(1).join('/')) : '' };
 }
 
 /** The address changed while the gallery is on screen: open / move / close the viewer without redrawing the page. */
@@ -104,7 +107,7 @@ export function render([sub]) {
   const root = h('div.page.gallery');
   const fill = async () => {
     try {
-      if (S.lib && S.forId !== openId) reset();                       // a different folder is open now
+      if (S.lib && S.forId !== openId) { reset(); forgetPeople(); }                       // a different folder is open now
       if (!S.lib || S.locked) {
         clear(root).append(h('div.g-loading', mark('open'), h('p.muted', 'Opening the gallery…'), h('p.small.muted.g-count')));
         await load(n => { const c = root.querySelector('.g-count'); if (c) c.textContent = n.toLocaleString() + ' photos read'; });
@@ -140,7 +143,7 @@ export function render([sub]) {
       if (w && wm) { if (wm[0] >= wm[1]) w.remove(); else w.textContent = 'Preparing photos for instant browsing: ' + wm[0].toLocaleString() + ' of ' + wm[1].toLocaleString() + ' (only the first visit)'; }
       if (!info.added && !info.removed) return;
       toast(info.added && info.removed ? info.added + ' added, ' + info.removed + ' removed' : info.added ? (info.added === 1 ? '1 new photo' : info.added + ' new photos') : (info.removed === 1 ? '1 photo removed' : info.removed + ' photos removed'));
-      if (!isOpen() && r.page !== 'reel' && r.page !== 'orbit' && r.page !== 'feed') redraw();
+      if (!isOpen() && r.page !== 'reel' && r.page !== 'orbit' && r.page !== 'terra' && r.page !== 'feed') redraw();
     } else if (what === 'shuffle') redraw();
   });
   onLeave(() => { off(); if (isOpen()) closeViewer(); });

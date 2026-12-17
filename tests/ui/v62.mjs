@@ -109,7 +109,8 @@ export async function v62Tests(b, test, ok, BASE) {
   await test('6.2 Birthday card: a birthday today opens her page with a card; three days ahead only a small line; none = nothing', async () => {
     const m = await b.eval(`import('/app/js/gallery/lib.js').then(L => L.S.muses.filter(x => !/^contact/i.test(x.name))[0].name)`);
     const ref = await b.eval(`import('/app/js/gallery/lib.js').then(L => L.ref(${JSON.stringify(m)}))`);
-    const set = v => b.eval(`localStorage.setItem('velora.birthdays', JSON.stringify(${v ? `{ ${JSON.stringify(m)}: ${JSON.stringify(v)} }` : '{}'}))`);
+    // 7.0.0: the birthday is the Birthday column of People info (one table, kept inside the folder by the laptop), no longer a list in this browser - so the test sets it through the table
+    const set = v => b.eval(`import('/app/js/gallery/people.js').then(P => P.ensure(true).then(() => P.setCells([{ who: ${JSON.stringify(m)}, col: 'birthday', value: ${JSON.stringify(v || '')} }])).then(() => 1))`);
     const md = d => String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
     const now = new Date(), plus3 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 3);
     await set(md(now)); await b.eval(`location.hash = '#/gallery/muse/${ref}'`); await sleep(1500);

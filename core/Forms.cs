@@ -99,6 +99,19 @@ namespace SecureFolder
         }
 
         // ---------- common uses ----------
+        /// <summary>7.0.0: the password of Velora itself - the master password, or the Open password of ANY protected folder. Null = cancelled. Returns "" when there is nothing to check against yet.</summary>
+        public static string AskApp(IWin32Window owner, string title, string message)
+        {
+            bool master;
+            if (!AppAuth.Needed(out master)) return "";
+            using (PasswordForm p = new PasswordForm("Velora", Glyph.Lock, title, message, null,
+                new string[] { AppAuth.Label(master) }, "OK", "Cancel", null,
+                v => Helper.Try("APPVERIFY", v[0]), null))
+            {
+                return (owner == null ? p.ShowDialog() : p.ShowDialog(owner)) == DialogResult.OK ? p.Entered[0] : null;
+            }
+        }
+
         public static string AskOpen(IWin32Window owner, FolderInfo f, string title, string message)
         {
             using (PasswordForm p = new PasswordForm("Velora", Glyph.Lock, title, message, null,
@@ -218,7 +231,11 @@ namespace SecureFolder
                 WithSelected((f, pw) => { using (KitForm d = new KitForm(host, f, pw)) d.ShowDialog(this); });
             };
             AddLink("Panic key (" + PanicKey.Describe(host.Hotkey) + ") and default auto-lock...").LinkClicked += (s, e) =>
-                WithSelected((f, pw) => { using (GlobalForm d = new GlobalForm(host, f, pw)) d.ShowDialog(this); });
+            {
+                string pw = PasswordForm.AskApp(this, "Panic key & auto-lock", "These settings belong to Velora itself. Enter the master password, or the Open password of any folder you protect.");
+                if (pw == null) return;
+                using (GlobalForm d = new GlobalForm(host, "*", pw)) d.ShowDialog(this);
+            };
             LinkLabel remove = AddLink("Remove protection from the selected folder...");
             remove.LinkColor = Theme.Error;
             remove.LinkClicked += (s, e) => RemoveSelected();
@@ -267,15 +284,13 @@ namespace SecureFolder
 
         private void AddNew()
         {
-            // Protecting another folder needs the Open password of one you already protect (the selected one).
+            // Protecting another folder needs the master password, or the Open password of ANY folder you already protect (7.0.0).
             if (host.Folders.Count > 0)
             {
-                if (list.SelectedIndex < 0 || list.SelectedIndex >= host.Folders.Count) list.SelectedIndex = 0;
-                FolderInfo auth = host.Folders[list.SelectedIndex];
-                string pw = PasswordForm.AskOpen(this, auth, "Protect another folder",
-                    "To protect another folder, first enter the Open password of \"" + auth.Name + "\" (one you already protect).");
+                string pw = PasswordForm.AskApp(this, "Protect another folder",
+                    "To protect another folder, first enter the master password, or the Open password of any folder you already protect.");
                 if (pw == null) return;
-                using (AddFolderForm a = new AddFolderForm(host.Folders, auth.FolderPath, pw))
+                using (AddFolderForm a = new AddFolderForm(host.Folders, "*", pw))
                     if (a.ShowDialog(this) != DialogResult.OK) return;
             }
             else

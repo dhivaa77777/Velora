@@ -1,0 +1,26 @@
+/* Velora 6.7 - css/ios.css: the few rules only an iPhone / iPad needs. Every rule starts with "html.ios" (main.js puts that class on
+   the page only on iOS / iPadOS), so Android and the PC cannot be touched by anything in this file. */
+
+/* Safari makes text bigger by itself when an iPhone is turned sideways */
+html.ios { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+/* Safari zooms the whole page into any field whose text is smaller than 16 px (and does not zoom back) */
+html.ios input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="color"]):not([type="button"]):not([type="submit"]),
+html.ios select, html.ios textarea { font-size: 16px; }
+
+/* "100vh" on an iPhone is the height WITH Safari's bars hidden, so the bottom of a full-height page hid under the toolbar.
+   dvh follows the bars; a browser too old to know dvh drops these lines and keeps the old rule. */
+html.ios body, html.ios .shell, html.ios .enter { min-height: 100dvh; }
+@media (max-width: 760px) {
+  html.ios .feed, html.ios .f-card { height: calc(100dvh - 64px - env(safe-area-inset-bottom)); }
+}
+html.ios .br-stage:fullscreen { height: 100dvh; }
+
+/* no 300 ms wait and no zoom on a double tap on buttons and links */
+html.ios button, html.ios a, html.ios summary { touch-action: manipulation; }
+
+/* the iPhone set-up card (js/core/ios.js) */
+html.ios .ios-steps { margin: 6px 0 8px; display: grid; gap: 6px; }
+html.ios .ios-steps p { margin: 0; }
+html.ios .ios-more summary { cursor: pointer; margin: 6px 0; }
+html.ios .ios-more p { margin: 6px 0; }

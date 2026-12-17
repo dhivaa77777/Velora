@@ -37,7 +37,7 @@ export function left(sec) {
   return 'about ' + Math.floor(sec / 3600) + ' h ' + Math.round((sec % 3600) / 60) + ' min left';
 }
 export const bandText = w => !w ? '' : (w.band ? w.band : '') + (w.rate ? ' · link ' + w.rate + ' Mbps' : '') + (w.signal ? ' · signal ' + w.signal + '%' : '');
-export const STATE_TEXT = { asking: 'Waiting for the laptop’s answer', ready: 'Allowed - ready', running: 'Sending', paused: 'Paused', interrupted: 'Connection lost - continues by itself', done: 'Done', cancelled: 'Cancelled', refused: 'The laptop said no', failed: 'Did not finish', offered: 'Offered by the laptop' };
+export const STATE_TEXT = { asking: 'Waiting for the laptop’s answer', ready: 'Allowed - ready', queued: 'Waiting for its turn', running: 'Sending', paused: 'Paused', interrupted: 'Connection lost - continues by itself', done: 'Done', cancelled: 'Cancelled', refused: 'The laptop said no', failed: 'Did not finish', offered: 'Offered by the laptop' };
 
 /* ---------- talking to Velora ---------- */
 export async function status() { return get('/api/v1/beam/status'); }
@@ -60,7 +60,7 @@ export function watch(fn) {
   const tick = async () => {
     if (off) return;
     let fast = false;
-    try { const s = await status(); if (off) return; fn(s); fast = s.running || (s.batches || []).some(b => b.state === 'asking' || b.state === 'running' || b.state === 'verifying'); }
+    try { const s = await status(); if (off) return; fn(s); fast = s.running || (s.batches || []).some(b => b.state === 'asking' || b.state === 'running' || b.state === 'queued' || b.state === 'verifying'); }
     catch (e) { if (!off) fn(null, e); }
     if (!off) timer = setTimeout(tick, fast ? 600 : 2500);
   };
@@ -196,10 +196,30 @@ export const resume = id => send('resume', { b: id });
 export const cancel = id => send('cancel', { b: id });
 
 /* ---------- receiving: the laptop's offer, saved by the browser's download manager ---------- */
-export async function receive(b, onNote) {
-  const a = await send('accept', { b: b.id });
-  if (!a.ok) return { ok: false, error: a.data.error || 'Could not take the offer.' };
-  for (const f of b.files) {
+const receiving = new Set();                            // batches this page is already downloading (a second tap does not start a second loop)
+/** 6.8: after Accept (or Continue) the laptop gives the batch its TURN (one transfer at a time): wait until the status says go. Resolves the status, or null when the batch ended, was paused or was lost. */
+async function waitTurn(id, onNote) {
+  for (let t = 0; t < 100000; t++) {
+    let s; try { s = await batch(id); } catch (e) { if (e.status === 404) return null; await sleep(1500); continue; }
+    if (onNote) onNote(s);
+    if (s.state === 'queued') { await sleep(1000); continue; }
+    if (['cancelled', 'done', 'failed', 'refused', 'paused', 'interrupted'].includes(s.state)) return null;
+    return s;                                           // running (or ready: one transfer at a time is switched off)
+  }
+  return null;
+}
+/** Takes the laptop's offer (or, with <again>, continues one that was paused or lost) and lets the browser save every file - one file at a time, and only in this batch's turn. */
+export async function receive(b, onNote, again) {
+  if (receiving.has(b.id)) return { ok: true };
+  receiving.add(b.id);
+  try { return await receiveNow(b, onNote, again); } finally { receiving.delete(b.id); }
+}
+async function receiveNow(b, onNote, again) {
+  const a = await send(again ? 'resume' : 'accept', { b: b.id });
+  if (!a.ok) return { ok: false, error: a.data.error || (again ? 'Could not continue.' : 'Could not take the offer.') };
+  const turn = await waitTurn(b.id, onNote);
+  if (!turn) return { ok: true };
+  for (const f of (turn.files || b.files)) {
     if (f.state === 'done' || f.state === 'failed') continue;
     const link = h('a', { href: '/api/v1/beam/get?b=' + encodeURIComponent(b.id) + '&f=' + f.i, download: f.name, style: { display: 'none' } });
     document.body.append(link); link.click(); setTimeout(() => link.remove(), 1000);
@@ -207,7 +227,7 @@ export async function receive(b, onNote) {
       await sleep(700);
       let s; try { s = await batch(b.id); } catch (e) { if (e.status === 404) return { ok: true }; continue; }
       if (onNote) onNote(s);
-      if (['cancelled', 'done', 'failed'].includes(s.state)) return { ok: true };
+      if (['cancelled', 'done', 'failed', 'paused', 'interrupted'].includes(s.state)) return { ok: true };       // stopped: "Continue" (which comes back through here) goes on from the byte it has
       const fi = s.files.find(x => x.i === f.i);
       if (!fi || fi.state === 'done' || fi.state === 'failed') break;
     }

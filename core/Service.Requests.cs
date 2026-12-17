@@ -79,16 +79,24 @@ namespace SecureFolder
                 case "SETREC": Need(a, 6); break;
                 case "SETIDLE": case "EXPORTKIT": Need(a, 3); break;
                 case "SETGLOBAL": Need(a, 4); break;
+                case "MASTERSTATE": case "MASTEROFFERED": break;                  // 7.0.0: Velora's own master password (Service.Master.cs)
+                case "APPVERIFY": case "MASTERCLEAR": Need(a, 1); break;
+                case "MASTERSET": Need(a, 2); break;
                 case "SETOPTS": Need(a, 7); break;
                 case "IMPORTKIT": Need(a, 2); break;
                 case "ADD": Need(a, 8); break;
                 case "NETPRIVATE": Need(a, 2); break;
+                case "FWHOME": Need(a, 3); break;                                  // 6.8.11: the home door's firewall rule (HomeFirewall.cs)
+                case "FWHOMEOFF": break;
                 case "GETFMT": Need(a, 1); break;                                  // 6.1 Phase F: is the newer file format on for this folder?
                 case "SETFMT": Need(a, 3); break;                                  // 6.1 Phase F: switch it on or off (Open password needed)
                 case "CHECKVAULT": Need(a, 2); break;                               // 6.0 WP-04: verify only (Service.Check.cs)
             }
             // 4.5.3: mark one connected Public network Private (the phone door opens only on Private ones). Touches no folder, so no folder lock is taken.
             if (cmd == "NETPRIVATE") return NetPrivate(a);
+            // 6.8.11: the home Wi-Fi door's firewall rule (this program + the home port + the home range + Private only). Touches no folder. The helper checks every argument itself.
+            if (cmd == "FWHOME") { string why = HomeFirewall.Make(a, HomeFirewall.RunNetsh); if (why != null) { Log("FWHOME refused: " + why); throw new HelperError(why); } return new List<string>(); }
+            if (cmd == "FWHOMEOFF") { HomeFirewall.Remove(HomeFirewall.RunNetsh); return new List<string>(); }
             // Long operations (decrypting / undoing the hardened lock) run outside the main lock so the app stays responsive.
             if (cmd == "UNLOCK") return Unlock(a, client);
             if (cmd == "REMOVE") return Remove(a, client);
@@ -97,6 +105,7 @@ namespace SecureFolder
                 switch (cmd)
                 {
                     case "LIST": return List();
+                    case "MASTERSTATE": case "MASTEROFFERED": case "APPVERIFY": case "MASTERSET": case "MASTERCLEAR": return MasterCommand(cmd, a);
                     case "VERIFY": { FolderConfig f = Find(a[0]); Check(f, Kind(a[1]), a[2]); return new List<string>(); }
                     case "LOCK": return LockOne(Find(a[0]));
                     case "LOCKALL":
@@ -112,6 +121,7 @@ namespace SecureFolder
                             FolderConfig f = Find(a[0]);
                             Check(f, PwKind.Open, a[1]);
                             PwKind k = Kind(a[2]);
+                            NotMaster(a[3]);                                          // 7.0.0: a folder password is never the master password
                             byte[] dek = k == PwKind.Open ? f.DekFromPassword(a[1]) : null;
                             SetPassword(f, k, a[3]);
                             if (dek != null) { f.WrapDekPw(dek, a[3]); cfg.Save(); }    // the encryption key follows the new Open password
@@ -156,6 +166,7 @@ namespace SecureFolder
                             FolderConfig f = Find(a[0]);
                             CheckAnswer(f, a[1]);
                             PwKind k = Kind(a[2]);
+                            NotMaster(a[3]);
                             if (f.PinMode && k == PwKind.Paste) k = PwKind.Copy;
                             byte[] dek = k == PwKind.Open ? f.DekFromAnswer(a[1]) : null;
                             if (k == PwKind.Open && f.DekByPw != null && dek == null)
@@ -175,8 +186,8 @@ namespace SecureFolder
                         }
                     case "SETGLOBAL":
                         {
-                            FolderConfig f = Find(a[0]);
-                            Check(f, PwKind.Open, a[1]);
+                            if (a[0] == "*") AppAuthorize(a[1]);                         // 7.0.0: the master password, or any folder's Open password
+                            else Check(Find(a[0]), PwKind.Open, a[1]);
                             cfg.IdleMinutes = Minutes(a[2], false);
                             string[] hk = a[3].Split(':');
                             int mods, vk;

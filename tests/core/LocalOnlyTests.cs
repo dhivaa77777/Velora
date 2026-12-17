@@ -55,7 +55,7 @@ namespace VeloraTests
                 foreach (Match m in Regex.Matches(s, @"new TcpListener\(([^,]+),"))
                 {
                     string a = m.Groups[1].Value.Trim();
-                    Runner.True(a == "IPAddress.Loopback" || (Path.GetFileName(f) == "PhoneServer.cs" && a == "IPAddress.Parse(a)"), "listens only on this PC (or the Private-network phone door): " + Path.GetFileName(f) + " " + a);
+                    Runner.True(a == "IPAddress.Loopback" || (Path.GetFileName(f) == "PhoneServer.cs" && a == "IPAddress.Parse(a)") || (Path.GetFileName(f) == "HomeEngine.cs" && a == "IPAddress.Parse(want)")      /* 6.8.11: the home Wi-Fi door listens on the ONE marked home address (never "all addresses") */, "listens only on this PC (or the Private-network phone door): " + Path.GetFileName(f) + " " + a);
                 }
             }
         }

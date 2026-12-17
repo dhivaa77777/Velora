@@ -82,6 +82,38 @@
 .v-datel { display: inline-flex; gap: 4px; align-items: center; font-size: var(--t-sm); }
 .v-region { z-index: 2; }
 .v-extras .vbtn[aria-pressed="true"] { color: var(--acc); }
+/* 6.6: the Marks panel, tidied. The round viewer buttons are a centred GRID, so an icon and its word stacked on top of each other and the
+   word ran out of the pill; here every button is one row (icon, word), as wide as it needs to be, and a pressed one is clearly filled. */
+.v-extras .vbtn { display: inline-flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; height: 38px; min-width: 38px; padding: 0 14px; font: 600 var(--t-sm, .875rem)/1 var(--font-ui, inherit); white-space: nowrap; }
+.v-extras .vbtn .ico { width: 18px; height: 18px; flex: none; }
+.v-extras .vbtn.sm { padding: 0 12px; }
+.v-extras .v-stars .vbtn { min-width: 0; width: 38px; padding: 0; }
+.v-extras .v-stars { display: inline-flex; gap: 4px; }
+.v-extras .v-stars .vbtn[aria-pressed="true"] { background: transparent; border-color: transparent; }
+.v-extras .v-stars .vbtn[aria-pressed="true"] .ico { color: #ffc83d; }
+.v-extras .vbtn[aria-pressed="true"]:not(.v-side-x) { background: color-mix(in srgb, var(--acc, #8b5cf6) 30%, transparent); border-color: var(--acc, #8b5cf6); color: #fff; }
+.v-extras .v-labels { display: flex; gap: 8px; margin: 2px 0 0; width: 100%; }
+.v-extras .v-dot { width: 22px; height: 22px; }
+.v-extras .v-side-x { width: 38px; padding: 0; }
+.v-extras .v-tags { display: contents; }
+.v-extras .v-tag { white-space: nowrap; }
+.v-extras .v-datel { display: flex; width: 100%; gap: 8px; align-items: center; justify-content: space-between; }
+.v-extras .v-date { flex: 1; min-width: 0; height: 36px; }
+.v-sec { overflow: hidden; }
+.v-sec h4 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* hiding the panel (X) leaves this small tab on the edge of the photo to bring it back */
+.v-side-tab { position: absolute; z-index: 7; right: 0; top: 46%; display: inline-flex; align-items: center; gap: 6px; padding: 10px 12px 10px 10px; border: 1px solid rgba(255,255,255,.2); border-right: 0; border-radius: 14px 0 0 14px; background: rgba(10,14,20,.78); backdrop-filter: blur(10px); color: #fff; font: 600 var(--t-xs, .75rem)/1 var(--font-ui, inherit); cursor: pointer; }
+.v-side-tab[hidden] { display: none; }
+.v-side-tab .ico { width: 16px; height: 16px; }
+.v-side-tab:hover { background: rgba(255,255,255,.16); }
+.viewer.zoomed .v-side-tab { opacity: 0; pointer-events: none; }
+@media (max-width: 760px) { .v-side-tab { top: 38%; } }
+.viewer.side-open .v-extras { animation: v-side-in .26s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes v-side-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (max-width: 760px) { .viewer.side-open .v-extras { animation-name: v-sheet-in; } }
+@keyframes v-sheet-in { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .viewer.side-open .v-extras { animation: none; } }
+html[data-anim="off"] .viewer.side-open .v-extras { animation: none; }
 
 /* ---- Gallery: Events, Stats, Places, Room ---- */
 .ev-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--s3); }

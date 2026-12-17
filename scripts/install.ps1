@@ -2,8 +2,8 @@
 #
 # Two cases (5.0.5):
 #   * a NEW PC (no SecureFolder or Velora here yet): steps 0, 3, 4, 5 below; the checks on the old helper and the
-#     SecureFolder rollback are skipped (there is nothing to keep). Two free local ports are chosen and written to
-#     ports.txt in the program folder (8765 / 8766 when free, otherwise the next free ones), and a firewall rule lets
+#     SecureFolder rollback are skipped (there is nothing to keep). Three free local ports are chosen and written to
+#     ports.txt in the program folder (8765 / 8766 / 8767 for the app, the phone hotspot door and the home Wi-Fi door when free, otherwise the next free ones), and a firewall rule lets
 #     phones on the same Private network reach the phone port. If anything fails, everything this script added is removed.
 #   * replacing SecureFolder in place (the original case): as below; ports 8765 / 8766 are kept so paired phones still work.
 #
@@ -194,9 +194,9 @@ try {
     $portsFile = Join-Path $dst 'ports.txt'
     if (Test-Path $portsFile) { Say "  [3] ports kept: $((Get-Content $portsFile | Where-Object { $_ -match '=' }) -join ', ')" }
     else {
-        if ($fresh) { $appPort = Find-FreePort 8765 @(); $phonePort = Find-FreePort 8766 @($appPort) } else { $appPort = 8765; $phonePort = 8766 }
-        Set-Content -Path $portsFile -Value @("# Velora's local ports, chosen by the installer on $stamp. Changing them breaks paired phones.", "app=$appPort", "phone=$phonePort") -Encoding ASCII
-        Say "  [3] ports: app $appPort (127.0.0.1 only), phone $phonePort"
+        if ($fresh) { $appPort = Find-FreePort 8765 @(); $phonePort = Find-FreePort 8766 @($appPort); $homePort = Find-FreePort 8767 @($appPort, $phonePort) } else { $appPort = 8765; $phonePort = 8766; $homePort = 8767 }
+        Set-Content -Path $portsFile -Value @("# Velora's local ports, chosen by the installer on $stamp. Changing them breaks paired phones.", "app=$appPort", "phone=$phonePort", "home=$homePort") -Encoding ASCII
+        Say "  [3] ports: app $appPort (127.0.0.1 only), phone $phonePort, home Wi-Fi $homePort (used only when you switch the home Wi-Fi way on)"
     }
     # gpu.txt (5.1): does this PC have a graphics chip the window may draw with (gpu-check.ps1, the GPU support engine core\GpuEngine.cs)
     . (Join-Path $scripts 'gpu-check.ps1')

@@ -1,22 +1,21 @@
 /* Velora - js/gallery/birthday.js: BIRTHDAY CARD (6.2, phone and PC). Give a muse a birthday (Muse page -> "Birthday") and on that day her page opens with a special card: her best photos
    (favourites and rated ones first) and a "years ago on this day" row from earlier years. In the 7 days before, a small line says how many days are left.
-   The birthday is kept on THIS device only (a small list in this browser, never in the folder and never sent anywhere); the card is drawn from photos already on screen; nothing is
+   7.0.0: the birthday is the Birthday column of Settings > People info - one source: the button here and the table always agree. It is kept inside the folder (.velora\people.txt) on the
+   laptop, never sent anywhere; only the laptop can change it, a phone shows the card from what the laptop holds. The card is drawn from photos already on screen; nothing is
    notified - the card is simply there when you open her page. A Contact Sheet muse has none. */
 import { h, icon } from '../core/dom.js';
-import { isFav, display } from './lib.js';
+import { isFav, display, ref } from './lib.js';
 import { seeded, shuffled, monthOf, dayNumber } from './live.js';
 import { featOn } from '../core/features.js';
 import { rating } from './marks.js';
 import { burst, img } from './fx.js';
 import { show } from '../core/dialogs.js';
+import { toast } from '../core/ui.js';
+import { valueOf, setCells, table } from './people.js';
 
-const KEY = 'velora.birthdays';
-const readAll = () => { try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch { return {}; } };
-export const birthdayOf = name => readAll()[name] || '';
-export function setBirthday(name, value) {
-  const o = readAll(); if (value) o[name] = value; else delete o[name];
-  try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* not saved */ }
-}
+export const birthdayOf = name => valueOf(name, 'birthday');
+/** Saves (or, with '', clears) her birthday in the table. Laptop only - the laptop refuses a phone. */
+export async function setBirthday(name, value) { await setCells([{ who: name, col: 'birthday', value }]); }
 
 /** '2001-03-14' | '03-14' -> { y, m, d } (y may be null), or null when it is not a real date. Pure. */
 export function parseBirthday(v) {
@@ -67,7 +66,7 @@ function pickDate(title, cur) {
     const field = h('input', { type: 'date', value: b ? (b.y || 2000) + '-' + p2(b.m) + '-' + p2(b.d) : '', 'aria-label': 'Birthday', max: new Date().toISOString().slice(0, 10) });
     const keep = h('input', { type: 'checkbox', checked: !b || !!b.y });
     const form = h('form', { onsubmit: e => { e.preventDefault(); const v = field.value; if (!v) { field.focus(); return; } done(keep.checked ? v : v.slice(5)); } },
-      h('h2', title + "'s birthday"), h('p.muted', 'A special card opens her page on that day. It is kept on this device only.'),
+      h('h2', title + "'s birthday"), h('p.muted', 'A special card opens her page on that day. It is kept in the folder, on this laptop only, and is the Birthday column of Settings > People info.'),
       h('div.field', { style: { marginTop: '14px' } }, field),
       h('label.row', { style: { gap: '8px', marginTop: '10px', alignItems: 'center' } }, keep, h('span', 'Keep the year (shows her age)')),
       h('div.actions', b ? h('button.btn.ghost', { type: 'button', onclick: () => done('') }, 'Remove') : null, h('button.btn.ghost', { type: 'button', onclick: () => done(undefined) }, 'Cancel'), h('button.btn.primary', { type: 'submit' }, 'Save')));
@@ -77,12 +76,14 @@ function pickDate(title, cur) {
 
 /** The small "Birthday" button for a muse's page: sets or clears the date. onChange runs afterwards (the page redraws its card). */
 export function chip(name, onChange) {
+  const T = table(); if (!T || !T.canEdit) return null;                                  // a phone only reads
   const cur = birthdayOf(name), b = parseBirthday(cur);
   const label = b ? new Date(2024, b.m - 1, b.d).toLocaleDateString(undefined, { day: 'numeric', month: 'long' }) : 'Set birthday';
   return h('button.btn', { type: 'button', title: 'Give ' + display(name) + ' a birthday: a special card appears on her page that day', onclick: async () => {
     const r = await pickDate(display(name), cur);
     if (r === undefined) return;
-    setBirthday(name, r); if (onChange) onChange();
+    try { await setBirthday(name, r); } catch (e) { toast(e.message, true); return; }
+    if (onChange) onChange();
   } }, icon('cake'), label);
 }
 
@@ -98,6 +99,6 @@ export function card(name, photos, open, today = new Date()) {
     h('div.bh-head', icon('cake'), h('div', h('div.kicker', 'Today'), h('h2', 'Happy birthday, ' + display(name) + '!'), age ? h('p', 'Turning ' + age + (b.y ? ' - born ' + b.y : '')) : null)),
     best.length ? h('div.bh-row', best.map((p, i) => tile(p, best, i))) : null,
     then.length ? h('div.bh-then', h('h3', 'On this day, years ago'), h('div.bh-row', then.map((p, i) => tile(p, then, i)))) : null);
-  try { const k = 'velora.birthday.seen.' + name; if (localStorage.getItem(k) !== String(dayNumber(today))) { localStorage.setItem(k, String(dayNumber(today))); setTimeout(() => burst(el.querySelector('.bh-head'), ['sparkle', 'heartFill', 'sparkleFill']), 500); } } catch { /* no confetti twice is fine */ }
+  try { const k = 'velora.birthday.seen.' + ref(name); if (localStorage.getItem(k) !== String(dayNumber(today))) { localStorage.setItem(k, String(dayNumber(today))); setTimeout(() => burst(el.querySelector('.bh-head'), ['sparkle', 'heartFill', 'sparkleFill']), 500); } } catch { /* no confetti twice is fine */ }
   return el;
 }

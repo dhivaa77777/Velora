@@ -1,7 +1,9 @@
 // Velora - tests/ui/phone.mjs: Velora on a PHONE, through the real encrypted phone door (TLS with Velora's own
 // certificate, real pairing, phone-only rules). The dev host serves that door on a test-only port of this PC
 // (BASE port + 6) instead of the hotspot; Edge runs as a phone (390 x 844, touch, Android). Sample photos only.
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { launch, sleep } from './cdp.mjs';
 
 export async function phoneTests(test, ok, BASE) {
@@ -30,6 +32,40 @@ export async function phoneTests(test, ok, BASE) {
     for (let i = 0; i < 40; i++) { await sleep(250); if (await p.eval(`!!document.querySelector('.shell')`)) break; }
     ok(await p.eval(`!!document.querySelector('.shell')`), 'paired: Velora opens on the phone');
     ok(await p.eval(`fetch('/api/v1/status').then(r => r.json()).then(s => s.session)`) === 'phone', 'a phone session');
+  });
+
+  await test('Phone (6.8.9): device key - made at pairing and not copyable; a copied cookie alone opens nothing; the page proves itself again by itself; a lost key is replaced with a Yes', async () => {
+    const state = () => p.eval(`fetch('/api/device/state').then(r => r.json())`);
+    const st = await state();
+    ok(st.paired && st.keyed && st.proven && /^[0-9a-f]+$/.test(st.id), 'paired, keyed and proven right after pairing: ' + JSON.stringify(st));
+    const rec = await p.eval(`new Promise(res => { const o = indexedDB.open('velora-device'); o.onsuccess = () => { const t = o.result.transaction('k').objectStore('k').get('key'); t.onsuccess = () => { const v = t.result ? { ext: t.result.priv.extractable, alg: t.result.priv.algorithm.name, n: t.result.spki.length } : null; o.result.close(); res(v); }; }; })`);
+    ok(rec && rec.ext === false && rec.alg === 'ECDSA' && rec.n > 100, 'the private key is kept in the page and is NOT extractable: ' + JSON.stringify(rec));
+    // a copied long cookie, sent without the proof cookie, from outside the page
+    await p.send('Network.enable');
+    const jar = (await p.send('Network.getCookies', { urls: [PHONE] })).cookies;
+    const long = jar.find(c => c.name === 'sfphone'), proof = jar.find(c => c.name === 'sfproof');
+    ok(long && long.httpOnly && long.secure && proof && proof.httpOnly && proof.secure && proof.sameSite === 'Strict', 'both cookies are HttpOnly, Secure and SameSite=Strict');
+    const { request } = await import('node:https');
+    const raw = (cookie, path) => new Promise((res, rej) => { const q = request({ host: '127.0.0.1', port, path, rejectUnauthorized: false, headers: { Cookie: cookie } }, r => { let b = ''; r.on('data', d => b += d); r.on('end', () => res({ code: r.statusCode, body: b })); }); q.on('error', rej); q.end(); });
+    const copied = await raw('sfphone=' + long.value, '/api/v1/status');
+    ok(copied.code === 401 && /"proof":true/.test(copied.body), 'a copied cookie alone: refused, and told to prove itself: ' + copied.code + copied.body.slice(0, 80));
+    const both = await raw('sfphone=' + long.value + '; sfproof=' + proof.value, '/api/v1/status');
+    ok(both.code === 200, 'cookie + proof: in (' + both.code + ')');
+    // the proof goes away (the phone slept): the page proves itself again, quietly, and the request just works
+    await p.send('Network.deleteCookies', { name: 'sfproof', url: PHONE });
+    ok(await p.eval(`fetch('/api/v1/status').then(r => r.status)`) === 200, 'the page repeats the request after a fresh proof');
+    ok((await p.send('Network.getCookies', { urls: [PHONE] })).cookies.some(c => c.name === 'sfproof'), 'and a new proof cookie is there');
+    // the phone's browser forgot its key (cleared the saved data) but kept the cookie: it asks for a new one, the laptop (here: the test host) says Yes
+    const del = await p.eval(`new Promise(res => { const r = indexedDB.deleteDatabase('velora-device'); r.onsuccess = () => res('deleted'); r.onerror = () => res('error'); r.onblocked = () => res('blocked'); })`);
+    await p.send('Network.deleteCookies', { name: 'sfproof', url: PHONE });
+    await p.go(PHONE + '/?k=1', 3000);
+    const shown = await p.eval('document.body.innerText');
+    ok(/new key needed/i.test(shown), 'a lost key: the page says a new key is needed (and stays out of the gallery) [delete: ' + del + '; page: ' + JSON.stringify(shown.slice(0, 120)) + ']');
+    await p.eval(`[...document.querySelectorAll('button')].find(b => /Ask the laptop for a new key/.test(b.textContent)).click()`);
+    for (let i = 0; i < 40; i++) { await sleep(250); if (await p.eval(`!!document.querySelector('.shell')`)) break; }
+    ok(await p.eval(`!!document.querySelector('.shell')`), 'after the Yes the phone is back in Velora');
+    const st2 = await state();
+    ok(st2.keyed && st2.proven, 'with its new key: ' + JSON.stringify(st2));
   });
 
   await test('Pairing page (4.5.3): a named link shows no name box - the phone is named after the hotspot; "Use another name" brings the box back', async () => {
@@ -144,6 +180,63 @@ export async function phoneTests(test, ok, BASE) {
     }
     const first = await p.eval(`[...document.querySelectorAll('a')].length`); ok(first > 0, 'links');
     ok(errors().length === 0, 'console errors: ' + errors().join(' | '));
+  });
+
+  await test('Phone (7.0.0): Terra - a person\'s globe from her page, it fits the screen, a swipe turns it, a tap on a photo opens it; the everyone-globe is a Settings switch (off)', async () => {
+    await p.eval(`location.hash = '#/gallery'`); await sleep(1000);
+    ok(!/Terra/.test(await p.eval(`[...document.querySelectorAll('.g-tab')].map(a => a.textContent).join(',')`)), 'no Terra tab on the phone while the switch is off');
+    await p.eval(`[...document.querySelectorAll('.mgrid .muse')].find(a => !/Contact Sheet/.test(a.textContent)).click()`); await sleep(1400);
+    ok(await p.eval(`!!document.querySelector('[data-terra-link]')`), 'her page has a Terra button on the phone');
+    await p.eval(`document.querySelector('[data-terra-link]').click()`);
+    for (let i = 0; i < 40 && !await p.eval(`!!(document.querySelector('.tr-stage') && document.querySelector('.tr-stage').__terra && document.querySelector('.tr-stage').__terra.count() > 0)`); i++) await sleep(250);
+    await sleep(800);
+    const st = expr => p.eval(`(() => { const s = document.querySelector('.tr-stage'); return s && s.__terra ? (${expr}) : null; })()`);
+    ok(await st(`s.__terra.count()`) > 0 && ['gl', 'css'].includes(await st(`s.__terra.engine()`)), 'the globe is there on the phone: ' + await st(`s.__terra.count() + ' photos, ' + s.__terra.engine()`));
+    const w = await p.eval(`({ sw: document.documentElement.scrollWidth, iw: innerWidth, r: (() => { const r = document.querySelector('.tr-stage').getBoundingClientRect(); return [r.left, r.right, r.height]; })(), pill: (() => { const r = document.querySelector('.tr-pill').getBoundingClientRect(); return [r.left, r.right]; })() })`);
+    ok(w.sw <= w.iw + 1 && w.r[0] >= -1 && w.r[1] <= w.iw + 1 && w.r[2] >= 300 && w.pill[0] >= -1 && w.pill[1] <= w.iw + 1, 'it fits the screen (' + JSON.stringify(w) + ')');
+    const rot0 = await st(`s.__terra.rot()`), c = await p.eval(`(() => { const r = document.querySelector('.tr-stage').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    await swipe(c.x - 60, c.y, c.x + 60, c.y + 20); await sleep(300);
+    ok(Math.abs((await st(`s.__terra.rot()`))[1] - rot0[1]) > .2, 'a swipe turns the globe');
+    await sleep(1000);
+    let fr = null;
+    for (let k = 0; k < 3 && !/\/@[0-9a-f]{12}/.test(await p.eval(`location.hash`)); k++) {     // a tap lands on the photo in front at that moment: try again if the globe had just turned on
+      fr = await st(`s.__terra.front()`);
+      await touch('touchStart', fr.x, fr.y); await sleep(40); await touch('touchEnd'); await sleep(1200);
+    }
+    ok(/\/@[0-9a-f]{12}/.test(await p.eval(`location.hash`)), 'a tap on a photo opens it: ' + JSON.stringify(fr) + ' ' + await p.eval(`innerHeight + ' ' + location.hash + ' ' + scrollY`));
+    await p.eval(`history.back()`); await sleep(600);
+    await p.eval(`location.hash = '#/settings'`); await sleep(900);
+    await p.eval(`location.hash = '#/settings/gallery'`); await sleep(900);
+    ok(await p.eval(`(document.querySelector('[role=switch][aria-label="Terra"]') || { getAttribute: () => 'none' }).getAttribute('aria-checked')`) === 'false', 'Settings > Gallery on the phone has the Terra switch, Off');
+    ok(errors().length === 0, 'console errors: ' + errors().join(' | '));
+  });
+
+  await test('Phone (7.0.0): People info - a phone reads what the laptop wrote on a person\'s page, cannot change it (the laptop refuses), and has no Birthday or Edit button', async () => {
+    const lap = await launch();
+    await lap.go(BASE + '/', 1500); await lap.eval(`document.querySelector('.enter button').click()`); await sleep(2500);
+    await p.eval(`location.hash = '#/gallery'`); await sleep(1200);
+    const who = await p.eval(`import('/app/js/gallery/lib.js').then(async L => { await L.load(); return L.S.muses.filter(m => !L.isSheet(m))[0].name; })`);
+    const lapPost = (path, body) => lap.eval(`fetch('${path}', { method: 'POST', headers: { 'X-Velora': '1', 'X-Muse': '1' }, body: ${JSON.stringify(body)} }).then(r => r.status)`);
+    const lapGet = path => lap.eval(`fetch('${path}', { headers: { 'X-Velora': '1' } }).then(r => r.json())`);
+    await lapPost('/api/people/columns', ['birthday\tdate\tBirthday\t', 'c1\ttext\tBorn place\t', 'c2\tlongtext\tNotes\t'].join('\n'));
+    ok(await lapPost('/api/people/cells', who + '\tc1\tPhone Town\n' + who + '\tbirthday\t1999-04-05') === 200, 'the laptop writes details for ' + who);
+    const t = await p.eval(`fetch('/api/people').then(r => r.json())`);
+    ok(t.canEdit === false && t.rows[who] && t.rows[who].c1 === 'Phone Town' && t.people.includes(who), 'the phone reads the table and is told it can only read');
+    ok(await p.eval(`fetch('/api/people/cells', { method: 'POST', headers: { 'X-Velora': '1', 'X-Muse': '1' }, body: ${JSON.stringify(who + '\tc1\thacked')} }).then(r => r.status)`) === 403, 'a change sent from the phone is refused by the laptop (403)');
+    ok((await lapGet('/api/people')).rows[who].c1 === 'Phone Town', 'and nothing changed');
+    await p.eval(`import('/app/js/gallery/people.js').then(P => P.ensure(true))`);
+    const ref = await p.eval(`import('/app/js/gallery/lib.js').then(L => L.ref(${JSON.stringify(who)}))`);
+    await p.eval(`location.hash = '#/gallery/muse/${ref}'`); await sleep(2000);
+    ok(/Phone Town/.test(await p.eval(`(document.querySelector('[data-pi-card]') || {}).textContent || ''`)), 'her page on the phone shows the details card');
+    ok(!await p.eval(`!!document.querySelector('[data-pi-card] a[href="#/settings/people"]')`) && !await p.eval(`[...document.querySelectorAll('.m-copy .btn')].some(x => /Set birthday|April/.test(x.textContent))`), 'no Edit link and no Birthday button on the phone (editing is the laptop\'s)');
+    const w = await p.eval(`({ sw: document.documentElement.scrollWidth, iw: innerWidth })`);
+    ok(w.sw <= w.iw + 1, 'it fits the screen (' + JSON.stringify(w) + ')');
+    // leave the sample folder as found
+    const t0 = await lapGet('/api/people'); const lines = [];
+    for (const n of t0.people) { for (const c of t0.columns) lines.push(n + '\t' + c.id + '\t'); lines.push(n + '\t_on\t1'); }
+    await lapPost('/api/people/cells', lines.join('\n'));
+    await lap.close();
+    await p.eval(`location.hash = '#/gallery'`); await sleep(400);
   });
 
   await test('Phone: the Spectrum (4.5.2) fits the screen - every photo whole in its own shape, the colour bar works by touch, a tile opens the viewer', async () => {
@@ -653,6 +746,54 @@ export async function phoneTests(test, ok, BASE) {
 
   });
 
+  await test('Phone (iPhone 6.7): one engine, an adapter per phone kind - iPhone, Android and other each get only their own steps; /ca.crt stays as it was', async () => {
+    const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+    const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
+    // the routes (reachable before pairing too: they sit with the pairing routes)
+    const r = await p.eval(`Promise.all(['/ca.crt', '/ca-ios.crt', '/ca.mobileconfig'].map(u => fetch(u).then(async x => ({ u, s: x.status, t: x.headers.get('content-type'), d: x.headers.get('content-disposition') || '', n: (await x.arrayBuffer()).byteLength })))).then(a => a)`);
+    const by = Object.fromEntries(r.map(x => [x.u, x]));
+    ok(by['/ca.crt'].s === 200 && /attachment/.test(by['/ca.crt'].d) && /x509/.test(by['/ca.crt'].t), 'Android route unchanged: certificate as a download (' + JSON.stringify(by['/ca.crt']) + ')');
+    ok(by['/ca-ios.crt'].s === 200 && /x509/.test(by['/ca-ios.crt'].t) && !/attachment/.test(by['/ca-ios.crt'].d) && by['/ca-ios.crt'].n === by['/ca.crt'].n, 'iPhone certificate: the same bytes, not forced to download (' + JSON.stringify(by['/ca-ios.crt']) + ')');
+    ok(by['/ca.mobileconfig'].s === 200 && /apple-aspen-config/.test(by['/ca.mobileconfig'].t) && by['/ca.mobileconfig'].n > 800, 'the profile has the Apple type (' + JSON.stringify(by['/ca.mobileconfig']) + ')');
+    const prof = await p.eval(`fetch('/ca.mobileconfig').then(x => x.text())`);
+    ok(/com\.apple\.security\.root/.test(prof) && !/com\.apple\.vpn|proxy/i.test(prof), 'the profile holds only a certificate payload');
+    // one engine, one adapter per kind of phone: the same page, three kinds of phone, each gets only its own steps
+    // (a brand-new phone has no old copy of the app: drop this test phone's service worker and cached pages first)
+    await p.eval(`(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); return 1; })()`);
+    await p.send('Network.enable').catch(() => {}); await p.send('Network.clearBrowserCache').catch(() => {});
+    // (this headless phone accepts any certificate, so it would count as "trusted" and the card would go away: make the certificate untrusted, as on a new phone)
+    const stub = await p.send('Page.addScriptToEvaluateOnNewDocument', { source: "if (navigator.serviceWorker) navigator.serviceWorker.register = () => Promise.reject(new Error('untrusted'));" });
+    const LINUX = 'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0';
+    const seen = {};
+    try {
+      for (const [kind, ua] of [['ios', IPHONE], ['android', ANDROID], ['other', LINUX]]) {
+        await p.send('Emulation.setUserAgentOverride', { userAgent: ua });
+        await p.eval(`fetch('/api/v1/lock-all', { method: 'POST', headers: { 'X-Velora': '1' } })`); await sleep(600);
+        await p.eval(`localStorage.removeItem('velora.setupHidden')`);
+        await p.go(PHONE + '/', 1500); await p.go(PHONE + '/#/gallery', 2500);
+        seen[kind] = {
+          cls: await p.eval(`document.documentElement.className`),
+          text: await p.eval(`(document.querySelector('.setup') || {}).innerText || ''`),
+          plainProfile: await p.eval(`!!document.querySelector('.setup a[href="/ca.mobileconfig"]') && !document.querySelector('.setup a[download]')`),
+          crt: await p.eval(`!!document.querySelector('.setup a[href="/ca.crt"][download]')`),
+          css: await p.eval(`[...document.styleSheets].some(x => /\\/app\\/css\\/ios\\.css/.test(x.href || ''))`),
+          errs: p.errors().filter(e => !/40[13] |favicon|api\/pair\/info/.test(e)).join(' / ')
+        };
+      }
+    } finally {
+      await p.send('Emulation.setUserAgentOverride', { userAgent: ANDROID });
+      await p.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: stub.identifier }).catch(() => {});
+    }
+    const I = seen.ios, A = seen.android, O = seen.other;
+    ok(/\bios\b/.test(I.cls) && /Get the Velora profile/.test(I.text) && /Certificate Trust Settings/.test(I.text) && /VPN & Device Management/.test(I.text), 'iPhone: class ios + the iPhone steps: ' + I.cls + ' / ' + I.text.slice(0, 100));
+    ok(!/Encryption & credentials|Install a certificate|Download the certificate/.test(I.text) && I.plainProfile && !I.crt, 'iPhone: no Android words; the profile is a plain link (a "download" link would save it to Files instead of Settings)');
+    ok(I.css, 'ios.css is loaded');
+    ok(!/\bios\b/.test(A.cls) && /1\. Trust Velora/.test(A.text) && /Download the certificate/.test(A.text) && /Encryption & credentials/.test(A.text) && /2\. Install Velora/.test(A.text), 'Android: no ios class, the Android steps exactly as before (' + A.text.slice(0, 80).replace(/\n/g, ' ') + ')');
+    ok(!/Certificate Trust Settings|Get the Velora profile/.test(A.text) && A.crt && !A.plainProfile, 'Android: nothing of the iPhone steps; the certificate download link is the old one');
+    ok(!/\bios\b/.test(O.cls) && /Let this phone trust Velora/.test(O.text) && !/Certificate Trust Settings|Encryption & credentials/.test(O.text) && O.crt, 'another phone kind: the plain steps with the ordinary certificate link (' + O.text.slice(0, 80).replace(/\n/g, ' ') + ')');
+    ok(!I.errs && !A.errs && !O.errs, 'no page errors on any of them: ' + [I.errs, A.errs, O.errs].join(' | '));
+  });
+
   await test('Laptop AND phone at the same time: paste, favourite and lock reach both', async () => {
     const { mkdirSync, copyFileSync, readdirSync, rmSync } = await import('node:fs');
     const { join } = await import('node:path');
@@ -920,6 +1061,84 @@ export async function phoneTests(test, ok, BASE) {
     await p.eval(`location.hash = '#/settings/gallery'`); await sleep(1000);
     ok(await p.eval(`document.querySelector('[role=switch][aria-label="Wall"]').getAttribute('aria-checked')`) === was, 'and the switch was not saved');
     ok(errors().length === e0, 'console errors: ' + errors().slice(e0).join(' | '));
+  });
+
+  // ---------------- 6.8.12: the "Not connected" screen, the camera box, the places ----------------
+  /** A video file for the test browser's FAKE camera: the same picture ten times, a QR code of <text> on white (made by Velora's own QR maker). */
+  async function fakeCamera(text, file) {
+    const { qr } = await import('../../app/js/lib/qr.js');
+    const q = qr(text), n = q.size, W = 640, H = 480, scale = Math.floor(H * 0.8 / n), size = n * scale, ox = (W - size) >> 1, oy = (H - size) >> 1;
+    const Y = Buffer.alloc(W * H, 235);
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.get(c, r)) for (let y = 0; y < scale; y++) for (let x = 0; x < scale; x++) Y[(oy + r * scale + y) * W + ox + c * scale + x] = 16;
+    const U = Buffer.alloc(W * H / 4, 128), frame = Buffer.concat([Buffer.from('FRAME\n'), Y, U, U]);
+    writeFileSync(file, Buffer.concat([Buffer.from('YUV4MPEG2 W' + W + ' H' + H + ' F10:1 Ip A1:1 C420jpeg\n'), ...Array(10).fill(frame)]));
+  }
+
+  await test('Phone (6.8.12): Devices - one phone with where it is known, how it is connected and "Local link - uses no internet data"; the phone lists its places and has the camera box', async () => {
+    const lap = await launch();
+    await lap.go(BASE + '/', 1500); await lap.eval(`document.querySelector('.enter button').click()`); await sleep(2500);
+    await lap.eval(`location.hash = '#/devices'`); await sleep(1500);
+    for (let i = 0; i < 20 && !await lap.eval(`!!document.querySelector('[data-phone-places]')`); i++) await sleep(300);
+    const row = await lap.eval(`(document.querySelector('[data-phone-places]') || {}).textContent || ''`);
+    ok(/Phone hotspot/.test(row), 'the phone says where it is known: ' + row);
+    ok(await lap.eval(`/Local link - uses no internet data[.]/.test((document.querySelector('.phone-block') || {}).textContent || '')`), 'and that the link is local and uses no internet data');
+    await lap.close();
+    // on the phone itself
+    await p.eval(`location.hash = '#/settings/device'`); await sleep(1500);
+    ok(await p.eval(`!!document.querySelector('[data-places-card]') && !!document.querySelector('[data-places-scan]')`), 'the phone page has "Places this phone knows" and Scan a Velora code');
+    for (let i = 0; i < 20 && !await p.eval(`!!document.querySelector('[data-place]')`); i++) await sleep(300);
+    ok(await p.eval(`/Phone hotspot/.test((document.querySelector('[data-places-card]') || {}).textContent || '')`), 'the places this phone reached are listed (kept on the phone)');
+    const kept = await p.eval(`localStorage.getItem('velora.places')`);
+    ok(/"door":"hotspot"/.test(kept || '') && /https:[/][/]127[.]0[.]0[.]1:/.test(kept || ''), 'and stored on the phone: ' + kept);
+    // without a camera (this test browser has none) the box says so plainly and can be closed
+    await p.eval(`document.querySelector('[data-places-scan]').click()`);
+    for (let i = 0; i < 20 && !await p.eval(`!!document.querySelector('[data-scanner][data-scan-state="error"]')`); i++) await sleep(300);
+    ok(await p.eval(`/camera/i.test((document.querySelector('[data-scanner] .scan-say') || {}).textContent || '')`), 'no camera: it says so in plain words');
+    await p.eval(`document.querySelector('[data-scan-close]').click()`); await sleep(300);
+    ok(await p.eval(`!document.querySelector('[data-scanner]')`), 'Close removes the box');
+    await p.eval(`location.hash = '#/home'`);
+  });
+
+  await test('Phone (6.8.12): "Not connected" screen - reasons, places, and Scan a Velora code with a fake camera (the laptop\'s code is a Velora code; another code is not)', async () => {
+    const code = '0123456789abcdef0123456789abcdef';
+    for (const [text, want] of [['https://192.168.1.8:8767/pair?c=' + code, 'velora'], ['https://example.com/pair?c=' + code, 'other']]) {
+      const file = join(tmpdir(), 'velora-fake-camera-' + want + '.y4m');
+      await fakeCamera(text, file);
+      const c = await launch({ width: 390, height: 844, mobile: true, args: ['--ignore-certificate-errors', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + file] });
+      try {
+        await c.go(PHONE + '/', 2500);
+        for (let i = 0; i < 30; i++) { if (await c.eval(`navigator.serviceWorker.getRegistration().then(r => !!(r && r.active))`)) break; await sleep(300); }
+        await c.send('Network.enable');
+        await c.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+        await c.go(PHONE + '/', 500);
+        for (let i = 0; i < 40 && !await c.eval(`!!document.querySelector('[data-connect]')`); i++) await sleep(300);
+        const t = await c.eval(`document.body.innerText`);
+        ok(/not connected to your laptop/i.test(t) && /try again/i.test(t) && /scan a velora code/i.test(t) && /places this phone knows/i.test(t), 'the screen: why, Try again, Scan a Velora code, the places: ' + t.slice(0, 120));
+        ok(/is the laptop on/i.test(t) && /same wi-fi/i.test(t) && /reconnect code/i.test(t), 'the reasons in plain words');
+        ok(await c.eval(`!document.querySelector('[data-scanner]')`) && await c.eval(`!!navigator.mediaDevices`), 'the camera is not on until the button is pressed');
+        await c.eval(`document.querySelector('[data-connect-scan]').click()`);
+        for (let i = 0; i < 60; i++) { await sleep(300); const st = await c.eval(`(document.querySelector('[data-scanner]') || {dataset: {}}).dataset.scanState`); if (st === 'velora' || st === 'other' || st === 'error') break; }
+        const st = await c.eval(`document.querySelector('[data-scanner]').dataset.scanState`);
+        ok(st === want, 'the fake camera showed a ' + want + ' code and the box says ' + st + ': ' + await c.eval(`document.querySelector('[data-scanner] .scan-say').textContent`));
+        ok(await c.eval(`document.querySelector('.scan-video').srcObject === null`), 'the camera was switched off the moment the code was read');
+        ok(await c.eval(`document.querySelector('[data-scanner]').getBoundingClientRect().top < 40`), 'the box is at the top of the screen');
+        if (want === 'velora') {
+          ok(await c.eval(`(document.querySelector('[data-scan-host]') || {}).textContent`) === '192.168.1.8' && /Connect to/.test(await c.eval(`document.querySelector('[data-scanner] .scan-say').textContent`)), 'a Velora code shows its address first: Connect to 192.168.1.8?');
+          ok(await c.eval(`!!document.querySelector('[data-scan-go]')`) && await c.eval(`!document.querySelector('[data-scanner] button[data-scan-capture]') && ![...document.querySelectorAll('[data-scanner] button')].some(b => /capture|photo|record|save/i.test(b.textContent))`), 'a Connect button, and no capture button');
+        } else {
+          ok(await c.eval(`document.querySelector('[data-scanner] .scan-say').textContent`) === 'This is not a Velora code.' && await c.eval(`!document.querySelector('[data-scan-go]')`), 'another code: "This is not a Velora code." and nothing to open');
+        }
+        // the page tries again by itself in the background without taking the box away
+        await sleep(6500);
+        ok(await c.eval(`!!document.querySelector('[data-scanner]')`), 'the slow background try leaves the open box alone');
+        await c.eval(`document.querySelector('[data-scan-again]').click()`);
+        for (let i = 0; i < 60; i++) { await sleep(300); const s2 = await c.eval(`(document.querySelector('[data-scanner]') || {dataset: {}}).dataset.scanState`); if (s2 === want) break; }
+        ok(await c.eval(`document.querySelector('[data-scanner]').dataset.scanState`) === want, 'Scan again works');
+        await c.eval(`document.querySelector('[data-scan-close]').click()`); await sleep(300);
+        ok(await c.eval(`!document.querySelector('[data-scanner]')`), 'Close removes the box');
+        await c.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+      } finally { await c.close(); }
+    }
   });
 
   await p.close();

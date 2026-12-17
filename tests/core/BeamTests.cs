@@ -750,6 +750,38 @@ namespace VeloraTests
             }
         }
 
+        public static void Test_Offer_EveryFileOut_ButTheLastConnectionEndedEarly_IsDoneNotStuck()
+        {
+            using (Rig r = new Rig(Small))
+            {
+                string d = Runner.NewFolder("beamsend");
+                string p = Path.Combine(d, "a.bin"); File.WriteAllBytes(p, Data(5000, 7));
+                BeamBatch b; Runner.Equal(200, r.E.Offer(new List<string> { p }, out b).Code, "offer");
+                Runner.Equal(200, r.E.Accept(b.Id, Dev, "Pixel").Code, "accepted");
+                BeamFile f; BeamBatch bb; Runner.True(r.E.CheckServe(b.Id, Dev, 0, out bb, out f) == null, "serving");
+                r.E.ServeEnd(b, f, 0, f.Size, 0, false);                         // all bytes went out, the phone closed the connection a moment early
+                Runner.Equal("done", b.State, "a batch whose every byte arrived is done, not interrupted");
+                Runner.True(r.E.StatusJsonOne(b, false).Contains("\"finished\":") && !r.E.StatusJsonOne(b, false).Contains("\"finished\":0,"), "the status says when it finished");
+                // the other order: cut part-way, continued, and the last piece ends early again
+                BeamBatch c; Runner.Equal(200, r.E.Offer(new List<string> { p }, out c).Code, "offer 2");
+                r.E.Accept(c.Id, Dev, "Pixel"); BeamFile g;
+                Runner.True(r.E.CheckServe(c.Id, Dev, 0, out bb, out g) == null, "serving 2");
+                r.E.ServeEnd(c, g, 0, 2500, 0, false);
+                Runner.Equal("interrupted", c.State, "cut half way");
+                Runner.Equal(200, r.E.Resume(c.Id, Dev).Code, "continue");
+                Runner.True(r.E.CheckServe(c.Id, Dev, 0, out bb, out g) == null, "serving the rest");
+                r.E.ServeEnd(c, g, 2500, 2500, 0, false);
+                Runner.Equal("done", c.State, "the rest arrived: done");
+                // a batch that is "interrupted" although every file is there (an older run) finishes when the phone taps Continue
+                BeamBatch e; Runner.Equal(200, r.E.Offer(new List<string> { p }, out e).Code, "offer 3");
+                r.E.Accept(e.Id, Dev, "Pixel"); BeamFile h;
+                Runner.True(r.E.CheckServe(e.Id, Dev, 0, out bb, out h) == null, "serving 3");
+                h.State = "done"; e.State = "interrupted";
+                Runner.Equal(200, r.E.Resume(e.Id, Dev).Code, "continue 3");
+                Runner.Equal("done", e.State, "Continue on a finished batch finishes it");
+            }
+        }
+
         // ---------------- the real routes, through the phone door's own handler ----------------
         internal sealed class HttpRig : IDisposable
         {

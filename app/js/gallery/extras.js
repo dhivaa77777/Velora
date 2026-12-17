@@ -20,8 +20,10 @@ export function attachExtras(box, stage, pic, getPhoto) {
   const SIDE = 'velora.viewer.side';
   let isOpen = (() => { try { const v = localStorage.getItem(SIDE); if (v === '0') return false; if (v === '1') return true; } catch { /* private mode */ } return window.innerWidth >= 1000; })();
   const toggle = h('button.vbtn.v-marks-btn', { type: 'button', 'aria-label': 'Marks and tools', title: 'Marks and tools: stars, colours, pick, tags, boards, date', onclick: () => setOpen(!isOpen, true) }, icon('star'));
+  /* 6.6: the X only HIDES the panel (nothing is switched off or lost): a small "Marks" tab stays on the edge of the photo, one click brings it back */
+  const tab = h('button.v-side-tab', { type: 'button', 'aria-label': 'Show Marks and tools', title: 'Show Marks and tools', onclick: () => setOpen(true, true) }, icon('star'), h('span', 'Marks'));
   function setOpen(on, save) {
-    isOpen = !!on; box.classList.toggle('side-open', isOpen); toggle.setAttribute('aria-pressed', String(isOpen));
+    isOpen = !!on; box.classList.toggle('side-open', isOpen); toggle.setAttribute('aria-pressed', String(isOpen)); tab.hidden = isOpen;
     if (save) { try { localStorage.setItem(SIDE, isOpen ? '1' : '0'); } catch { /* private mode */ } }
     setTimeout(() => { try { pins(); } catch { /* closed */ } }, 60);
   }
@@ -61,7 +63,7 @@ export function attachExtras(box, stage, pic, getPhoto) {
     if (!p || !K.markable(p)) { panel.append(h('p.v-none', 'A Contact Sheet photo takes no marks.')); return; }   // a Contact Sheet photo takes no mark
     let row = null;
     const sec = (title, hint) => { row = h('div.v-row'); panel.append(h('section.v-sec', h('h4', title, hint ? h('small', ' ' + hint) : null), row)); };
-    panel.append(h('header.v-side-head', h('b', 'Marks and tools'), h('button.vbtn.sm.v-side-x', { type: 'button', 'aria-label': 'Close this panel', title: 'Close this panel', onclick: () => setOpen(false) }, icon('close'))));
+    panel.append(h('header.v-side-head', h('b', 'Marks and tools'), h('button.vbtn.sm.v-side-x', { type: 'button', 'aria-label': 'Hide this panel', title: 'Hide this panel (the Marks tab or the star button brings it back)', onclick: e => { e.stopPropagation(); setOpen(false, true); } }, icon('close'))));
     const fail = e => toast(e && e.message ? e.message : 'The mark could not be saved.', true);
     if (wantMarks) {
       sec('Rate', 'stars and a colour');
@@ -101,7 +103,7 @@ export function attachExtras(box, stage, pic, getPhoto) {
       row.append(h('label.v-datel', 'Date ', di));
     }
   };
-  box.append(panel); stage.append(pinLayer); setOpen(isOpen);
+  box.append(panel, tab); stage.append(pinLayer); setOpen(isOpen);
   /* Live Looks (WP-73): three sliders over the photo - vignette, grain, bloom. View only: nothing is saved, nothing changes the file;
      CSS draws them (v6.css), so they work with or without a graphics chip. */
   let live = null;
@@ -134,5 +136,5 @@ export function attachExtras(box, stage, pic, getPhoto) {
       stage.append(ov);
     }, 260);
   }
-  return { toggle, sync: draw, zoom: (z, px, py) => { zoom(z, px, py); pins(); }, off() { pinLayer.remove(); if (live) live.remove(); for (const s of ['--vig', '--grain', '--lglow']) box.style.removeProperty(s); clearTimeout(timer); if (ctl) ctl.abort(); clearOv(); dropRegions(); panel.remove(); } };
+  return { toggle, sync: draw, zoom: (z, px, py) => { zoom(z, px, py); pins(); }, off() { pinLayer.remove(); if (live) live.remove(); for (const s of ['--vig', '--grain', '--lglow']) box.style.removeProperty(s); clearTimeout(timer); if (ctl) ctl.abort(); clearOv(); dropRegions(); panel.remove(); tab.remove(); } };
 }

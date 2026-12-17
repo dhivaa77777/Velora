@@ -69,6 +69,9 @@
   .toc li .l { width: 5mm; font-weight: 700; color: var(--violet); }
   .toc li .t { flex: 1; }
   .toc li .c { color: var(--ink-3); font-size: 8.5pt; font-variant-numeric: tabular-nums; }
+  table.facts td.fwhat { width: 44mm; font-weight: 600; }
+  table.facts td.fwhere { width: 36mm; font-size: 8pt; color: var(--ink-3); }
+  table.facts tr.areahead td { padding: 3mm 2mm 1mm; font-size: 8pt; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--violet); border-bottom: .8pt solid var(--violet); }
   .end { margin-top: 8mm; padding-top: 3mm; border-top: .6pt solid var(--line); font-size: 8.5pt; color: var(--ink-3); }
 </style>
 </head>
@@ -98,6 +101,15 @@
       <div class="kinds"><div><b>Checked live</b>The app checks it on itself while it runs, with the real numbers it uses.</div>
         <div><b>Proven by tests</b>Velora's tests prove it before every version is installed.</div>
         <div><b>House rule</b>How Velora is built, installed and published - kept by hand.</div></div></section>`;
+  // 7.0.0: the exact numbers, read from the code that uses them (AppPolicy.Facts)
+  if (P.facts && P.facts.length) {
+    let area = '';
+    html += `<section><h2><span class="letter">#</span>The exact numbers</h2><p class="what">Every figure the promises rest on, read from the constants the program really uses - so none of them can drift from the code.</p>
+      <table class="facts"><thead><tr><th>What</th><th>Exact value</th><th>Where in the code</th></tr></thead><tbody>${P.facts.map(f => {
+        const head = f.area !== area ? `<tr class="areahead"><td colspan="3">${esc(f.area)}</td></tr>` : ''; area = f.area;
+        return head + `<tr><td class="fwhat">${esc(f.what)}</td><td>${esc(f.value)}</td><td class="fwhere">${esc(f.where)}</td></tr>`;
+      }).join('')}</tbody></table></section>`;
+  }
   for (const g of P.groups) {
     html += `<section><h2><span class="letter">${esc(g.id)}</span>${esc(g.title)}</h2><p class="what">${esc(g.what)}</p>
       <table><thead><tr><th>Rule</th><th>What Velora promises</th><th>How it is kept</th></tr></thead><tbody>

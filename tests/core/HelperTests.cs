@@ -312,6 +312,73 @@ namespace VeloraTests
             Runner.True(said == "Bad request.", "a missing name is a bad request: " + said);
         }
 
+        /// <summary>7.0.0: the one-time offer to set a master password is recorded by the helper, so it is shown once and never nags.</summary>
+        public static void Test_MasterPassword_TheOffer_IsRecordedOnce()
+        {
+            string[] s = Call("MASTERSTATE");
+            Runner.True(s.Length >= 4 && s[0] == "0" && s[3] == "0", "nothing set and never offered: the first start offers it");
+            Call("MASTEROFFERED");
+            Runner.Equal("1", Call("MASTERSTATE")[3], "after \"Not now\" it is recorded as offered");
+            Runner.True(Config.Load().MasterOffered && !Config.Load().HasMaster, "kept in the helper's settings, and still no master password");
+            Call("MASTEROFFERED");                                                           // asking again changes nothing
+            Runner.Equal("0", Call("MASTERSTATE")[0], "skipping set nothing");
+        }
+
+        /// <summary>7.0.0: Velora's master password is separate from every folder's password: either one confirms a change to Velora itself, neither opens the other's folder.</summary>
+        public static void Test_MasterPassword_IsSeparate_EitherPasswordAuthorises_NeverOpensAFolder()
+        {
+            Runner.Equal("0", Call("MASTERSTATE")[0], "no master password yet");
+            Runner.Equal("2", Call("MASTERSTATE")[1], "two folders are protected");
+            Call("APPVERIFY", "openpass123"); Call("APPVERIFY", "openpass456");            // until a master password exists, ANY folder's Open password confirms
+            Refused(() => Call("APPVERIFY", "wrongpass123"), "a wrong password");
+            Refused(() => Call("MASTERSET", "short1", "openpass456"), "a master password under the rules");
+            Refused(() => Call("MASTERSET", "openpass123", "openpass456"), "a master password equal to a folder's password");
+            Refused(() => Call("MASTERSET", "MasterPass99", "nobodyspassword1"), "setting it without a folder password");
+            Runner.Equal("0", Call("MASTERSTATE")[0], "nothing was set by those");
+            Call("MASTERSET", "MasterPass99", "openpass456");                               // authorised by the SECOND folder's password, not the first
+            Runner.Equal("1", Call("MASTERSTATE")[0], "the master password is set");
+            Runner.True(Config.Load().HasMaster, "and kept in the helper's settings");
+            string saved = Encoding.UTF8.GetString(Config.Load().Serialize());
+            Runner.True(!saved.Contains("MasterPass99"), "the password itself is never kept, only a check of it");
+            Call("APPVERIFY", "MasterPass99"); Call("APPVERIFY", "openpass123"); Call("APPVERIFY", "openpass456");
+            Refused(() => Call("VERIFY", a, ((int)PwKind.Open).ToString(), "MasterPass99"), "the master password as a folder's Open password");
+            Refused(() => Call("UNLOCK", b, "MasterPass99"), "opening a folder with the master password");
+            Refused(() => Call("SETPW", a, "openpass123", ((int)PwKind.Open).ToString(), "MasterPass99"), "a folder password equal to the master password");
+            Call("SETGLOBAL", "*", "MasterPass99", "5", "9:76", "1");                       // a Velora-wide setting: the master password is enough
+            Call("SETGLOBAL", "*", "openpass123", "5", "9:76", "1");                        // ... and so is any folder's
+            Refused(() => Call("SETGLOBAL", "*", "wrongpass123", "5", "9:76", "1"), "a Velora-wide setting with a wrong password");
+            Call("APPVERIFY", "MasterPass99");
+            Call("MASTERSET", "NewMaster7777", "openpass123");                              // a FORGOTTEN master password is replaced with any folder's password
+            Refused(() => Call("APPVERIFY", "MasterPass99"), "the old master password after it was replaced");
+            Call("APPVERIFY", "NewMaster7777");
+        }
+
+        public static void Test_MasterPassword_WrongTries_AreCountedAlone_NeverLockAFolder()
+        {
+            for (int i = 0; i < 3; i++) Refused(() => Call("APPVERIFY", "wrongpass" + i + "x"), "a wrong app-level password");
+            Runner.Equal("1", Call("MASTERSTATE")[2], "Velora's own settings are locked out after 3 wrong ones");
+            Refused(() => Call("APPVERIFY", "NewMaster7777"), "even the right master password while locked out");
+            Refused(() => Call("APPVERIFY", "openpass123"), "even a right folder password at an app-level question while locked out");
+            Call("VERIFY", a, ((int)PwKind.Open).ToString(), "openpass123");               // the folder itself is not locked out by app-level guesses
+            Call("VERIFY", b, ((int)PwKind.Open).ToString(), "openpass456");
+            Runner.Equal(0, Saved(a).Failures, "the folder's own wrong-try count did not move");
+            Thread.Sleep(6000);                                                              // the test helper's lockout is 5 s
+            Call("APPVERIFY", "NewMaster7777");
+            Runner.Equal("0", Call("MASTERSTATE")[2], "usable again after the wait; a right password clears the count");
+        }
+
+        public static void Test_MasterPassword_CanBeRemoved_AndFolderPasswordsStillWork()
+        {
+            Refused(() => Call("MASTERCLEAR", "wrongpass123"), "removing it with a wrong password");
+            Runner.Equal("1", Call("MASTERSTATE")[0], "still set");
+            Call("MASTERCLEAR", "openpass456");                                              // any folder's password is enough
+            Runner.Equal("0", Call("MASTERSTATE")[0], "removed");
+            Runner.True(!Config.Load().HasMaster, "and gone from the settings");
+            Refused(() => Call("APPVERIFY", "NewMaster7777"), "the removed master password");
+            Call("APPVERIFY", "openpass123");                                                // folders keep working as before
+            Call("VERIFY", a, ((int)PwKind.Open).ToString(), "openpass123");
+        }
+
         public static void Test_Remove_KeepsEveryByte()
         {
             Call("REMOVE", a, "openpass123");

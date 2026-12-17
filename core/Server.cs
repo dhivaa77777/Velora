@@ -171,16 +171,22 @@ namespace SecureFolder
         }
 
         /// <summary>One encrypted phone connection (after the TLS handshake in PhoneServer).</summary>
-        public void ServeRemote(Stream s, string self, PhoneAccess access)
+        public void ServeRemote(Stream s, string self, PhoneAccess access) { ServeRemote(s, self, access, null); }
+
+        /// <summary>6.8.11: the same, with a gate for the HOME Wi-Fi door: <paramref name="admit"/> sees every request's headers before anything is read or answered; false = hang up without sending a single byte.</summary>
+        public void ServeRemote(Stream s, string self, PhoneAccess access, Func<HttpReq, bool> admit)
         {
             for (int n = 0; n < 100 && !closed; n++)
             {
                 HttpReq r = Http.Read(s);
                 if (r == null) return;
+                if (admit != null) { bool ok; try { ok = admit(r); } catch (System.Exception dx) { Diag.Note("Server.Home", dx); ok = false; } if (!ok) return; }
                 if (r.Method == "POST" && (Streamed(r) ? !Http.OpenStream(s, r, MaxStream) : !Http.ReadBody(s, r, MaxBody))) return;
                 r.Remote = true; r.Self = self;
-                r.Device = access.DeviceFromCookie(Http.Header(r, "Cookie"));
-                if (r.Device != null) access.NoteGood();                                    // 6.1 (WP-17)
+                string cookieDevice;
+                r.Device = access.DeviceFromRequest(Http.Header(r, "Cookie"), out cookieDevice);       // 6.8.9: a phone that has a device key also needs its proof cookie
+                r.CookieDevice = cookieDevice;
+                if (r.Device != null) { access.NoteGood(); NoteDoor(r.Device, r.HomeDoor); }       // 6.1 (WP-17); 6.8.11: which way this phone is using now (Beam's "busy" is told per way)
                 if (r.Device != null && access.NoteContact(r.Device, self)) Changed();   // 4.5.3: a paired phone has reached this address (it need not be re-paired here)
                 bool keep = !"close".Equals(Http.Header(r, "Connection"), StringComparison.OrdinalIgnoreCase);
                 if (!HostOk(r)) { Http.Send(s, r, 421, "text/plain", Encoding.UTF8.GetBytes("Wrong host"), false, null); return; }
@@ -192,7 +198,8 @@ namespace SecureFolder
                 }
                 else if (r.Path.StartsWith("/api/v1/"))
                 {
-                    if (r.Device == null && r.Path != "/api/v1/hello") { access.NoteBad(); Http.JsonReply(s, r, 401, "{\"error\":\"This phone is not paired.\",\"unpaired\":true}", keep); }
+                    if (r.Device == null && r.Path != "/api/v1/hello" && r.CookieDevice != null) Http.JsonReply(s, r, 401, "{\"error\":\"This phone must prove itself with its key.\",\"locked\":true,\"proof\":true}", keep);   // 6.8.9: a known phone whose proof ran out - never counted as a bad request
+                    else if (r.Device == null && r.Path != "/api/v1/hello") { access.NoteBad(); Http.JsonReply(s, r, 401, "{\"error\":\"This phone is not paired.\",\"unpaired\":true}", keep); }
                     // (4.4) as on the laptop's door: a POST must come from Velora's own page (same origin + the Velora header)
                     else if (r.Method == "POST" && (!SameOrigin(r) || Http.Header(r, "X-Velora") != "1")) { Http.JsonReply(s, r, 403, "{\"error\":\"refused\"}", keep); }
                     else Api(r, s, keep, r.Device != null ? "phone" : null, null);
@@ -311,6 +318,8 @@ namespace SecureFolder
             // the font is not private and never changes under its name (a new version gets a new name): kept for a year,
             // so the phone downloads it once. Everything else stays "no-store".
             string[] extra = name.StartsWith("fonts/") ? new[] { "Cache-Control: public, max-age=31536000, immutable" } : null;
+            // 6.8.12: the PHONE's app page may use the camera for the "Scan a Velora code" box (core/scanner.js) and nothing else: no microphone, no location. The laptop's window and every other reply keep the camera off.
+            if (r.Remote && name == "index.html") extra = new[] { "Permissions-Policy: camera=(self), microphone=(), geolocation=(), payment=(), usb=()" };
             Http.Send(s, r, 200, type, File.ReadAllBytes(path), keep, extra);
         }
 

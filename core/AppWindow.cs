@@ -7,6 +7,7 @@
 // WebView2's managed library is loaded from <AppRoot>\lib\webview2 (or Visual Studio's copy while developing).
 using System;
 using System.Drawing;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -19,6 +20,9 @@ namespace SecureFolder
     internal sealed class AppWindow : Form
     {
         [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] private static extern IntPtr LoadLibrary(string path);
+
+        /// <summary>6.5 (Beam): files dropped on the Beam page. The Agent sets it; it gets the dropped paths and answers { state, message } (the same checks as "Choose files").</summary>
+        public static Func<List<string>, string[]> BeamDrop;
 
         private static AppWindow current;
         private static Thread thread;
@@ -203,6 +207,7 @@ namespace SecureFolder
                 {
                     if (!Ours(a.Source)) return;
                     string m = a.WebMessageAsJson ?? "";
+                    if (m.IndexOf("\"beamdrop\"", StringComparison.Ordinal) >= 0) { DropMessage(a); return; }
                     if (m.IndexOf("\"graphics\"", StringComparison.Ordinal) >= 0) { GraphicsMessage(m); return; }
                     if (m.IndexOf("\"fullscreen\"", StringComparison.Ordinal) < 0) return;
                     SetFull(m.IndexOf("\"on\":true", StringComparison.Ordinal) >= 0);
@@ -232,6 +237,22 @@ namespace SecureFolder
         //      gallery stays plugged in - they belong to the Helper, not to the window), at the same address
         // Never stuck: a page that does not answer for 15 s is switched anyway, and if the new start fails the window starts
         // again exactly as before (no switch).
+
+        /// <summary>6.5: the Beam page was given files (drag and drop). Only the real paths of the dropped files are taken (from the browser part, not from the page's words).</summary>
+        private void DropMessage(CoreWebView2WebMessageReceivedEventArgs a)
+        {
+            List<string> paths = new List<string>();
+            try { if (a.AdditionalObjects != null) foreach (object o in a.AdditionalObjects) { CoreWebView2File f = o as CoreWebView2File; if (f != null && !string.IsNullOrEmpty(f.Path) && paths.Count < 500) paths.Add(f.Path); } }
+            catch (System.Exception dx) { Diag.Note("AppWindow", dx); }
+            Func<List<string>, string[]> handler = BeamDrop;
+            CoreWebView2 w = web;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string[] r = new string[] { "error", "Nothing could be read from what was dropped. Use Choose files." };
+                try { if (paths.Count > 0 && handler != null) r = handler(paths); } catch (System.Exception ex) { Diag.Note("AppWindow", ex); r = new string[] { "error", "Those files could not be offered." }; }
+                try { BeginInvoke((Action)(() => { try { w.PostWebMessageAsJson("{\"beamdrop\":{\"state\":" + Http.Json(r[0]) + ",\"message\":" + Http.Json(r[1]) + "}}"); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); } })); } catch (System.Exception dx) { Diag.Note("AppWindow", dx); }
+            });
+        }
 
         private void GraphicsMessage(string m)
         {

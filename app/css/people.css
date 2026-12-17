@@ -1,0 +1,63 @@
+/* Velora - css/people.css (7.0.0): People info - the table in Settings (views/settings/people.js) and the Details card on a person's page (gallery/peoplecard.js). */
+.pi-set { padding: 0; overflow: hidden; }
+.pi-set > .setting { padding: var(--s4); }
+.pi-top { display: grid; gap: var(--s3); padding: var(--s4); }
+.pi-top .what { display: grid; gap: 4px; max-width: 78ch; }
+.pi-top .what span { color: var(--text-2); }
+.pi-wrap { overflow: auto; max-height: min(68vh, 760px); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--surface-1, transparent); }
+.pi-grid { border-collapse: separate; border-spacing: 0; min-width: 100%; font-size: var(--t-sm, .9rem); }
+.pi-grid th, .pi-grid td { padding: 4px 8px; border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); vertical-align: middle; text-align: left; white-space: nowrap; }
+.pi-grid thead th { position: sticky; top: 0; z-index: 3; background: var(--surface-2); font-weight: 600; }
+.pi-grid tbody th.pi-name { position: sticky; left: 0; z-index: 2; background: var(--surface-2); font-weight: 600; min-width: 150px; max-width: 260px; white-space: normal; }
+.pi-grid thead th.pi-name { left: 0; z-index: 4; }
+.pi-n { width: 36px; text-align: right !important; color: var(--text-3); }
+.pi-on { width: 44px; text-align: center !important; }
+.pi-grid tr.off td, .pi-grid tr.off th.pi-name { opacity: .45; }
+.pi-grid tr.off td.pi-on, .pi-grid tr.off td.pi-n { opacity: 1; }
+.pi-h { display: grid; gap: 1px; background: none; border: 0; padding: 4px 2px; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+.pi-h:hover, .pi-h:focus-visible { background: color-mix(in srgb, var(--acc) 18%, transparent); }
+.pi-h small { color: var(--text-3); font-weight: 500; font-size: .72rem; }
+.pi-grid td { min-width: 130px; }
+.pi-grid td input[type="text"], .pi-grid td textarea, .pi-grid td select { width: 100%; min-width: 110px; padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; resize: none; }
+.pi-grid td textarea { min-width: 220px; line-height: 1.35; }
+.pi-grid td input:hover, .pi-grid td textarea:hover, .pi-grid td select:hover { border-color: var(--line); }
+.pi-grid td input:focus, .pi-grid td textarea:focus, .pi-grid td select:focus { outline: none; border-color: var(--acc); background: var(--surface-2); }
+.pi-yn { min-width: 70px; padding: 5px 10px; border-radius: var(--r-pill); border: 1px solid var(--line); background: none; color: inherit; font: inherit; cursor: pointer; }
+.pi-yn[data-v="1"] { background: color-mix(in srgb, var(--ok) 25%, transparent); border-color: var(--ok); }
+.pi-yn[data-v="0"] { background: color-mix(in srgb, var(--danger) 18%, transparent); }
+.pi-stars { display: inline-flex; gap: 0; }
+.pi-stars button { background: none; border: 0; padding: 2px; color: var(--text-3); font-size: 1.15rem; line-height: 1; cursor: pointer; }
+.pi-stars button[aria-pressed="true"] { color: #ffc247; }
+.pi-colour { display: inline-flex; align-items: center; gap: 6px; }
+.pi-colour input[type="color"] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; min-width: 0; }
+.pi-colour input.empty { opacity: .35; }
+.pi-x { background: none; border: 0; color: var(--text-3); cursor: pointer; font-size: 1.1rem; line-height: 1; }
+.pi-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.pi-tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--acc) 22%, transparent); font-size: .82rem; }
+.pi-tag button { background: none; border: 0; padding: 0; color: inherit; cursor: pointer; opacity: .7; }
+.pi-grid td select.pi-add { width: 3.2rem; min-width: 0; padding: 2px 4px; }
+.pi-note { padding: var(--s3) var(--s4); margin: 0; }
+.pi-sheetbox textarea.pi-paste { width: 100%; font: inherit; min-height: 120px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: inherit; }
+.pi-plan { margin-top: 8px; max-height: 40vh; overflow: auto; }
+.pi-map { display: grid; gap: 6px; margin-top: 8px; }
+.pi-maprow { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 6px 10px; border-radius: 10px; background: var(--surface-2); }
+.pi-maprow[data-skip="true"] { opacity: .5; }
+.pi-bad { color: var(--danger); font-weight: 600; }
+.pi-colbox .field select, .pi-colbox .field input, .pi-colbox .field textarea { width: 100%; }
+.pi-colbox .field textarea { font: inherit; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface-2); color: inherit; }
+
+/* the details card on a person's page */
+.pi-host:empty { display: none; }
+.pi-card { margin: var(--s4) 0; padding: var(--s4); }
+.pi-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-bottom: var(--s2); }
+.pi-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px var(--s5); margin: 0; }
+.pi-row { display: grid; gap: 2px; }
+.pi-row dt { color: var(--text-3); font-size: var(--t-sm, .85rem); }
+.pi-row dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.pi-since { font-weight: 500; color: var(--text-2); }
+.pi-stars-ro { color: #ffc247; letter-spacing: 2px; }
+.pi-colour-ro { display: inline-flex; align-items: center; gap: 8px; }
+.pi-colour-ro i { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(255,255,255,.3); }
+.pi-link { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 500; }
+.pi-long { white-space: pre-line; font-weight: 500; }
+@media (max-width: 760px) { .pi-list { grid-template-columns: 1fr 1fr; } .pi-card { padding: var(--s3); } }

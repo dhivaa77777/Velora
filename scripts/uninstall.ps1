@@ -35,6 +35,8 @@ Get-ScheduledTask -TaskPath '\SecureFolder\' -ErrorAction SilentlyContinue | Unr
 $menu = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'
 Remove-Item (Join-Path $menu 'Velora.lnk'), (Join-Path $menu 'SecureFolder.lnk') -Force -ErrorAction SilentlyContinue
 Get-NetFirewallRule -DisplayName 'SecureFolder Muse - phone (Private networks only)' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+# 6.8.11: the home Wi-Fi door's rule (made by the helper only while that door is open; normally already gone)
+Get-NetFirewallRule -DisplayName 'Velora Home Wi-Fi (this network only)' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
 Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
 Remove-Item $dst -Recurse -Force -ErrorAction SilentlyContinue
 Write-Host "Velora has been removed. Your folders are normal folders again." -ForegroundColor Green

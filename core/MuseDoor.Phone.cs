@@ -5,6 +5,7 @@
 //     GET  /api/pair/info?c=CODE  the 4-digit number to compare with the laptop
 //     POST /api/pair/claim?c=CODE&name=...   (same origin + X-Muse) the laptop asks you; yes = this phone is remembered
 //     GET  /ca.crt                the certificate to install once on the phone (public part only)
+//     GET  /ca.mobileconfig, /ca-ios.crt   the same certificate for an iPhone (6.7): a one-payload profile, or the plain file
 //     GET  /api/phone/me          {"paired":true/false,"name":...}
 //     everything else             only for a remembered phone (its device cookie); same pages and photos as the laptop
 //   LAPTOP side (http://127.0.0.1, with this session's key):
@@ -31,7 +32,10 @@ namespace SecureFolder
                 if (r == null) return;
                 if (r.Method == "POST" && !ReadBody(s, r)) return;
                 r.Remote = true; r.Self = self;
-                r.Device = access.DeviceFromCookie(Header(r, "Cookie"));                bool keep = !closed && !"close".Equals(Header(r, "Connection"), StringComparison.OrdinalIgnoreCase);
+                string cookieDevice;
+                r.Device = access.DeviceFromRequest(Header(r, "Cookie"), out cookieDevice);              // 6.8.9: a phone with a device key also needs its proof cookie
+                r.CookieDevice = cookieDevice;
+                bool keep = !closed && !"close".Equals(Header(r, "Connection"), StringComparison.OrdinalIgnoreCase);
                 if (!ServeRemoteOne(r, s, keep, access)) return;
                 if (!keep) return;
             }
@@ -46,7 +50,8 @@ namespace SecureFolder
             {
                 // an unpaired phone gets only the app frame and the pairing routes
                 bool frame = r.Method != "POST" && (r.Path == "/" || r.Path == "/index.html" || r.Path.StartsWith("/app/") || r.Path == "/manifest.webmanifest" || r.Path == "/sw.js" || r.Path == "/favicon.ico" || r.Path == "/api/state");
-                if (r.Device == null && !frame) { access.NoteBad(); JsonReply(s, r, 401, "{\"locked\":true,\"unpaired\":true}", keep); }
+                if (r.Device == null && !frame && r.CookieDevice != null) JsonReply(s, r, 401, "{\"locked\":true,\"proof\":true}", keep);       // 6.8.9: a known phone whose proof ran out is told to prove itself - not a bad request
+                else if (r.Device == null && !frame) { access.NoteBad(); JsonReply(s, r, 401, "{\"locked\":true,\"unpaired\":true}", keep); }
                 else Handle(r, s, keep);
             }
             return true;
@@ -59,17 +64,68 @@ namespace SecureFolder
             {
                 string hint = Arg(r, "n");                                  // a phone coming back: the name it had (see PhoneAccess.StartPairing)
                 if (hint.Length > 60) hint = hint.Substring(0, 60);
-                Send(s, r, 303, "text/plain", new byte[0], keep, new string[] { "Location: /#pair=" + Uri.EscapeDataString(Arg(r, "c")) + (hint.Length > 0 ? "&n=" + Uri.EscapeDataString(hint) : "") });
+                string loc = "Location: /#pair=" + Uri.EscapeDataString(Arg(r, "c")) + (hint.Length > 0 ? "&n=" + Uri.EscapeDataString(hint) : "");
+                // 6.8.11: on the HOME door the phone that opened the pairing link with a valid code gets a short pairing cookie, so the page and the certificate files are let in (they carry no code)
+                Send(s, r, 303, "text/plain", new byte[0], keep, r.HomeDoor ? new string[] { loc, access.NewPairSession() } : new string[] { loc });
                 return true;
             }
-            if (p == "/ca.crt" && r.Method == "GET")
+            // the certificate downloads: ONE table for every kind of phone (PhoneCerts.cs); /ca.crt is exactly what Android has always got
+            PhoneCertOffer offer = r.Method == "GET" ? PhoneCerts.For(p) : null;
+            if (offer != null)
             {
-                Send(s, r, 200, "application/x-x509-ca-cert", access.CaCertificate, keep, new string[] { "Content-Disposition: attachment; filename=\"Velora-Muse.crt\"" });
+                Send(s, r, 200, offer.ContentType, offer.Body(access), keep, offer.Headers);
                 return true;
             }
             if (p == "/api/phone/me" && r.Method == "GET")
             {
                 JsonReply(s, r, 200, "{\"paired\":" + (r.Device != null ? "true" : "false") + ",\"name\":" + Json(r.Device != null ? access.DeviceName(r.Device) : "") + ",\"remote\":true}", keep);
+                return true;
+            }
+            // 6.8.9: device keys (core/Phone.Keys.cs). Every route needs the phone's long cookie; the changing ones also the page's own origin and header.
+            if (p.StartsWith("/api/device/", StringComparison.Ordinal))
+            {
+                string me = r.CookieDevice;
+                bool change = r.Method == "POST" && SameOrigin(r) && (Header(r, "X-Muse") == "1" || Header(r, "X-Velora") == "1");
+                if (p == "/api/device/state" && r.Method == "GET")
+                {
+                    JsonReply(s, r, 200, "{\"paired\":" + (me != null ? "true" : "false") + ",\"id\":" + Json(me ?? "") + ",\"keyed\":" + (access.DeviceHasKey(me) ? "true" : "false") + ",\"proven\":" + (r.Device != null ? "true" : "false") + "}", keep);
+                    return true;
+                }
+                if (me == null) { JsonReply(s, r, 401, "{\"error\":\"Not paired.\"}", keep); return true; }
+                if (p == "/api/device/key" && change)
+                {
+                    string err = access.RegisterKey(me, Arg(r, "k"));
+                    JsonReply(s, r, err == null ? 200 : 409, err == null ? "{\"ok\":true}" : "{\"error\":" + Json(err) + "}", keep);
+                    return true;
+                }
+                if (p == "/api/device/challenge" && r.Method == "GET")
+                {
+                    string n = access.NewNonce(me);
+                    JsonReply(s, r, n != null ? 200 : 409, n != null ? "{\"nonce\":\"" + n + "\"}" : "{\"error\":\"No key to prove.\"}", keep);
+                    return true;
+                }
+                if (p == "/api/device/prove" && change)
+                {
+                    string tok = access.Prove(me, Arg(r, "n"), Arg(r, "s"));
+                    if (tok == null) { JsonReply(s, r, 403, "{\"error\":\"The proof was refused.\"}", keep); return true; }
+                    Send(s, r, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"), keep, new string[] { PhoneAccess.ProofCookieHeader(tok) });
+                    return true;
+                }
+                if (p == "/api/device/rekey" && change)
+                {
+                    string number, ticket;
+                    string err = access.RekeyStart(me, Arg(r, "k"), out number, out ticket);
+                    JsonReply(s, r, err == null ? 200 : 409, err == null ? "{\"number\":\"" + number + "\",\"ticket\":\"" + ticket + "\"}" : "{\"error\":" + Json(err) + "}", keep);
+                    return true;
+                }
+                if (p == "/api/device/rekey/claim" && change)
+                {
+                    string dev, proof;
+                    if (!access.RekeyClaim(Arg(r, "t"), out dev, out proof) || dev != me) { JsonReply(s, r, 403, "{\"error\":\"Not allowed (refused on the laptop, or it expired).\"}", keep); return true; }
+                    Send(s, r, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"), keep, new string[] { PhoneAccess.ProofCookieHeader(proof) });
+                    return true;
+                }
+                JsonReply(s, r, 404, "{\"error\":\"No such route.\"}", keep);
                 return true;
             }
             if (p == "/api/pair/info" && r.Method == "GET")
@@ -83,9 +139,11 @@ namespace SecureFolder
                 if (!SameOrigin(r) || (Header(r, "X-Muse") != "1" && Header(r, "X-Velora") != "1")) { JsonReply(s, r, 403, "{\"error\":\"refused\"}", false); return true; }
                 string name = Arg(r, "name");
                 if (name.Length == 0 || name.Length > 60) name = "Phone";
-                string cookie = access.Claim(Arg(r, "c"), name);           // waits for your answer on the laptop
+                string proof;
+                string cookie; PhoneAccess.PairingFromHome = r.HomeDoor;               // 6.8.11: a phone paired on the home door gets a HOME entry (the hotspot entry of the same phone is left alone)
+                try { cookie = access.Claim(Arg(r, "c"), name, Arg(r, "k"), out proof); } finally { PhoneAccess.PairingFromHome = false; }           // waits for your answer on the laptop (6.8.9: and takes the phone's new public key, if it sent one)
                 if (cookie == null) { JsonReply(s, r, 403, "{\"error\":\"Not paired (refused on the laptop, or the code expired).\"}", keep); return true; }
-                Send(s, r, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"), keep, new string[] { PhoneAccess.CookieHeader(cookie) });
+                Send(s, r, 200, "application/json; charset=utf-8", Encoding.UTF8.GetBytes("{\"ok\":true}"), keep, proof == null ? new string[] { PhoneAccess.CookieHeader(cookie) } : new string[] { PhoneAccess.CookieHeader(cookie), PhoneAccess.ProofCookieHeader(proof) });
                 return true;
             }
             return false;
@@ -124,8 +182,10 @@ namespace SecureFolder
                 List<string> addrs = a.Addresses != null ? a.Addresses() : new List<string>();
                 if (addrs.Count == 0) { JsonReply(s, r, 409, "{\"error\":" + Json(a.Why != null && a.Why().Length > 0 ? a.Why() : "The phone door is not open yet.") + "}", keep); return true; }
                 string match;
-                string url = a.StartPairing(addrs[0], out match);
-                JsonReply(s, r, 200, "{\"url\":" + Json(url) + ",\"number\":\"" + match + "\",\"address\":" + Json(addrs[0]) + "}", keep);
+                string use = addrs[0], want = Arg(r, "address");                         // 6.7: two private networks - the owner picks the one the phone is on
+                if (want.Length > 0) { if (!addrs.Contains(want)) { JsonReply(s, r, 400, "{\"error\":\"That is not an address this laptop is listening on.\"}", keep); return true; } use = want; }
+                string url = a.StartPairing(use, out match);
+                JsonReply(s, r, 200, "{\"url\":" + Json(url) + ",\"number\":\"" + match + "\",\"address\":" + Json(use) + "}", keep);
                 return true;
             }
             NotFound(s, r, keep);

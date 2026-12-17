@@ -15,6 +15,8 @@ export const SCHEMA = {
   neon: ['off', 'on'],                                 // 5.0 Neon add-on (mixes with Glacier and with Dark / Light)
   accent: ['veil', 'jade', 'red', 'blue', 'amber', 'pink'],   // 5.1 accent colour (css/theme/accent.css); Veil = Velora's own
   orbit: ONOFF,
+  terra_look: ['theme', 'ocean', 'earth', 'night', 'sunset'],   // 7.0.0 Terra: what shows between the photos (the default follows the theme colour)
+  terra_size: ['grand', 'compact'],                    // 7.0.0 Terra: Grand (up to 120 photos, the default) or Compact (up to 200)
   canvas_layout: ['people', 'time', 'colour'],
   songs_analyse: ONOFF,                                // 6.4 My songs: listen to new songs by itself and let the Beat reel use what was heard (default on)
   assist_calm: ONOFF,                                  // 5.0 Phone Assist: low battery / Data Saver -> calmer effects (default on)

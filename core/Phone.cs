@@ -29,6 +29,10 @@ namespace SecureFolder
         /// <summary>Velora 4.4 (gap 51): this phone may open a folder by typing its password ON THE PHONE. Off until it is switched on
         /// for this phone, on the laptop, and only on the laptop.</summary>
         public bool CanType;
+        /// <summary>6.8.9: the public half (base64 SubjectPublicKeyInfo, P-256) of the key the phone made at pairing; null = a phone paired before keys (works as before).</summary>
+        public string PublicKey;
+        /// <summary>6.8.11: this entry was paired through the HOME Wi-Fi door (its own address, its own cookie and key). The same phone paired in both places is two small entries here but ONE phone in Devices (grouped by name). Saved as an 8th field only for such a phone.</summary>
+        public bool Home;
     }
 
     internal sealed partial class PhoneAccess
@@ -52,10 +56,14 @@ namespace SecureFolder
         /// <summary>The addresses the phone door is listening on right now, and why it may not be (set by PhoneServer).</summary>
         public Func<List<string>> Addresses;
         public Func<string> Why;
+        /// <summary>6.8.11: the address the HOME Wi-Fi door listens on right now (empty = not open). Set by the home engine; the reconnect hint counts it too.</summary>
+        public Func<List<string>> HomeAddresses;
         /// <summary>Connected networks Windows has marked Public that Velora could open the door on if they were Private (names), and the act of
         /// marking one Private (null = done, otherwise why not). Set by PhoneServer; the laptop's Devices page shows the button.</summary>
         public Func<List<string>> PublicNets;
         public Func<string, string> MakePrivate;
+        /// <summary>6.8.6: ask the phone door to look at the networks again now (set by PhoneServer; the Wi-Fi rejector uses it so a block takes effect at once).</summary>
+        public Action RefreshNow;
         /// <summary>The Windows name of the network one of the door's addresses belongs to, without the counter ("Pixel 8a 57" -> "Pixel 8a"), or "".
         /// A phone is named after its hotspot, so nobody types a name and the same hotspot is always the same phone. Set by PhoneServer.</summary>
         public Func<string, string> NetworkName;
@@ -152,6 +160,42 @@ namespace SecureFolder
         // ---------------- certificates ----------------
         /// <summary>The CA certificate the phone installs once (public part only, DER).</summary>
         public byte[] CaCertificate { get { lock (sync) { EnsureCa(); return ca.Export(X509ContentType.Cert); } } }
+
+        /// <summary>6.7 (iPhone): the same public certificate wrapped in an Apple configuration profile (.mobileconfig) with ONE payload,
+        /// "com.apple.security.root" - a certificate and nothing else (no VPN, no proxy, no Wi-Fi, no restriction, no private key).
+        /// iPhone shows it under Settings > General > VPN and Device Management, where its words can be read and it can be removed.
+        /// It is not signed (Velora has no Apple signing key), so the iPhone says "Not Signed" - that is expected. Pure; tested.</summary>
+        public byte[] CaProfile()
+        {
+            byte[] der = CaCertificate;
+            string b64 = Convert.ToBase64String(der, Base64FormattingOptions.InsertLineBreaks);
+            string id;
+            using (SHA256 h = SHA256.Create()) id = Hex(h.ComputeHash(der));
+            // two fixed-shape ids made from the certificate itself: the same certificate always gives the same profile (installing again replaces it)
+            string u1 = id.Substring(0, 8) + "-" + id.Substring(8, 4) + "-4" + id.Substring(13, 3) + "-8" + id.Substring(17, 3) + "-" + id.Substring(20, 12);
+            string u2 = id.Substring(32, 8) + "-" + id.Substring(40, 4) + "-4" + id.Substring(45, 3) + "-8" + id.Substring(49, 3) + "-" + id.Substring(52, 12);
+            const string what = "Lets this iPhone trust Velora on your own PC, only at private addresses such as your hotspot. It cannot vouch for any website. To remove it: Settings, General, VPN and Device Management, tap this profile, Remove Profile.";
+            StringBuilder sb = new StringBuilder();
+            sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n");
+            sb.Append("\t<key>PayloadContent</key>\n\t<array>\n\t\t<dict>\n");
+            sb.Append("\t\t\t<key>PayloadCertificateFileName</key>\n\t\t\t<string>Velora-Muse.cer</string>\n");
+            sb.Append("\t\t\t<key>PayloadContent</key>\n\t\t\t<data>\n").Append(b64).Append("\n\t\t\t</data>\n");
+            sb.Append("\t\t\t<key>PayloadDescription</key>\n\t\t\t<string>").Append(what).Append("</string>\n");
+            sb.Append("\t\t\t<key>PayloadDisplayName</key>\n\t\t\t<string>Velora (this PC only)</string>\n");
+            sb.Append("\t\t\t<key>PayloadIdentifier</key>\n\t\t\t<string>velora.phone.ca.certificate</string>\n");
+            sb.Append("\t\t\t<key>PayloadType</key>\n\t\t\t<string>com.apple.security.root</string>\n");
+            sb.Append("\t\t\t<key>PayloadUUID</key>\n\t\t\t<string>").Append(u1.ToUpperInvariant()).Append("</string>\n");
+            sb.Append("\t\t\t<key>PayloadVersion</key>\n\t\t\t<integer>1</integer>\n\t\t</dict>\n\t</array>\n");
+            sb.Append("\t<key>PayloadDescription</key>\n\t<string>").Append(what).Append("</string>\n");
+            sb.Append("\t<key>PayloadDisplayName</key>\n\t<string>Velora (this PC only)</string>\n");
+            sb.Append("\t<key>PayloadIdentifier</key>\n\t<string>velora.phone.ca</string>\n");
+            sb.Append("\t<key>PayloadOrganization</key>\n\t<string>Velora</string>\n");
+            sb.Append("\t<key>PayloadRemovalDisallowed</key>\n\t<false/>\n");
+            sb.Append("\t<key>PayloadType</key>\n\t<string>Configuration</string>\n");
+            sb.Append("\t<key>PayloadUUID</key>\n\t<string>").Append(u2.ToUpperInvariant()).Append("</string>\n");
+            sb.Append("\t<key>PayloadVersion</key>\n\t<integer>1</integer>\n</dict>\n</plist>\n");
+            return new UTF8Encoding(false).GetBytes(sb.ToString());
+        }
 
         private void EnsureCa()
         {
@@ -279,7 +323,9 @@ namespace SecureFolder
                         string[] f = line.Split('\t');
                         if (f.Length < 5) continue;
                         list.Add(new PhoneDevice { Id = f[0], Name = f[1], TokenHash = f[2], Added = new DateTime(long.Parse(f[3]), DateTimeKind.Utc), LastSeen = new DateTime(long.Parse(f[4]), DateTimeKind.Utc),
-                            CanType = f.Length > 5 && f[5].Trim() == "1" });       // (a list written by an older Velora has 5 fields: off)
+                            CanType = f.Length > 5 && f[5].Trim() == "1",       // (a list written by an older Velora has 5 fields: off)
+                            PublicKey = f.Length > 6 && f[6].Trim().Length > 0 ? f[6].Trim() : null,
+                            Home = f.Length > 7 && f[7].Trim() == "1" });     // 6.8.9: the 7th field (older versions ignore it)
                     }
                 }
             }
@@ -290,7 +336,7 @@ namespace SecureFolder
         private void SaveDevices()
         {
             StringBuilder sb = new StringBuilder();
-            foreach (PhoneDevice d in devices) sb.Append(d.Id).Append('\t').Append(d.Name.Replace('\t', ' ').Replace('\n', ' ')).Append('\t').Append(d.TokenHash).Append('\t').Append(d.Added.Ticks).Append('\t').Append(d.LastSeen.Ticks).Append('\t').Append(d.CanType ? "1" : "0").Append('\n');
+            foreach (PhoneDevice d in devices) sb.Append(d.Id).Append('\t').Append(d.Name.Replace('\t', ' ').Replace('\n', ' ')).Append('\t').Append(d.TokenHash).Append('\t').Append(d.Added.Ticks).Append('\t').Append(d.LastSeen.Ticks).Append('\t').Append(d.CanType ? "1" : "0").Append(string.IsNullOrEmpty(d.PublicKey) && !d.Home ? "" : "\t" + (d.PublicKey ?? "")).Append(d.Home ? "\t1" : "").Append('\n');   // 6.8.9: a 7th field ONLY for a phone that has a key (every other line is byte-for-byte what it was)
             Safety.WriteSealed(DevicesFile, ProtectedData.Protect(Encoding.UTF8.GetBytes(sb.ToString()), Entropy, DataProtectionScope.CurrentUser));
         }
 
@@ -304,6 +350,20 @@ namespace SecureFolder
                 int n = devices.Count;
                 if (n > 0) { List<PhoneDevice> gone = new List<PhoneDevice>(devices); devices.Clear(); SaveDevices(); foreach (PhoneDevice g in gone) { typing.Remove(g.Id); ForgetContacts(g.Id); } }
                 return n;
+            }
+        }
+
+        /// <summary>6.8.11: removes a phone everywhere: its entry and the other place's entry of the same name (a phone paired at the hotspot and at home is ONE phone in Devices). Returns how many entries went.</summary>
+        public int RemoveEverywhere(string id)
+        {
+            lock (sync)
+            {
+                PhoneDevice d = devices.Find(x => x.Id == id);
+                if (d == null) return 0;
+                List<PhoneDevice> gone = devices.FindAll(x => x.Id == id || SameName(x.Name, d.Name));
+                foreach (PhoneDevice g in gone) { devices.Remove(g); typing.Remove(g.Id); ForgetContacts(g.Id); }
+                SaveDevices();
+                return gone.Count;
             }
         }
 
@@ -376,7 +436,7 @@ namespace SecureFolder
         {
             key = "";
             List<string> addrs = null;
-            try { addrs = Addresses != null ? Addresses() : null; } catch (System.Exception dx) { Diag.Note("Phone", dx); }
+            try { addrs = Addresses != null ? Addresses() : null; Func<List<string>> ha = HomeAddresses; if (ha != null) { List<string> h = ha(); if (h != null && h.Count > 0) { if (addrs == null) addrs = new List<string>(); else addrs = new List<string>(addrs); addrs.AddRange(h); } } } catch (System.Exception dx) { Diag.Note("Phone", dx); }       // 6.8.11: the home door counts too
             if (addrs == null || addrs.Count == 0) return false;
             addrs.Sort(StringComparer.Ordinal);
             key = string.Join(",", addrs.ToArray());
@@ -434,6 +494,17 @@ namespace SecureFolder
             }
         }
 
+        /// <summary>6.8.8: closes an open pairing window (the way it was opened on is going to rest). True when one was open.</summary>
+        public bool ClosePairing()
+        {
+            lock (sync)
+            {
+                bool was = pairCode != null && DateTime.UtcNow < pairUntil;
+                pairCode = null;
+                return was;
+            }
+        }
+
         /// <summary>What the phone shows while you confirm on the laptop (the same 4-digit number), or null if the code is not valid.</summary>
         public string PairingNumber(string code)
         {
@@ -455,6 +526,7 @@ namespace SecureFolder
             DateTime n = DateTime.UtcNow;
             badPairs.RemoveAll(t => n - t > TimeSpan.FromMinutes(5));
             badPairs.Add(n);
+            NoteWrongPairing(badPairs.Count);
             if (badPairs.Count >= 5) { pairCode = null; pairBlocked = n.AddMinutes(1); badPairs.Clear(); Program.Trace("phone pairing: five wrong codes - the open code was closed for a minute"); }
         }
         /// <summary>True while pairing questions are refused after too many wrong codes (shown to the owner as a reason).</summary>
@@ -464,7 +536,12 @@ namespace SecureFolder
         /// The phone claims the code: you are asked on the laptop (this waits for your answer). Returns the cookie
         /// value for the phone ("id.key"), or null when refused / expired. A code works once.
         /// </summary>
-        public string Claim(string code, string phoneName)
+        /// <summary>6.8.11: set by the door that is handling this pairing (the home door): the phone gets an entry of ITS place, and an entry of the other place (same name) is left alone.</summary>
+        [ThreadStatic] public static bool PairingFromHome;
+
+        public string Claim(string code, string phoneName) { return Claim(code, phoneName, (string)null); }
+
+        public string Claim(string code, string phoneName, string spki)
         {
             string match, address;
             PhoneDevice old;
@@ -474,18 +551,20 @@ namespace SecureFolder
                 if (pairCode == null || DateTime.UtcNow > pairUntil || !SameText(code, pairCode)) { BadPair(); return null; }
                 match = pairMatch; address = pairAddress;
                 pairCode = null;                                           // one use
-                old = devices.Find(x => SameName(x.Name, phoneName));      // the same phone coming back on a new address?
+                old = devices.Find(x => SameName(x.Name, phoneName) && x.Home == PairingFromHome);      // the same phone coming back on a new address? (6.8.11: in the same place: a hotspot entry and a home entry of one phone live side by side)
             }
             bool ok = old != null && ConfirmReplace != null ? ConfirmReplace(phoneName, match, old) : Confirm != null && Confirm(phoneName, match);
             if (!ok) return null;
             string token = Hex(Random(32));
-            PhoneDevice d = new PhoneDevice { Id = Hex(Random(6)), Name = phoneName.Trim(), TokenHash = Sha(token), Added = DateTime.UtcNow, LastSeen = DateTime.UtcNow };
+            PhoneDevice d = new PhoneDevice { Id = Hex(Random(6)), Name = phoneName.Trim(), TokenHash = Sha(token), Added = DateTime.UtcNow, LastSeen = DateTime.UtcNow, Home = PairingFromHome };
+            ECParameters keyCheck;
+            if (!string.IsNullOrEmpty(spki) && ValidSpki(spki, out keyCheck)) d.PublicKey = spki.Trim();      // 6.8.9: the owner's Yes covers the key too
             lock (sync)
             {
                 // 4.5.3: a phone with the same name as a remembered one REPLACES it (you said Yes to exactly that on the laptop), so a
                 // phone that has to be paired again after its address changed does not pile up as "ALEX, ALEX, ALEX". The earlier
                 // entry stops working; what you chose for that phone (typing passwords on it) is kept, as the question said.
-                List<PhoneDevice> gone = devices.FindAll(x => SameName(x.Name, phoneName));
+                List<PhoneDevice> gone = devices.FindAll(x => SameName(x.Name, phoneName) && x.Home == d.Home);
                 foreach (PhoneDevice g in gone) { devices.Remove(g); typing.Remove(g.Id); ForgetContacts(g.Id); if (g.CanType) d.CanType = true; }
                 devices.Add(d); SaveDevices();
                 if (!string.IsNullOrEmpty(address)) NoteContactLocked(d.Id, address);      // it has just reached this address (it paired on it)

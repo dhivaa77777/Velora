@@ -137,6 +137,7 @@ namespace SecureFolder
             if (s != null) Cut("app server", () => { s.EndSessions(null); s.Dispose(); });
             PhoneServer ps = phoneServer; phoneServer = null;                         // B6: the door only; `phone` (the pairings) stays
             if (ps != null) Cut("phone door", ps.Dispose);
+            CloseHomeEngine();                                                        // 6.8.11: the home door too (its firewall rule goes with it)
         }
 
         /// <summary>Is everything that should be closed closed? (problem = the first thing that is not)</summary>
@@ -147,6 +148,7 @@ namespace SecureFolder
                 if (!g.Missing && (g.Authorized || g.Info.Unlocked)) { problem = "the folder \"" + g.Info.Name + "\" is not locked yet"; return false; }
             if (server != null) { problem = "the app server is still running"; return false; }
             if (phoneServer != null) { problem = "the phone door is still open"; return false; }
+            if (homeEngine != null) { problem = "the home Wi-Fi door is still open"; return false; }
             if (muse != null) { problem = "the gallery is still open"; return false; }
             if (AppWindow.IsOpen) { problem = "Velora's window is still open"; return false; }
             if (stuck.Count > 0) { problem = "the " + string.Join(", ", new List<string>(stuck).ToArray()) + " did not stop in " + (int)RestPolicy.StepTimeout + " s"; return false; }

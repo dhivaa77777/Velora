@@ -37,6 +37,123 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
     ok(/Orbit/.test(await tabs()), 'switching Orbit On in Settings puts it back in the menu: ' + await tabs());
   });
 
+  await test('7.0.0 Terra: a photo globe - one person\'s is always there, the everyone-globe is a Settings switch (off), Grand 120 / Compact 200, random photos, Contact Sheet never', async () => {
+    const tabs = () => b.eval(`[...document.querySelectorAll('.g-tab')].map(a => a.textContent.trim()).join(',')`);
+    const lib = await b.eval(`fetch('/api/library').then(r => r.json())`);
+    const sheet = lib.muses.find(m => /^contact sheet$/i.test(m.name)), people = lib.muses.filter(m => m !== sheet);
+    const sheetKeys = new Set(sheet.photos.map(p => p[0])), total = people.reduce((a, m) => a + m.photos.length, 0);
+    const stage = expr => b.eval(`(() => { const s = document.querySelector('.tr-stage'); return s && s.__terra ? (${expr}) : null; })()`);
+    const waitStage = async () => { for (let i = 0; i < 40 && !await b.eval(`!!(document.querySelector('.tr-stage') && document.querySelector('.tr-stage').__terra && document.querySelector('.tr-stage').__terra.count() > 0)`); i++) await sleep(250); };
+    await b.eval(`(() => { const p = JSON.parse(localStorage.getItem('velora.prefs') || '{}'); delete p.view_terra; delete p.terra_size; localStorage.setItem('velora.prefs', JSON.stringify(p)); window.__terraForce = ''; })()`);
+    // off by default: no tab, and the everyone-address opens the gallery home
+    await b.eval(`location.hash = '#/gallery'`); await sleep(900);
+    ok(!/Terra/.test(await tabs()), 'no Terra tab while it is off: ' + await tabs());
+    await b.eval(`location.hash = '#/gallery/terra'`); await sleep(1200);
+    ok(!await b.eval(`!!document.querySelector('.tr-stage')`) && await b.eval(`!!document.querySelector('.mgrid .muse')`), 'the everyone-Terra address opens the gallery home while the switch is off');
+    // one person's Terra: a button on her page, switch or no switch
+    await b.eval(`location.hash = '#/gallery/muse/Karina'`); await sleep(1200);
+    ok(await b.eval(`!!document.querySelector('[data-terra-link]')`), 'her page has a Terra button even though the everyone-Terra is off');
+    await b.eval(`document.querySelector('[data-terra-link]').click()`); await waitStage(); await sleep(600);
+    const karina = lib.muses.find(m => m.name === 'Karina');
+    ok(await b.eval(`/Karina/.test(document.querySelector('.terra h1').textContent)`) && await stage(`s.__terra.count()`) === karina.photos.length, 'her globe carries her ' + karina.photos.length + ' photos (all of them: fewer than the limit)');
+    ok(await stage(`s.__terra.people()`) === 1, 'one patch: only her');
+    ok(await stage(`s.__terra.keys().every(k => ${JSON.stringify(karina.photos.map(p => p[0]))}.includes(k))`), 'only her own photos are on it');
+    ok(await b.eval(`document.querySelector('[data-terra-size="grand"]').getAttribute('aria-checked') === 'true' && document.querySelector('.tr-pill').textContent.includes('120') && document.querySelector('.tr-pill').textContent.includes('200')`), 'Grand (120) is the default, Compact (200) the other choice');
+    // the photos arrive, whichever way it is drawn
+    for (let i = 0; i < 40 && await stage(`s.__terra.pending()`) > 0; i++) await sleep(250);
+    ok(await stage(`s.__terra.pending()`) === 0, 'every photo reached the globe');
+    // a hand on it: dragging turns it
+    const rot0 = await stage(`s.__terra.rot()`), box = await b.eval(`(() => { const r = document.querySelector('.tr-stage').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    const mouse = (type, x, y) => b.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    await mouse('mousePressed', box.x, box.y); for (let i = 1; i <= 8; i++) { await mouse('mouseMoved', box.x + i * 18, box.y + i * 6); await sleep(30); } await mouse('mouseReleased', box.x + 144, box.y + 48); await sleep(300);
+    const rot1 = await stage(`s.__terra.rot()`);
+    ok(Math.abs(rot1[1] - rot0[1]) > .3, 'dragging turns the globe (' + rot0.map(v => v.toFixed(2)) + ' -> ' + rot1.map(v => v.toFixed(2)) + ')');
+    // a click on the photo in front opens it in the viewer
+    await sleep(900); const fr = await stage(`s.__terra.front()`);
+    ok(!!fr, 'a photo faces the front');
+    await mouse('mouseMoved', fr.x, fr.y); await mouse('mousePressed', fr.x, fr.y); await mouse('mouseReleased', fr.x, fr.y); await sleep(1100);
+    ok(/\/@[0-9a-f]{12}/.test(await b.eval(`location.hash`)), 'clicking a photo opens it in the viewer: ' + await b.eval(`location.hash`));
+    await b.eval(`history.back()`); await sleep(700);
+    // the size pill: Compact is remembered on this device
+    await b.eval(`document.querySelector('[data-terra-size="compact"]').click()`); await sleep(900);
+    ok(await b.eval(`JSON.parse(localStorage.getItem('velora.prefs')).terra_size`) === 'compact' && /Compact/.test(await b.eval(`document.querySelector('.tr-note').textContent`)), 'Compact is kept and shown');
+    ok(await stage(`s.__terra.count()`) === karina.photos.length, 'with fewer photos than the limit the globe uses them all, in either size');
+    // New set: another random deal; the photos are still only hers
+    await b.eval(`document.querySelector('[data-terra-new]').click()`); await sleep(700);
+    ok(await stage(`s.__terra.count()`) === karina.photos.length, 'New set deals again');
+    // the Contact Sheet "person" has no globe
+    await b.eval(`location.hash = '#/gallery'`); await sleep(900);
+    const sref = await b.eval(`(() => { const a = [...document.querySelectorAll('.mgrid .muse')].find(x => /Contact Sheet/.test(x.textContent)); return a ? (a.getAttribute('href') || '').split('/').pop() : ''; })()`);
+    await b.eval(`location.hash = '#/gallery/terra/${sref}'`); await sleep(1100);
+    ok(!!sref && await b.eval(`/No Terra/.test(document.querySelector('main').innerText)`) && !await b.eval(`!!document.querySelector('.tr-stage')`), 'the Contact Sheet folder has no globe');
+    await b.eval(`location.hash = '#/gallery/muse/${sref}'`); await sleep(1000);
+    ok(!await b.eval(`!!document.querySelector('[data-terra-link]')`), 'and no Terra button on its page');
+    // the everyone-globe: a Settings switch (Off), then On puts Terra in the menu
+    await b.eval(`location.hash = '#/settings/gallery'`); await sleep(500);
+    ok(await b.eval(`document.querySelector('[role=switch][aria-label="Terra"]').getAttribute('aria-checked')`) === 'false', 'Settings shows Terra Off');
+    await b.eval(`document.querySelector('[role=switch][aria-label="Terra"]').click(); [...document.querySelectorAll('.set-save button')].find(x => x.textContent === 'Save changes').click()`); await sleep(500);
+    await b.eval(`location.hash = '#/gallery'`); await sleep(900);
+    ok(/Terra/.test(await tabs()), 'switched On: Terra is in the menu beside the others: ' + await tabs());
+    await b.eval(`location.hash = '#/gallery/terra'`); await waitStage(); await sleep(700);
+    ok(await stage(`s.__terra.count()`) === total && await stage(`s.__terra.people()`) === people.length, 'everyone: ' + total + ' photos, one patch for each of ' + people.length + ' people');
+    ok(!(await stage(`s.__terra.keys()`)).some(k => sheetKeys.has(k)), 'no Contact Sheet photo on the globe');
+    ok(await b.eval(`document.querySelectorAll('.tr-name').length`) === people.length && await b.eval(`document.querySelector('select[aria-label="Turn to"]').options.length`) === people.length + 1, 'each person has her name on the globe and in the Turn to list');
+    // both drawings: the chip's (WebGL2) and the simpler tilted tiles
+    for (const way of ['gl', 'css']) {
+      await b.eval(`window.__terraForce = '${way}'; location.hash = '#/gallery'`); await sleep(600);
+      await b.eval(`location.hash = '#/gallery/terra'`); await waitStage(); await sleep(500);
+      ok(await stage(`s.__terra.engine()`) === way, 'drawn with ' + (way === 'gl' ? 'WebGL2' : 'tilted tiles') + ': ' + await stage(`s.__terra.engine()`));
+      for (let i = 0; i < 40 && await stage(`s.__terra.pending()`) > 0; i++) await sleep(250);
+      ok(await stage(`s.__terra.pending()`) === 0, way + ': every photo arrived');
+      if (way === 'css') ok(await b.eval(`document.querySelectorAll('.tr-tile').length`) === total, 'tilted tiles: one for each photo');
+      else ok(await b.eval(`(() => { const c = document.querySelector('.tr-canvas'); return !!c && c.width > 100; })()`), 'WebGL2: the drawing surface is there');
+    }
+    // the limit: a very big person is cut down to the size, never all her photos
+    // (the sample has no such person: the maths for 1,000 photos is checked in tools.mjs; here Compact must allow more than Grand)
+    await b.eval(`window.__terraForce = ''; localStorage.setItem('velora.prefs', JSON.stringify((() => { const p = JSON.parse(localStorage.getItem('velora.prefs')); delete p.view_terra; delete p.terra_size; return p; })()))`);
+    await b.eval(`location.hash = '#/gallery'`); await sleep(700);                              // leave the globe: its drawing loop stops (it would slow the tests after it)
+    await b.eval(`import('/app/js/core/images.js').then(I => I.wipe('test', false))`);       // the globe pulled every small copy into the Image Hub; the later Hub test counts on a clean shelf
+    const errs = errorsExceptPhone(b);
+    ok(errs.length === 0, 'console errors: ' + errs.join(' | '));
+  });
+
+  await test('7.0.0 Terra looks: Theme colour, Ocean, Earth, Night, Sunset - a swatch on the Terra page and a row in Settings > Gallery, kept on this device, only the ball changes', async () => {
+    const stage = expr => b.eval(`(() => { const s = document.querySelector('.tr-stage'); return s && s.__terra ? (${expr}) : null; })()`);
+    const prefsLook = () => b.eval(`JSON.parse(localStorage.getItem('velora.prefs') || '{}').terra_look || ''`);
+    await b.eval(`(() => { const p = JSON.parse(localStorage.getItem('velora.prefs') || '{}'); delete p.terra_look; p.view_terra = 'on'; localStorage.setItem('velora.prefs', JSON.stringify(p)); window.__terraForce = ''; })()`);
+    await b.eval(`location.hash = '#/gallery/terra'`);
+    for (let i = 0; i < 40 && !await b.eval(`!!(document.querySelector('.tr-stage') && document.querySelector('.tr-stage').__terra && document.querySelector('.tr-stage').__terra.count() > 0)`); i++) await sleep(250);
+    ok(await b.eval(`[...document.querySelectorAll('[data-terra-look]')].map(x => x.dataset.terraLook).join()`) === 'theme,ocean,earth,night,sunset', 'five swatches on the Terra page: ' + await b.eval(`[...document.querySelectorAll('[data-terra-look]')].map(x => x.dataset.terraLook).join()`));
+    ok(await b.eval(`document.querySelector('[data-terra-look="theme"]').getAttribute('aria-checked')`) === 'true' && await stage(`s.dataset.look`) === 'theme', 'Theme colour is the default');
+    for (const id of ['ocean', 'earth', 'night', 'sunset', 'theme']) {
+      await b.eval(`document.querySelector('[data-terra-look="${id}"]').click()`); await sleep(500);
+      ok(await prefsLook() === id && await stage(`s.dataset.look`) === id && await b.eval(`document.querySelector('[data-terra-look="${id}"]').getAttribute('aria-checked')`) === 'true', 'choosing ' + id + ' changes the globe and is kept');
+      ok(await stage(`s.__terra.count()`) > 0, id + ': the photos are still all there');
+    }
+    // the same choice in Settings > Gallery, and it reaches the globe at once
+    await b.eval(`location.hash = '#/settings/gallery'`); await sleep(800);
+    ok(await b.eval(`!!document.querySelector('[data-find=terralook] [data-terra-look=sunset]')`), 'Settings > Gallery has the Globe look row');
+    await b.eval(`document.querySelector('[data-find=terralook] [data-terra-look=sunset]').click()`); await sleep(400);
+    ok(await prefsLook() === 'sunset', 'chosen in Settings: kept');
+    await b.eval(`location.hash = '#/gallery/terra'`);
+    for (let i = 0; i < 40 && !await b.eval(`!!(document.querySelector('.tr-stage') && document.querySelector('.tr-stage').__terra && document.querySelector('.tr-stage').__terra.count() > 0)`); i++) await sleep(250);
+    ok(await stage(`s.dataset.look`) === 'sunset', 'the globe opens in the look chosen in Settings');
+    // both drawings take every look (the simpler one paints the ball behind the tiles)
+    for (const way of ['gl', 'css']) {
+      await b.eval(`window.__terraForce = '${way}'; location.hash = '#/gallery'`); await sleep(500);
+      await b.eval(`location.hash = '#/gallery/terra'`);
+      for (let i = 0; i < 40 && !await b.eval(`!!(document.querySelector('.tr-stage') && document.querySelector('.tr-stage').__terra && document.querySelector('.tr-stage').__terra.count() > 0)`); i++) await sleep(250);
+      await b.eval(`document.querySelector('[data-terra-look=earth]').click()`); await sleep(600);
+      ok(await stage(`s.__terra.engine()`) === way && await stage(`s.dataset.look`) === 'earth', way + ': Earth look drawn');
+      if (way === 'css') ok(await b.eval(`getComputedStyle(document.querySelector('.tr-disc')).backgroundImage.includes('radial-gradient') && document.querySelector('.tr-disc').offsetWidth > 100`), 'the simpler globe has its ball behind the photos');
+    }
+    await b.eval(`location.hash = '#/gallery'`); await sleep(600);
+    await b.eval(`window.__terraForce = ''; (() => { const p = JSON.parse(localStorage.getItem('velora.prefs') || '{}'); delete p.terra_look; delete p.view_terra; delete p.terra_size; localStorage.setItem('velora.prefs', JSON.stringify(p)); })()`);
+    await b.eval(`import('/app/js/core/images.js').then(I => I.wipe('test', false))`);
+    const errs = errorsExceptPhone(b);
+    ok(errs.length === 0, 'console errors: ' + errs.join(' | '));
+  });
+
   await test('Every way to look at the gallery is a switch in Settings (4.5.1); the light theme keeps the Canvas stage light', async () => {
     const tabs = () => b.eval(`[...document.querySelectorAll('.g-tab')].map(a => a.textContent.trim()).join(',')`);
     const press = async (name, label) => { await b.eval(`location.hash = '#/settings/gallery'`); await sleep(400); await b.eval(`(() => { const s = document.querySelector('[role=switch][aria-label="${name}"]'); if ((s.getAttribute('aria-checked') === 'true') !== ${label === 'On'}) s.click(); [...document.querySelectorAll('.set-save button')].find(x => x.textContent === 'Save changes').click(); })()`); await sleep(400); await b.eval(`location.hash = '#/gallery'`); await sleep(700); };

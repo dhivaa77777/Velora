@@ -37,16 +37,19 @@ namespace SecureFolder
             if (r.Remote && k != "open") { Http.JsonReply(s, r, 403, "{\"error\":\"Do this on the laptop.\"}", keep); return; }
             string folder = Http.Arg(r, "folder");
             if (r.Remote && (phone == null || !phone.IsShared(folder))) { Http.JsonReply(s, r, 403, "{\"error\":\"This folder is not shared with phones. Choose it on the laptop: Velora → Devices.\"}", keep); return; }
-            bool needsFolder = k != "protect" && k != "kit" && !k.StartsWith("beam-") && k != "music-add";
+            bool needsFolder = k != "protect" && k != "kit" && !k.StartsWith("beam-") && k != "music-add" && k != "rejector-unblock" && k != "home-mark" && k != "master";
             if (folder.Length > 0 && folder.Length != 16 || needsFolder && folder.Length == 0) { Http.JsonReply(s, r, 400, "{\"error\":\"Choose a folder.\"}", keep); return; }
             if (folder.Length == 0) folder = null;
             VeloraPrompt pr = NewPrompt(k, folder, ses != null ? ses.Token : null);
             pr.Device = r.Remote ? r.Device : null;
+            if (k == "home-mark") pr.Info = Http.Arg(r, "name");                                            // 6.8.10: which connected network (the answer is asked in a native window)
+            if (k == "master") pr.Info = Http.Arg(r, "action");                                            // 7.0.0: "set" (also change) or "clear" - the passwords are typed in a native window
+            if (k == "rejector-unblock") pr.Info = Http.Arg(r, "entry");                          // 6.8.6: which entry of the owner's list (the answer is asked in a native window)
             Start(pr, r, s, keep, false);
         }
 
         /// <summary>What a page may ask for (each one is a native Velora window; passwords are typed there).</summary>
-        public static readonly string[] Kinds = { "open", "explorer", "browse", "options", "password", "recovery", "kit", "activity", "remove", "protect", "settings", "check", "beam-inbox", "beam-pick", "beam-open", "music-add" };
+        public static readonly string[] Kinds = { "open", "explorer", "browse", "options", "password", "recovery", "kit", "activity", "remove", "protect", "settings", "check", "master", "beam-inbox", "beam-pick", "beam-open", "music-add", "rejector-unblock", "home-mark" };
 
         private VeloraPrompt NewPrompt(string kind, string folder, string owner)
         {

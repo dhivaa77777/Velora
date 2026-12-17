@@ -52,7 +52,7 @@ namespace SecureFolder
     internal sealed class BeamBatch
     {
         public string Id, Dir, Device = "", DeviceName = "", Inbox = "";
-        public volatile string State = "asking";       // asking | ready | running | paused | interrupted | done | cancelled | refused | failed
+        public volatile string State = "asking";       // asking | ready | queued | running | paused | interrupted | done | cancelled | refused | failed  (queued = 6.8: waiting for the one lane)
         public string Message = "";
         public DateTime Created = DateTime.UtcNow, Updated = DateTime.UtcNow, Finished = DateTime.MinValue;
         public readonly List<BeamFile> Files = new List<BeamFile>();
@@ -60,6 +60,13 @@ namespace SecureFolder
         public long StartedTicks;                      // when the first byte moved
         public readonly BeamMeter Meter = new BeamMeter();
         public bool Counted;                           // written to the history already
+        // ---- 6.8: the one-transfer-at-a-time queue (memory only; the lane is worked out from the states every time, never stored) ----
+        public long Ticket;                            // place in line: taken at the owner's Yes (phone -> laptop) or at the phone's Accept; a new one after every Pause / Continue
+        public long YesSeq;                            // order of the owner's answers (a counter)
+        public DateTime YesAt = DateTime.MinValue;     // when the owner said yes
+        public DateTime Granted = DateTime.MinValue;   // when this batch was given the lane
+        public DateTime Seen = DateTime.UtcNow;        // when its phone last asked anything (a phone that went away does not get the lane)
+        public bool Begun;                             // the phone has called Start at least once (the skip list is only taken before that)
         public readonly object SaveLock = new object();
         public long Total { get { long t = 0; foreach (BeamFile f in Files) if (f.State != "skipped" && f.State != "cancelled") t += f.Size; return t; } }
     }
@@ -70,10 +77,12 @@ namespace SecureFolder
         private readonly object sync = new object();
         private readonly Queue<long[]> samples = new Queue<long[]>();   // { ms, cumulative }
         private long total;
+        /// <summary>6.8: the last time any byte was counted (the stall watchdog reads it).</summary>
+        public DateTime LastAdd = DateTime.MinValue;
         public void Add(long n)
         {
             long now = Environment.TickCount;
-            lock (sync) { total += n; samples.Enqueue(new long[] { now, total }); while (samples.Count > 2 && now - samples.Peek()[0] > 6000) samples.Dequeue(); }
+            lock (sync) { total += n; LastAdd = DateTime.UtcNow; samples.Enqueue(new long[] { now, total }); while (samples.Count > 2 && now - samples.Peek()[0] > 6000) samples.Dequeue(); }
         }
         public long Total { get { lock (sync) return total; } }
         /// <summary>Bytes per second over the last ~3 seconds (0 when nothing moved for 3 s).</summary>
@@ -120,10 +129,13 @@ namespace SecureFolder
 
         public BeamEngine(string configDir) : this(configDir, ChunkSize) { }
 
-        /// <summary>The chunk size is given up front so that states remembered from before a restart are read with the same size (tests use small ones).</summary>
-        public BeamEngine(string configDir, int chunk)
+        public BeamEngine(string configDir, int chunk) : this(configDir, chunk, TimeSpan.FromMinutes(2), TimeSpan.FromSeconds(60)) { }
+
+        /// <summary>The chunk size is given up front so that states remembered from before a restart are read with the same size (tests use small ones).
+        /// 6.8: <paramref name="stallAfter"/> = a moving transfer with no byte for this long is stopped (the watchdog); <paramref name="grantAfter"/> = a batch given the lane whose phone does not start in this time loses its turn (the tests use short times).</summary>
+        public BeamEngine(string configDir, int chunk, TimeSpan stallAfter, TimeSpan grantAfter)
         {
-            dir = configDir; Chunk = chunk;
+            dir = configDir; Chunk = chunk; StallAfter = stallAfter; GrantAfter = grantAfter;
             LoadConfig();
             if (Inbox.Length > 0) LoadStates();
             StartKeeper();
@@ -152,6 +164,7 @@ namespace SecureFolder
                     if (k == "on") enabled = v == "1";
                     else if (k == "inbox") inbox = v;
                     else if (k == "gentle") { int g; if (int.TryParse(v, out g) && g >= 0 && g <= 2) gentle = g; }
+                    else if (k == "queue") oneAtATime = v != "0";
                 }
             }
             catch (System.Exception dx) { Diag.Note("Beam", dx); }
@@ -163,9 +176,9 @@ namespace SecureFolder
             {
                 Directory.CreateDirectory(dir);
                 string tmp = ConfigFile + ".tmp";
-                File.WriteAllText(tmp, "on=" + (enabled ? "1" : "0") + "\r\ninbox=" + inbox + "\r\ngentle=" + gentle + "\r\n", Encoding.UTF8);
-                if (File.Exists(ConfigFile)) File.Delete(ConfigFile);
-                File.Move(tmp, ConfigFile);
+                File.WriteAllText(tmp, "on=" + (enabled ? "1" : "0") + "\r\ninbox=" + inbox + "\r\ngentle=" + gentle + "\r\nqueue=" + (oneAtATime ? "1" : "0") + "\r\n", Encoding.UTF8);
+                if (File.Exists(ConfigFile)) File.Replace(tmp, ConfigFile, null);      // 6.8: replaced in one step - a power cut can never leave the settings missing
+                else File.Move(tmp, ConfigFile);
             }
             catch (System.Exception dx) { Diag.Note("Beam", dx); }
         }
@@ -263,9 +276,10 @@ namespace SecureFolder
             try { return new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path))).AvailableFreeSpace; } catch { return -1; }
         }
 
-        public static bool IsActive(string state) { return state == "offered" || state == "asking" || state == "ready" || state == "running" || state == "paused" || state == "interrupted"; }
+        public static bool IsActive(string state) { return state == "offered" || state == "asking" || state == "ready" || state == "queued" || state == "running" || state == "paused" || state == "interrupted"; }
 
-        private void Fire() { Action a = Changed; if (a != null) { try { a(); } catch (System.Exception dx) { Diag.Note("Beam", dx); } } }
+        /// <summary>Every change ends here: first the lane is looked at again (6.8: the next waiting batch starts by itself), then the pages are told.</summary>
+        private void Fire() { try { Pump(); } catch (System.Exception px) { Diag.Note("Beam.Pump", px); } Action a = Changed; if (a != null) { try { a(); } catch (System.Exception dx) { Diag.Note("Beam", dx); } } }
 
         // ---------------- where things live ----------------
         private static string PartDir(string inbox) { return Path.Combine(inbox, BeamNames.PartFolder); }
@@ -280,12 +294,21 @@ namespace SecureFolder
             {
                 if (id == null || !batches.TryGetValue(id, out b)) return null;
                 if (device != null && b.Device != device && !(b.Dir == "down" && b.Device.Length == 0)) return null;   // another phone's batch does not exist for this phone
+                if (device != null) b.Seen = DateTime.UtcNow;                                                       // 6.8: its phone is here
                 return b;
             }
         }
 
         /// <summary>True while a transfer is really moving data: the phone gallery, music and Cast are paused for it.</summary>
         public bool Running { get { lock (sync) { if (!enabled) return false; foreach (BeamBatch b in batches.Values) if (b.State == "running") return true; return false; } } }
+
+        /// <summary>6.8.11: a batch is running for a phone the filter accepts (per-way "busy": the Conductor asks it for the hotspot and the home way separately).</summary>
+        public bool RunningWhere(Func<string, bool> deviceOk) { lock (sync) { if (!enabled) return false; foreach (BeamBatch b in batches.Values) if (b.State == "running" && deviceOk(b.Device ?? "")) return true; return false; } }
+
+        /// <summary>6.8.11: the speed level that really applies to one phone: the owner's choice (0 off, 1 gentle 10 MB/s, 2 very gentle 4 MB/s), changed by the home Wi-Fi courtesy
+        /// rule for a phone on the home way (the agent sets the filter; null = the owner's level for everyone, exactly as before).</summary>
+        public Func<int, string, int> GentleFilter;
+        public int EffectiveGentle(string device) { int g = Gentle; Func<int, string, int> f = GentleFilter; if (f == null) return g; try { int e = f(g, device ?? ""); return e < 0 || e > 2 ? g : e; } catch (Exception ex) { Diag.Note("Beam", ex); return g; } }
 
         /// <summary>The id of the batch that is running, or "".</summary>
         public string RunningId { get { lock (sync) { foreach (BeamBatch b in batches.Values) if (b.State == "running") return b.Id; return ""; } } }
@@ -374,21 +397,11 @@ namespace SecureFolder
             return t.ToString();
         }
 
-        /// <summary>Reads the owner's answer to a batch's question (once it has been given). Safe to call again and again.</summary>
+        /// <summary>Reads the owner's answer to a batch's question (once it has been given). Safe to call again and again. 6.8: every answer given so far is read at once, in the order it was given.</summary>
         private void ResolveApproval(BeamBatch b)
         {
             if (b.State != "asking" || b.Prompt == null) return;
-            string s = b.Prompt.State;
-            if (s == "waiting") return;
-            lock (sync)
-            {
-                if (b.State != "asking") return;
-                if (s == "allowed") { b.State = "ready"; b.Message = ""; }
-                else { b.State = "refused"; b.Message = s == "refused" ? "You said no on the laptop." : "The laptop did not answer."; b.Finished = DateTime.UtcNow; }
-                b.Updated = DateTime.UtcNow;
-            }
-            if (b.State == "refused") History(b, null, "refused");
-            Fire();
+            ResolveAll();
         }
 
         /// <summary>Gives a batch its question (the server calls the host with it). Without a host that can ask, the batch is refused.</summary>
@@ -399,6 +412,7 @@ namespace SecureFolder
                 if (error != null) { b.State = "refused"; b.Message = error; b.Finished = DateTime.UtcNow; }
                 else b.Prompt = p;
             }
+            if (error == null && p != null) { p.OnAnswered = ResolveAll; if (p.State != "waiting") ResolveAll(); }      // 6.8: the place in line is taken at the moment of the owner's Yes
             Fire();
         }
 
@@ -417,7 +431,7 @@ namespace SecureFolder
                 if (b.State == "cancelled" || b.State == "done" || b.State == "failed") return BeamResult.Fail(410, "This transfer is over.");
                 string why = CheckInbox(b.Inbox);
                 if (why != null) { return BeamResult.Fail(409, "The Inbox is not ready: " + why); }
-                if (b.State == "ready")
+                if (b.State == "ready" && !b.Begun)
                 {
                     foreach (string sx in (skip ?? "").Split(','))
                     {
@@ -425,14 +439,20 @@ namespace SecureFolder
                         b.Files[i].State = "skipped";
                     }
                 }
-                b.State = "running"; b.Message = ""; b.Updated = DateTime.UtcNow;
-                if (b.StartedTicks == 0) b.StartedTicks = DateTime.UtcNow.Ticks;
+                b.Begun = true;
+                if (b.State != "running")
+                {
+                    // 6.8: with one lane the batch takes its place in line (the Pump below gives it the lane when it is free); without, it simply runs (the old way)
+                    if (oneAtATime) Enter(b, b.State == "ready");
+                    else { b.State = "running"; b.Message = ""; b.Updated = DateTime.UtcNow; if (b.StartedTicks == 0) b.StartedTicks = DateTime.UtcNow.Ticks; b.Granted = DateTime.UtcNow; }
+                }
             }
             try { Directory.CreateDirectory(PartDir(b.Inbox)); HideDir(PartDir(b.Inbox)); } catch (System.Exception dx) { Diag.Note("Beam", dx); }
             // empty files have nothing to send: they are complete at once
             foreach (BeamFile f in b.Files) if (f.State == "pending" && f.Size == 0) CompleteEmpty(b, f);
-            Save(b);
             CheckFinished(b);
+            Save(b);
+            Pump();
             UpdateAwake();
             Fire();
             return BeamResult.Ok(StatusJsonOne(b, true));
@@ -462,7 +482,7 @@ namespace SecureFolder
             {
                 if (id == null || id.Length == 0) { PauseAllRunning(message); b = null; }
                 else if (!batches.TryGetValue(id, out b)) return BeamResult.Fail(404, "No such transfer.");
-                else if (b.State == "running" || b.State == "interrupted") { b.State = "paused"; b.Message = message ?? "Paused."; b.Updated = DateTime.UtcNow; }
+                else if (b.State == "running" || b.State == "queued" || b.State == "interrupted") { b.State = "paused"; b.Message = message ?? "Paused."; b.Updated = DateTime.UtcNow; }
             }
             if (b != null) Save(b);
             UpdateAwake(); Fire();
@@ -474,7 +494,7 @@ namespace SecureFolder
             List<BeamBatch> saved = new List<BeamBatch>();
             lock (sync)
                 foreach (BeamBatch b in batches.Values)
-                    if (b.State == "running") { b.State = "paused"; b.Message = message ?? "Paused."; b.Updated = DateTime.UtcNow; saved.Add(b); }
+                    if (b.State == "running" || b.State == "queued") { b.State = "paused"; b.Message = message ?? "Paused."; b.Updated = DateTime.UtcNow; saved.Add(b); }
             foreach (BeamBatch b in saved) Save(b);
         }
 
@@ -486,17 +506,19 @@ namespace SecureFolder
             if (b == null) return BeamResult.Fail(404, "No such transfer.");
             lock (sync)
             {
-                if (b.State == "running") return BeamResult.Ok(StatusJsonOne(b, true));
+                if (b.State == "running" || b.State == "queued") return BeamResult.Ok(StatusJsonOne(b, true));
                 if (b.State != "paused" && b.State != "interrupted") return BeamResult.Fail(409, "This transfer cannot be continued.");
                 if (b.Dir == "up")
                 {
                     string why = CheckInbox(b.Inbox);
                     if (why != null) return BeamResult.Fail(409, "The Inbox is not ready: " + why);
                 }
-                b.State = b.Dir == "up" ? "running" : "ready"; b.Message = ""; b.Updated = DateTime.UtcNow;
+                if (oneAtATime) Enter(b, false);                // 6.8: a continued transfer goes to the BACK of the line (a new ticket)
+                else { b.State = b.Dir == "up" ? "running" : "ready"; b.Message = ""; b.Updated = DateTime.UtcNow; b.Granted = DateTime.UtcNow; }
                 if (b.StartedTicks == 0) b.StartedTicks = DateTime.UtcNow.Ticks;
             }
-            Save(b); UpdateAwake(); Fire();
+            if (b.Dir == "down") CheckFinishedDown(b);       // 6.5: every file may already be on the phone: then it is simply done
+            Save(b); Pump(); UpdateAwake(); Fire();
             return BeamResult.Ok(StatusJsonOne(b, true));
         }
 
@@ -559,7 +581,7 @@ namespace SecureFolder
             bool all = true, any = false, failed = false;
             lock (sync)
             {
-                if (b.State != "running" && b.State != "ready" && b.State != "paused" && b.State != "interrupted") return;
+                if (b.State != "running" && b.State != "ready" && b.State != "queued" && b.State != "paused" && b.State != "interrupted") return;
                 foreach (BeamFile f in b.Files)
                 {
                     if (f.State == "done" || f.State == "held") any = true;

@@ -10,6 +10,10 @@ import { subscribe, folders, host, state } from './core/store.js';
 import { applyRail, railButton, fullButton, startKeys } from './core/keys.js';
 import { migrate } from './core/prefs.js';
 import './core/tasks.js';                                              // 5.0: stops owned work on lock / session end
+import { platform, deviceName } from './core/platform.js';
+// 6.7: ONE phone engine, one adapter per kind of phone (core/platform.js). The adapter's classes go on <html>: css/ios.css hangs its few
+// rules on "ios", so Android and the PC are never touched
+document.documentElement.classList.add(...platform().classes);
 
 migrate();                                                           // 5.0 Settings Manager: tidy stored preferences once (nothing is lost)
 applyPrefs();
@@ -39,9 +43,16 @@ async function boot() {
   let hi;
   // slower than 2.5 s = say what is going on instead of a blank screen
   const waiting = setTimeout(() => { if (isPhone()) message('Looking for your laptop…', 'Velora is checking whether your laptop can be reached over the hotspot (at ' + location.host + ').'); }, 2500);
+  // 6.8.9: a phone that has a device key proves it first (devicekey.js); a phone without one, or a browser that cannot, goes on exactly as before.
+  // It waits at most 8 s (a laptop that does not answer is then handled by the same messages as before).
+  if (isPhone() && !/^#pair=/.test(location.hash)) {
+    const k = await Promise.race([import('./core/devicekey.js').then(m => m.start()), new Promise(r => setTimeout(() => r('off'), 8000))]).catch(() => 'off');
+    if (k === 'rekey') { clearTimeout(waiting); return rekey(); }
+  }
   try { hi = await hello(); }
   catch { clearTimeout(waiting); return offline(); }
   clearTimeout(waiting);
+  misses = 0;                                                         // the laptop answered: the next time it does not, the slow tries start from the beginning
   const pairCode = /^#pair=([\w-]+)(?:&n=([^&]*))?$/.exec(location.hash);
   if (isPhone() && pairCode) return pair(pairCode[1], pairCode[2] ? safeDecode(pairCode[2]) : '');
   if (!hi.session) return door();
@@ -76,8 +87,10 @@ function shell() {
   start(main);
   live();
   if (isPhone()) import('./core/phone-assist.js').then(m => m.start()).catch(() => { /* the app works without it */ });
+  if (isPhone()) import('./core/places.js').then(m => m.remember()).catch(() => { /* the places are only a help for the "Not connected" screen */ });
   // 5.1: the laptop's window - draw with the graphics chip when the installer and this window both find a usable one
   else import('./core/gpu.js').then(m => m.start(state.hello)).catch(() => { /* full effects, as before */ });
+  if (isPhone()) import('./core/homecheck.js').then(m => m.start()).catch(() => { /* only used when the owner presses "Test the home Wi-Fi" on the laptop */ });
   // 6.0: the speed layer (timed GPU test, recovery ladder, battery rule, touch pause) - numbers only, nothing stored
   setTimeout(() => import('./core/speed.js').then(m => m.start()).catch(() => { /* the app works without it */ }), 1200);
   import('./core/effects.js').then(m => m.start()).catch(() => { /* effects are optional */ });
@@ -127,6 +140,9 @@ function door() {
     mark('locked', 'emblem'), h('h1', 'Velora'),
     phone ? h('p', 'This phone is not paired yet. On the laptop open Velora → Devices → Add a phone, then scan the code.')
       : h('p', 'Your folders are locked. Velora will ask, in its own window on this PC, whether this window may open it.'),
+    // 6.7: a phone kind whose Home Screen icon has its own memory (an iPhone) says so here; the words come from its adapter (null on Android)
+    phone && platform().iconNote && (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches)
+      ? h('p.small.muted', { style: { maxWidth: '340px', margin: '0 auto' } }, platform().iconNote) : null,
     phone ? null : btn)));
   if (!phone) btn.focus();
 
@@ -166,7 +182,9 @@ async function pair(code, nameHint) {
   async function claim() {
     btn.disabled = true; btn.textContent = 'Answer on the laptop…';
     try {
-      const r = await fetch('/api/pair/claim?c=' + encodeURIComponent(code) + '&name=' + encodeURIComponent(name.value.trim() || 'Phone'),
+      let key = '';
+      try { key = (await import('./core/devicekey.js').then(m => m.forPairing())) || ''; } catch { key = ''; }          // 6.8.9: the public half of this phone's new key (the laptop's Yes covers it)
+      const r = await fetch('/api/pair/claim?c=' + encodeURIComponent(code) + '&name=' + encodeURIComponent(name.value.trim() || 'Phone') + (key ? '&k=' + encodeURIComponent(key) : ''),
         { method: 'POST', credentials: 'same-origin', headers: { 'X-Velora': '1', 'X-Muse': '1' } });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new ApiError(r.status, d.error || 'Not paired.');
@@ -176,32 +194,64 @@ async function pair(code, nameHint) {
   }
 }
 
+/** 6.8.9: this phone has lost its device key (its browser cleared the saved data). It may ask for a new one; the owner says Yes on the laptop. */
+function rekey() {
+  const status = h('p', { 'aria-live': 'polite' }, 'Your laptop knows this phone, but the key that proves it is gone (the browser cleared its saved data). Ask the laptop for a new one.');
+  const btn = h('button.btn.primary', { type: 'button', onclick: go }, 'Ask the laptop for a new key');
+  root.replaceChildren(h('main.enter', h('div', mark('locked', 'emblem'), h('h1', { style: { fontSize: '2rem', letterSpacing: '.12em' } }, 'New key needed'), status, btn)));
+  async function go() {
+    btn.disabled = true;
+    try {
+      const dk = await import('./core/devicekey.js');
+      await dk.rekey(n => { status.replaceChildren('Check that the laptop shows ', h('b', n), ', then say Yes there.'); btn.textContent = 'Waiting for the laptop…'; });
+      location.reload();
+    } catch (e) { btn.disabled = false; btn.textContent = 'Try again'; status.textContent = e.message || 'Not done.'; }
+  }
+}
+
 function guessName() {
-  const ua = navigator.userAgent;
-  const m = /Android [\d.]+; ([^;)]+)/.exec(ua);
-  return m ? m[1].replace(/ Build.*$/, '').trim().slice(0, 60) : /iPhone/.test(ua) ? 'iPhone' : 'Phone';
+  return deviceName();                                                  // the model on Android, "iPhone" / "iPad" on iOS, else "Phone" (core/platform.js)
 }
 
 function message(title, text, extra) {
   root.replaceChildren(h('main.enter', h('div', mark('locked', 'emblem'), h('h1', { style: { fontSize: '2rem', letterSpacing: '.12em' } }, title), h('p', text), extra || null)));
 }
 
-let retry = 0;
+let retry = 0, misses = 0, visWait = null;
+/** 6.8.12: the phone is not connected: the Connect screen (views/connect.js) and slow, polite tries - 5 s, then 15 s, then every 60 s, never while the screen is off. */
 function offline() {
   clearTimeout(retry);
   if (isPhone()) {
-    // the phone is NOT connected to the laptop (hotspot off, laptop asleep, Velora not running, other network)
-    message('Not connected to your laptop', 'This phone and your laptop are not connected right now, so Velora is not available. Turn on the hotspot, connect the laptop to it (set that network to Private) and make sure Velora is running on the laptop. This screen checks again by itself.',
-      h('div', { style: { maxWidth: '360px', margin: '0 auto' } },
-        h('p', { style: { marginTop: '18px' } }, h('button.btn.primary', { type: 'button', onclick: () => { clearTimeout(retry); boot(); } }, 'Try again')),
-        // the one cause "try again" can never fix: the hotspot gave the laptop a new address, and this app still looks at the old one
-        h('p.small.muted', { style: { marginTop: '22px', lineHeight: '1.5' } }, 'Still stuck with the hotspot on and the laptop connected? Your phone gives the laptop a new address each time, and this app is looking at the old one (' + location.host + '). ',
-          h('b', 'On the laptop open Velora → Devices: it shows a Reconnect code. Scan it with the phone’s camera'),
-          ' - then install Velora again and remove this old icon.')));
+    const delay = [5, 15, 60][Math.min(misses, 2)]; misses++;
+    connectScreen(delay);
+    retry = setTimeout(() => {
+      if (!document.hidden) return boot();
+      if (visWait) return;                                            // the screen is off: wait until it is back, then try at once
+      visWait = () => { if (document.hidden) return; document.removeEventListener('visibilitychange', visWait); visWait = null; boot(); };
+      document.addEventListener('visibilitychange', visWait);
+    }, delay * 1000);
   } else {
     message('Velora is not running', 'Start Velora from the Start menu, then reload this page.');
+    retry = setTimeout(boot, 5000);
   }
-  retry = setTimeout(boot, 5000);
+}
+
+async function connectScreen(delay) {
+  // already on the screen (a try failed again) - or the scanner box is open: leave the page alone, only say when the next try is
+  const shown = document.querySelector('[data-connect]');
+  if (shown) { const t = shown.querySelector('[data-connect-next]'); if (t) t.textContent = 'Trying again by itself in ' + delay + ' s.'; return; }
+  try {
+    const m = await import('./views/connect.js');
+    if (document.querySelector('[data-connect]')) return;
+    root.replaceChildren(m.connectView({ host: location.host, secondsToNext: delay, tryAgain: () => { clearTimeout(retry); boot(); } }));
+  } catch {
+    // the screen's own files could not be read: the plain message, as before
+    message('Not connected to your laptop', 'This phone and your laptop are not connected right now, so Velora is not available. Turn on the hotspot, connect the laptop to it (set that network to Private) and make sure Velora is running on the laptop. This screen tries again by itself.',
+      h('div', { style: { maxWidth: '360px', margin: '0 auto' } },
+        h('p', { style: { marginTop: '18px' } }, h('button.btn.primary', { type: 'button', onclick: () => { clearTimeout(retry); boot(); } }, 'Try again')),
+        h('p.small.muted', { style: { marginTop: '22px', lineHeight: '1.5' } }, 'Still stuck? The laptop may have a new address and this app is looking at the old one (' + location.host + '). ',
+          h('b', 'On the laptop open Velora → Devices: it shows a Reconnect code. Scan it with the phone’s camera'), ' - then install Velora again and remove this old icon.')));
+  }
 }
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost'))

@@ -5,6 +5,7 @@
 import { h, icon } from '../../core/dom.js';
 import { folders, host, state, isPhone, checkUpdateNow } from '../../core/store.js';
 import { MODES, TOOLS } from '../../gallery/modes.js';
+import { lookPicker } from '../../gallery/terralook.js';
 import { get, post } from '../../core/api.js';
 import { nativeAsk, prefs, setPref, toast, confirm } from '../../core/ui.js';
 import { autoLock } from '../../core/format.js';
@@ -14,8 +15,12 @@ import { lockAll } from '../../core/lock.js';                       // 5.0: on a
 import * as Gpu from '../../core/gpu.js';                          // 5.1: is the graphics chip used for drawing
 import { ACCENTS } from '../../core/prefs.js';                      // 5.1: the accent colours
 import { groupsCard } from './featgroups.js';
+import { masterCard } from './master.js';                                // 7.0.0: the Velora master password (Security & backup)
+import { people } from './people.js';                                // 7.0.0: People info (a table about the people of the open folder, PC only)
 import { songs } from './songs.js';                                  // 6.4: My songs (folders + the song analyser)
 import { beam } from './beam.js';                                   // 6.3: Beam (file transfer)
+import { placesCard } from './places.js';                         // 6.8.12: the places this phone knows + the camera box (phone only)
+import { network } from './network.js';                             // 6.8.6: Network (the Wi-Fi rejector)
 import { checkCard, doctorCard, trustCard, exportRow, windowCard, forgetRow, speedCard } from './safety.js';
 import { whatsNewCard, helpCard } from './help.js';       // 6.0 WP-04 / WP-09                       // 6.0 WP-80: folded groups of switches from the registry
 
@@ -144,6 +149,8 @@ const gallery = {
     return [
       h('h2.section-title', 'Gallery · Ways to look'),
       h('section.card.glass', row('Muses', 'Every person and her photos. Always on.', h('span.muted', 'Always on')), looks.map(switchRow), saveBar()),
+      h('h2.section-title', 'Gallery · Terra globe'),
+      h('section.card.glass', row('Globe look', 'What shows between the photos on the Terra globe: your theme colour, ocean, earth, night or sunset. It applies at once, on every person’s own globe too. Only the colours of the ball change - never a photo.', lookPicker(), 'terralook')),
       h('h2.section-title', phone ? 'Gallery · Live and tools' : 'Gallery · Tools'),
       h('section.card.glass', lives.map(switchRow), tools.map(switchRow), saveBar()),
       h('h2.section-title', 'Gallery · More functions'),
@@ -278,6 +285,8 @@ const security = {
         row('Default auto-lock', autoLock(hs.idleMinutes == null ? 5 : hs.idleMinutes, 0).replace(' (default)', '') + ' of inactivity (folders set to “default”).'),
         row('Lock Windows after 3 wrong passwords', hs.pcLock ? 'On' : 'Off'),
         h('div.row', { style: { marginTop: '12px' } }, h('button.btn', { type: 'button', disabled: !list.length, onclick: () => change(list) }, icon('key'), 'Change'))),
+      h('h2.section-title', 'Velora master password'),
+      masterCard(),
       h('h2.section-title', 'More protection'),
       ...groupsCard(['protect']),
       h('h2.section-title', 'Check and inspect'),
@@ -345,7 +354,8 @@ const about = {
 };
 
 /** The topics in order, for this device. */
-export function topics(phone = isPhone()) { return [look, gallery, galleryFolders, music, songs, device, beam, security, policy, about].filter(t => okHere(t.where, phone)); }
+{ const deviceCards = device.cards; device.cards = phone => { const c = deviceCards(phone); return phone ? [...c, h('h2.section-title', 'Places'), placesCard()] : c; }; }
+export function topics(phone = isPhone()) { return [look, gallery, galleryFolders, people, music, songs, device, beam, network, security, policy, about].filter(t => okHere(t.where, phone)); }
 export const titleOf = (t, phone) => t.titleFor ? t.titleFor(phone) : t.title;
 export const iconOf = (t, phone) => t.iconFor ? t.iconFor(phone) : t.icon;
 

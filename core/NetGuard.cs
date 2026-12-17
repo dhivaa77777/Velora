@@ -81,10 +81,24 @@ namespace SecureFolder
 
         private static bool LooksLikeAddress(string s) { System.Net.IPAddress a; return System.Net.IPAddress.TryParse(s, out a); }
 
-        /// <summary>What the owner / earlier visits added: lower-cased words, DNS suffixes and gateway addresses.</summary>
+        /// <summary>6.8.6: true for the rules the owner can NOT take off in Settings: the installer's words and any ".edu" name.</summary>
+        internal static bool BuiltInHit(params string[] names)
+        {
+            foreach (string name in names)
+            {
+                if (string.IsNullOrWhiteSpace(name)) continue;
+                string n = name.Trim().ToLowerInvariant();
+                foreach (string w in BuiltInWords) if (n.Contains(w)) return true;
+                if (n.EndsWith(".edu") || n.Contains(".edu.") || n.Contains(".edu ") || n == "edu") return true;
+            }
+            return false;
+        }
+
+        /// <summary>What the owner / earlier visits added: lower-cased words, DNS suffixes and gateway addresses (6.8.6: plus the owner's own words from Settings).</summary>
         internal static List<string> Extra()
         {
             List<string> r = new List<string>();
+            try { r.AddRange(Rejector.Words()); } catch (Exception ex) { Program.Trace("rejector words: " + ex.Message); }
             try
             {
                 lock (sync)
@@ -98,6 +112,9 @@ namespace SecureFolder
             catch (Exception ex) { Program.Trace("blocked-networks list unreadable: " + ex.Message); }
             return r;
         }
+
+        /// <summary>How many entries Velora learned by itself (the same network seen under another name). Shown as a number only.</summary>
+        internal static int LearnedCount() { int n = 0; try { lock (sync) if (File.Exists(ListFile)) foreach (string line in File.ReadAllLines(ListFile, Encoding.UTF8)) { string t = line.Trim(); if (t.Length > 0 && !t.StartsWith("#")) n++; } } catch (Exception ex) { Program.Trace("blocked-networks list unreadable: " + ex.Message); } return n; }
 
         private static void Remember(IEnumerable<string> fingerprints)
         {
@@ -133,14 +150,20 @@ namespace SecureFolder
 
             bool byName = NameIsBlocked(profileName, extra) || NameIsBlocked(suffix, extra) || NameIsBlocked(ni.Description, extra) || NameIsBlocked(ni.Name, extra);
             bool byPrint = (suffix.Length > 0 && extra.Contains(suffix)) || gateways.Any(g => extra.Contains(g));
-            if (byName)                                                           // learn: the same network under another name is still this network
+            // 6.8.6: a network the owner blocked in Settings (by what it IS: its name, its router's hardware address, its DNS suffix)
+            bool byOwner = Rejector.HasNetEntries() && Rejector.MatchesNet(profileName, Rejector.GatewayMac(ni), suffix);
+            // what the installer's list or the old learned list caught is still learned from; what only the owner's own Settings words caught is
+            // NOT written into the learned list (so Unblock in Settings really unblocks, and a gateway address like 192.168.1.1 is never learned from a word)
+            List<string> legacy = extra.Where(e => !Rejector.Words().Contains(e)).ToList();
+            bool learnable = NameIsBlocked(profileName, legacy) || NameIsBlocked(suffix, legacy) || NameIsBlocked(ni.Description, legacy) || NameIsBlocked(ni.Name, legacy);
+            if (byName && learnable)                                              // learn: the same network under another name is still this network
             {
                 List<string> learn = new List<string>();
                 if (suffix.Length > 0) learn.Add(suffix);
                 learn.AddRange(gateways);
                 Remember(learn);
             }
-            return byName || byPrint;
+            return byName || byPrint || byOwner;
         }
     }
 }

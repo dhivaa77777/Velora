@@ -73,7 +73,7 @@ namespace SecureFolder
     /// <summary>Panic key + default auto-lock time (apply to all folders).</summary>
     internal sealed class GlobalForm : DialogBase
     {
-        public GlobalForm(IFolderHost host, FolderInfo auth, string openPw) : base("Velora - Panic key & auto-lock")
+        public GlobalForm(IFolderHost host, string authPath, string openPw) : base("Velora - Panic key & auto-lock")      // authPath = "*": openPw is the master password or any folder's Open password
         {
             AddHeader(Glyph.Lock, "Panic key & auto-lock");
             AddText("Panic key: locks every protected folder at once, from anywhere. Current: " + PanicKey.Describe(host.Hotkey), true);
@@ -122,7 +122,7 @@ namespace SecureFolder
             {
                 check();
                 if (status.ForeColor == Theme.Error) { err.Text = "Choose a panic key that is free."; return; }
-                string r = Helper.Try("SETGLOBAL", auth.FolderPath, openPw, Choices.Value(idle).ToString(), spec(), pcl.Checked ? "1" : "0");
+                string r = Helper.Try("SETGLOBAL", authPath, openPw, Choices.Value(idle).ToString(), spec(), pcl.Checked ? "1" : "0");
                 if (r != null) { err.Text = r; return; }
                 host.Refresh();
                 MessageBox.Show(this, "Saved. Panic key: " + PanicKey.Describe(spec()), "Velora", MessageBoxButtons.OK, MessageBoxIcon.Information);

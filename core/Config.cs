@@ -292,6 +292,48 @@ namespace SecureFolder
         public byte[] LogKey;                // seals the activity log entries (tamper evidence)
         public bool PcLock = true;           // lock Windows (like Win+L) on every 3rd wrong attempt in a row
 
+        // ---- 7.0.0: Velora's own MASTER password (for changes to Velora itself; it never opens a folder) ----
+        public Secret Master = new Secret();  // only a salted, stretched check of it - the password itself is never stored; empty = none set
+        public int AppFailures;               // wrong tries in a row at an app-level question (master OR any folder's Open password) - separate from every folder's own count
+        public long AppLockedUntilTicks;      // UTC ticks until which app-level guesses are refused
+        public bool HasMaster { get { return Master.Salt != null && Master.Verifier != null; } }
+        public bool MasterOffered;            // the one-time offer "set a master password?" was shown (answered or skipped): it is never shown again by itself
+
+        public void SetMaster(string password)
+        {
+            Master = new Secret();
+            Master.Salt = Crypto.RandomBytes(Crypto.SaltSize);
+            Master.Iter = Crypto.DefaultIterations;
+            Master.Verifier = Crypto.Slice(Crypto.Derive(password, Master.Salt, Master.Iter), 0, 32);
+        }
+        public void ClearMaster() { Master = new Secret(); }
+        public bool CheckMaster(string password)
+        {
+            if (!HasMaster || string.IsNullOrEmpty(password)) return false;
+            return Crypto.FixedTimeEquals(Crypto.Slice(Crypto.Derive(password, Master.Salt, Master.Iter > 0 ? Master.Iter : Crypto.DefaultIterations), 0, 32), Master.Verifier);
+        }
+
+        /// <summary>Null if an app-level guess is allowed now, otherwise how long to wait (3 wrong in a row = locked for the folder lockout time; every attempt is refused until then).</summary>
+        public string AppGate()
+        {
+            DateTime until = new DateTime(AppLockedUntilTicks, DateTimeKind.Utc);
+            if (until > DateTime.UtcNow) return "Locked out after " + FolderConfig.MaxTries + " wrong passwords. Try again after " + until.ToLocalTime().ToString("t") + ".";
+            if (AppLockedUntilTicks != 0) { AppLockedUntilTicks = 0; AppFailures = 0; }
+            return null;
+        }
+        public string AppFail()
+        {
+            AppFailures++;
+            if (AppFailures >= FolderConfig.MaxTries)
+            {
+                AppLockedUntilTicks = (DateTime.UtcNow + FolderConfig.Lockout).Ticks;
+                return "Wrong. " + FolderConfig.MaxTries + " wrong passwords in a row: Velora's own settings are locked for " + (FolderConfig.Lockout.TotalMinutes >= 59.5 ? "1 hour" : Math.Ceiling(FolderConfig.Lockout.TotalSeconds) + " s") + ". Your folders' own passwords are not affected.";
+            }
+            int left = FolderConfig.MaxTries - AppFailures;
+            return "Wrong. " + left + " attempt" + (left == 1 ? "" : "s") + " left before Velora's own settings are locked.";
+        }
+        public void AppSuccess() { AppFailures = 0; AppLockedUntilTicks = 0; }
+
         public static string AppDir
         {
             get
@@ -317,6 +359,9 @@ namespace SecureFolder
             sb.Append("idle=").Append(IdleMinutes).Append('\n');
             sb.Append("hotkey=").Append(Hotkey).Append('\n');
             sb.Append("pclock=").Append(PcLock ? 1 : 0).Append('\n');
+            if (MasterOffered) sb.Append("master.offered=1\n");
+            if (HasMaster) { Put(sb, "master.salt", Master.Salt); Put(sb, "master.ver", Master.Verifier); sb.Append("master.iter=").Append(Master.Iter).Append('\n'); }
+            if (AppFailures != 0 || AppLockedUntilTicks != 0) sb.Append("app.fail=").Append(AppFailures).Append('\n').Append("app.until=").Append(AppLockedUntilTicks).Append('\n');
             Put(sb, "logkey", LogKey);
             for (int i = 0; i < Folders.Count; i++)
             {
@@ -381,6 +426,12 @@ namespace SecureFolder
             string pl;
             if (kv.TryGetValue("pclock", out pl)) c.PcLock = pl == "1";
             c.LogKey = Opt(kv, "logkey");
+            c.Master.Salt = Opt(kv, "master.salt"); c.Master.Verifier = Opt(kv, "master.ver");
+            string mv;
+            if (kv.TryGetValue("master.iter", out mv)) int.TryParse(mv, out c.Master.Iter);
+            c.MasterOffered = kv.TryGetValue("master.offered", out mv) && mv == "1";
+            if (kv.TryGetValue("app.fail", out mv)) int.TryParse(mv, out c.AppFailures);
+            if (kv.TryGetValue("app.until", out mv)) long.TryParse(mv, out c.AppLockedUntilTicks);
             for (int i = 0; kv.ContainsKey("f" + i + ".path"); i++)
             {
                 string p = "f" + i + ".";

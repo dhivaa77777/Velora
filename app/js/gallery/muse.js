@@ -12,6 +12,8 @@ import { addPhotos, dropInto } from './saveadd.js';
 import { peekable, pinchGrid } from './touch.js';
 import { setDensity, densityNow } from '../core/effects.js';
 import { chip as birthdayChip, card as birthdayCard } from './birthday.js';
+import { ensure as ensurePeople } from './people.js';
+import { peopleCard } from './peoplecard.js';
 
 const phone = () => matchMedia('(max-width: 760px)').matches;
 function tierForSize(size) {
@@ -53,9 +55,11 @@ export function page(root, name, ctx) {
   const stack = h('div.m-stack', ps.slice(0, 3).map((p, i) => h('div.m-card', { style: { '--i': i } }, img('m', p, '', true))));
 
   // 6.2: a birthday for this muse (kept on this device): a button here, and a special card on her page that day
-  const bdChip = h('span'), bdHost = h('div.bh-host');
+  const bdChip = h('span'), bdHost = h('div.bh-host'), detHost = h('div.pi-host');           // 7.0.0: detHost = the details card (People info)
   const drawBd = () => {
-    bdChip.replaceChildren(birthdayChip(m.name, drawBd));
+    const bc = birthdayChip(m.name, drawBd);
+    bdChip.replaceChildren(...(bc ? [bc] : []));
+    detHost.replaceChildren(...(peopleCard(m.name) ? [peopleCard(m.name)] : []));
     const c = birthdayCard(m.name, ps, (list, i) => ctx.open(list, i));
     bdHost.replaceChildren(...(c ? [c] : []));
   };
@@ -67,17 +71,18 @@ export function page(root, name, ctx) {
         h('div.row', { style: { marginTop: '18px' } },
           h('a.btn.primary', { href: '#/gallery/reel/' + ref(m.name) }, icon('playFill'), 'Play slideshow'),
           h('a.btn', { href: '#/gallery/deck/' + ref(m.name) }, icon('layers'), 'Swipe deck'),
+          !isSheet(m) ? h('a.btn', { href: '#/gallery/terra/' + ref(m.name), title: display(m.name) + ' as a globe you can turn', 'data-terra-link': '' }, icon('globe'), 'Terra') : null,
           viewOn('book') && !isSheet(m) ? h('a.btn', { href: '#/gallery/book/' + ref(m.name), title: 'A photo book of ' + display(m.name) + ', in random order' }, icon('book'), 'Memory book') : null,
           h('button.btn', { type: 'button', onclick: e => { burst(e); reshuffle(); } }, icon('dice'), 'Shuffle'),
           h('button.btn', { type: 'button', onclick: () => { const l = filtered(); if (l.length) ctx.open(l, Math.floor(Math.random() * l.length)); } }, icon('sparkle'), 'Random photo'),
           S.lib.canAdd ? h('button.btn', { type: 'button', onclick: () => picker.click(), title: 'Add photos to this muse' }, icon('plus'), 'Add photos') : null,
           featOn('birthday') && !isSheet(m) ? bdChip : null),
         order.length > 1 ? h('div.nb', h('a', { href: '#/gallery/muse/' + ref(prev.name) }, '‹ ' + display(prev.name)), h('span.muted', '·'), h('a', { href: '#/gallery/muse/' + ref(next.name) }, display(next.name) + ' ›')) : null)),
-    bdHost,
+    bdHost, detHost,
     h('div.bar-tools', h('h2', 'All photos'), seg1, seg2, info),
     gal, sentinel, picker);
 
-  if (featOn('birthday') && !isSheet(m)) drawBd();
+  ensurePeople().then(() => { if (root.isConnected) drawBd(); });                    // 7.0.0: the table (birthday, details) comes from the laptop, then the birthday button and the cards are drawn
   const parallax = () => stack.style.setProperty('--py', Math.min(120, scrollY * .25) + 'px');
   addEventListener('scroll', parallax, { passive: true });
   const stopDrop = dropInto(m);

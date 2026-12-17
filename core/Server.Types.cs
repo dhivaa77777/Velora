@@ -59,14 +59,24 @@ namespace SecureFolder
         /// <summary>The answer: allowed, refused, cancelled or error. Only the first call counts.</summary>
         public void Finish(string newState, string msg) { Finish(newState, msg, null); }
 
+        /// <summary>6.8 (Beam queue): when and in which order the answer was given (a counter, so two answers in the same instant keep their order).</summary>
+        public DateTime Answered = DateTime.MinValue;
+        public long AnswerSeq;
+        private static long answerCounter;
+        /// <summary>6.8: called (once, outside the lock) right after the answer is given; Beam uses it to take its place in the queue at the moment of the owner's Yes.</summary>
+        public Action OnAnswered;
+
         public void Finish(string newState, string msg, string data)
         {
             lock (this)
             {
                 if (state != "waiting") return;
                 state = newState; message = msg ?? ""; Data = data;
+                Answered = DateTime.UtcNow; AnswerSeq = Interlocked.Increment(ref answerCounter);
             }
             done.Set();
+            Action cb = OnAnswered;
+            if (cb != null) { try { cb(); } catch (Exception dx) { Diag.Note("Prompt", dx); } }
         }
         public bool Wait(int ms) { return done.WaitOne(ms); }
     }

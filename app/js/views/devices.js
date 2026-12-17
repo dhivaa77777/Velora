@@ -12,6 +12,12 @@ import { featOn } from '../core/features.js';
 import * as Beam from '../core/beam.js';
 
 export const live = true;
+/* 6.8.12: the laptop has TWO doors now (the phone hotspot way and the home Wi-Fi way); a phone may be known at both */
+const doorCount = p => (p.addresses || []).length + ((p.nets || []).some(n => n.home) ? 1 : 0);
+const homeNet = p => (p.nets || []).find(n => n.home) || null;
+const WHERE = { hotspot: 'Phone hotspot', home: 'Home Wi-Fi' };
+let sameAs = '';                       // 6.8.12: on the home Wi-Fi: the phone that is already paired another way (it then keeps ONE entry in the list)
+let netChoice = '';                    // 6.7: with two private networks (a Wi-Fi card and a dongle), the address the next phone is paired on ('' = the first)
 let pairing = null;                    // { url, number, address, before, reconnect, timer } while a QR code is shown
 let autoFor = null;                    // the address set the Reconnect code was already shown for (it is shown by itself once per new address)
 
@@ -34,15 +40,17 @@ export function render() {
     !p ? h('section.card', h('p.muted', 'Phone access is not available right now.')) : [
       h('section.card',
         h('div.setting', h('div.what', h('b', 'Let paired phones connect'),
-          h('span', p.enabled ? (p.addresses.length ? 'On - listening on ' + p.addresses.join(', ') + ' (private networks only, encrypted).' : 'On - waiting: ' + (p.why || 'no private network yet') + '.') : 'Off - no phone can reach Velora.')),
+          h('span', p.enabled ? (doorCount(p) ? 'On - ' + [p.addresses.length ? 'the hotspot door listens on ' + p.addresses.join(', ') : '', homeNet(p) ? 'the home Wi-Fi door listens on ' + homeNet(p).address : ''].filter(Boolean).join(' and ') + ' (private networks only, encrypted).' : 'On - waiting: ' + (p.why || 'no private network yet') + '.') : 'Off - no phone can reach Velora.')),
           h('button.toggle', { type: 'button', role: 'switch', 'aria-checked': String(p.enabled), 'aria-label': 'Let paired phones connect', onclick: () => enable(!p.enabled) })),
         p.phones.length ? p.phones.map(d => h('div.phone-block',
-          h('div.device', icon('phone'), h('div', { style: { flex: 1 } }, h('b', d.name), h('div.muted.small', 'Added ' + ago(d.added) + ' · last seen ' + ago(d.seen))),
+          h('div.device', icon('phone'), h('div', { style: { flex: 1 } }, h('b', d.name), h('div.muted.small', 'Added ' + ago(d.added) + ' · last seen ' + ago(d.seen)),
+            (d.places || []).length ? h('div.small', { 'data-phone-places': d.id }, (d.places || []).map(x => h('span.pl-door', WHERE[x] || x)), d.via ? 'last used: ' + (WHERE[d.via] || d.via) : '', d.wifi && d.wifi.band ? ' · laptop Wi-Fi ' + Beam.bandText(d.wifi) : '') : null,
+            h('div.muted.small', 'Local link - uses no internet data.')),
             h('button.btn.sm.ghost', { type: 'button', onclick: () => removePhone(d) }, icon('trash'), 'Remove')),
           h('div.setting', h('div.what', h('b', 'Type folder passwords on this phone'),
             h('span', d.typing ? 'On - this phone can type folder passwords itself.' : 'Off - folders are opened with the password on this PC.')),
             h('button.toggle', { type: 'button', role: 'switch', 'aria-checked': String(!!d.typing), 'aria-label': 'Type folder passwords on ' + d.name, 'data-typing': d.id, onclick: () => typing(d, !d.typing) })))) : null,
-        h('div.row', { style: { marginTop: '16px' } }, h('button.btn' + (p.phones.length ? '' : '.primary'), { type: 'button', disabled: !p.enabled || !p.addresses.length, title: p.enabled && !p.addresses.length ? 'Connect this PC to your phone’s hotspot (network set to Private) first' : null, onclick: startPair }, icon('plus'), 'Add a phone'))),
+        h('div.row', { style: { marginTop: '16px' } }, netPicker(p), samePicker(p), h('button.btn' + (p.phones.length ? '' : '.primary'), { type: 'button', disabled: !p.enabled || !doorCount(p), title: p.enabled && !doorCount(p) ? 'Connect this PC to your phone’s hotspot (network set to Private) first, or turn on the home Wi-Fi way (Settings > Network)' : null, onclick: startPair }, icon('plus'), 'Add a phone'))),
       featOn('preflight') ? preflightCard(p) : null,
       linkCard(),
       // 4.5.3: Windows calls the hotspot Public, so the phone door is closed on it: one press (or "always", by the hotspot's name) fixes it
@@ -56,9 +64,9 @@ export function render() {
         h('div.setting', h('div.what', h('b', 'Trusted hotspots'), h('span', 'Velora marks these Private by itself whenever they appear: ' + p.trusted.map(t => '“' + t + '”').join(', ') + '. It never does this for a college network.'))),
         p.trusted.map(t => h('div.device', icon('phone'), h('div', { style: { flex: 1 } }, h('b', t)),
           h('button.btn.sm.ghost', { type: 'button', 'data-untrust': t, onclick: () => untrust(t) }, icon('trash'), 'Stop trusting')))) : null,
-      !pairing && p.reconnect && p.enabled && p.addresses.length ? h('section.card.reconnect', { style: { marginTop: '16px' } },
+      !pairing && p.reconnect && p.enabled && doorCount(p) ? h('section.card.reconnect', { style: { marginTop: '16px' } },
         h('div.device', icon('phone'), h('div', { style: { flex: 1 } }, h('b', 'Your phone may not find this laptop'),
-          h('div.muted.small', 'The hotspot gave this laptop a new address (' + p.addresses[0] + '), so the Velora app on the phone is looking in the wrong place. Scan one code and it is connected again.')),
+          h('div.muted.small', 'This laptop has a new address (' + (p.addresses[0] || (homeNet(p) || {}).address) + '), so the Velora app on the phone is looking in the wrong place. Scan one code and it is connected again.')),
           h('button.btn.primary.sm', { type: 'button', onclick: () => startPair(true) }, 'Show the Reconnect code'))) : null,
       p.phones.length > 1 ? h('section.card', { style: { marginTop: '16px' } }, h('div.setting', h('div.what', h('b', 'Sign out all phones'), h('span', 'Every phone must be paired again. Use it if a phone is lost. Nothing on the phones or the laptop is deleted.')),
         h('button.btn.sm.ghost', { type: 'button', 'data-signout-all': '1', onclick: removeAllPhones }, icon('trash'), 'Sign out all'))) : null,
@@ -78,7 +86,7 @@ export function preflight(p) {
   const rows = [];
   rows.push([p.enabled ? 'ok' : 'bad', 'Phone access', p.enabled ? 'On.' : 'Off - switch “Let paired phones connect” on.']);
   const pub = (p.publicNets || []).length;
-  rows.push([p.addresses.length ? 'ok' : 'bad', 'Laptop address', p.addresses.length ? 'The laptop is reachable at ' + p.addresses[0] + '.' : (pub ? 'Windows calls the hotspot “' + p.publicNets[0] + '” a Public network, so the door is closed on it. Make it Private below.' : 'No private network found: ' + (p.why || 'connect this laptop to your phone’s hotspot') + '.')]);
+  rows.push([doorCount(p) ? 'ok' : 'bad', 'Laptop address', doorCount(p) ? 'The laptop is reachable at ' + (p.addresses[0] || (homeNet(p) || {}).address) + '.' : (pub ? 'Windows calls the hotspot “' + p.publicNets[0] + '” a Public network, so the door is closed on it. Make it Private below.' : 'No private network found: ' + (p.why || 'connect this laptop to your phone’s hotspot') + '.')]);
   rows.push([p.phones.length ? 'ok' : 'warn', 'Paired phone', p.phones.length ? p.phones.length + (p.phones.length === 1 ? ' phone is' : ' phones are') + ' paired.' : 'No phone is paired yet: press “Pair a phone”.']);
   rows.push([p.reconnect ? 'warn' : 'ok', 'Phone knows this address', p.reconnect ? 'No paired phone has reached the laptop’s present address yet. The Reconnect code fixes it.' : 'A paired phone has reached this address (or none is paired yet).']);
   rows.push([(p.shared || []).length ? 'ok' : 'warn', 'Folders shown on phones', (p.shared || []).length ? (p.shared || []).length + (p.shared.length === 1 ? ' folder is' : ' folders are') + ' shown.' : 'No folder is switched on for phones, so a phone would see nothing.']);
@@ -129,7 +137,7 @@ function pairCard(p) {
   const paired = p.phones.length > pairing.before || (pairing.ids && p.phones.some(d => !pairing.ids.includes(d.id)));
   const re = pairing.reconnect;
   const steps = [
-    [p.addresses.length > 0, 'The laptop is on a private network (your phone’s hotspot is ideal)'],
+    [doorCount(p) > 0, pairing.home ? 'The home Wi-Fi door is open on a network you marked as your home' : 'The laptop is on a private network (your phone’s hotspot is ideal)'],
     [true, 'Scan this code with the phone’s camera and open the link'],
     [paired, re ? 'Check the number matches, then choose Yes on the laptop (a phone with the same name is replaced, not added twice)' : 'Check the number matches, then choose Yes on the laptop'],
     [paired, 'On the phone: “Make Velora an app” on its Home - trust the certificate once, then Install' + (re ? ' (and remove the old Velora icon)' : '')]
@@ -147,11 +155,32 @@ async function enable(on) {
   catch (e) { toast(e.message, true); }
 }
 
+/** Two private networks at once (say a Wi-Fi card on one phone's hotspot and a dongle on another's): choose the one the phone is on. Nothing when there is one. */
+function samePicker(p) {
+  const hn = homeNet(p);
+  if (!hn || netChoice !== hn.address || !p.phones.length) return null;
+  return h('label.small', { style: { display: 'inline-flex', gap: '8px', alignItems: 'center', marginRight: '12px' } }, 'This is',
+    h('select', { 'aria-label': 'Is this phone already paired another way', 'data-same-as': '1', onchange: e => { sameAs = e.target.value; } },
+      h('option', { value: '' }, 'a new phone'), p.phones.map(d => h('option', { value: d.id, selected: d.id === sameAs || null }, 'the same phone as ' + d.name))));
+}
+function netPicker(p) {
+  const nets = (p.nets || []).filter(n => n && n.address);
+  if (nets.length < 2) return null;
+  if (!nets.some(n => n.address === netChoice)) netChoice = nets[0].address;
+  return h('label.small', { style: { display: 'inline-flex', gap: '8px', alignItems: 'center', marginRight: '12px' } }, 'Phone is on',
+    h('select', { 'aria-label': 'Which network the phone is on', 'data-nets': '1', onchange: e => { netChoice = e.target.value; } },
+      nets.map(n => h('option', { value: n.address, selected: n.address === netChoice || null }, (n.name || 'Network') + ' (' + n.address + ')'))));
+}
+
 async function startPair(reconnect) {
   try {
-    const r = await post('/api/v1/phone/pair', reconnect === true ? { reconnect: '1' } : null);
+    const q = {}; if (reconnect === true) q.reconnect = '1'; if (netChoice && state.phone && (state.phone.nets || []).length > 1) q.address = netChoice;
+    const hn = state.phone ? homeNet(state.phone) : null, onHome = !!hn && (((state.phone.nets || []).length > 1 && netChoice === hn.address) || (state.phone.addresses || []).length === 0);
+    if (onHome && sameAs && reconnect !== true) q.as = sameAs;
+    if (onHome && reconnect === true && state.phone.phones.length === 1) q.as = state.phone.phones[0].id;
+    const r = await post('/api/v1/phone/pair', Object.keys(q).length ? q : null);
     stopPair();
-    pairing = { url: r.url, number: r.number, address: r.address, name: r.name || '', before: state.phone ? state.phone.phones.length : 0, reconnect: reconnect === true,
+    pairing = { url: r.url, number: r.number, address: r.address, home: !!(state.phone && homeNet(state.phone) && r.address === homeNet(state.phone).address), name: r.name || '', before: state.phone ? state.phone.phones.length : 0, reconnect: reconnect === true,
       ids: state.phone ? state.phone.phones.map(d => d.id) : [] };
     pairing.timer = setInterval(refresh, 2000);            // the checklist follows the pairing as it happens
     pairing.stop = setTimeout(stopPair, 5 * 60000);
@@ -198,3 +227,4 @@ function linkCard() {
   }).catch(() => { });
   return box;
 }
+

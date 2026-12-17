@@ -11,6 +11,23 @@ namespace VeloraDev
 {
     public static class Dev
     {
+
+        /// <summary>6.8.11: the phone-hotspot way as the dev server shows it (the dev server's own test door is not a PhoneServer): awake until the Conductor rests it.</summary>
+        private sealed class DevWay : ILink
+        {
+            private readonly string id, label; private volatile bool resting;
+            public DevWay(string id, string label) { this.id = id; this.label = label; }
+            public string Id { get { return id; } }
+            public string Label { get { return label; } }
+            public bool Enabled { get { return true; } }
+            public bool NetworkPresent { get { return true; } }
+            public bool Busy { get { return false; } }
+            public LinkState State { get { return resting ? LinkState.Resting : LinkState.Active; } }
+            public void Wake() { resting = false; }
+            public string Rest() { resting = true; return null; }
+            public void EndLive() { }
+            public void Refresh() { }
+        }
         sealed class F { public string Id, Name, State; public bool Hard, Enc, Hide, Rec; public int Auto = -1, Wrong; public long Last, Out, Tamper; }
 
         sealed class Host : IVeloraHost, IGalleryFolders
@@ -105,6 +122,9 @@ namespace VeloraDev
                         MountSample(f);
                     }
                     if (p.Kind == "beam-inbox" || p.Kind == "beam-pick") { BeamAnswer(p); Server.Changed(); return; }   // 6.3 Beam
+                    if (p.Kind == "home-mark") { string why = HomeJudge.MarkNow(p.Info ?? "", null); p.Finish(why == null ? "allowed" : "error", why ?? ""); Server.Changed(); return; }   // 6.8.10: stands in for the Yes window
+                    if (p.Kind == "master") { p.Finish("allowed", ""); Server.Changed(); return; }                // 7.0.0: stands in for the native master-password windows (nothing real is asked or set in the dev server)
+                    if (p.Kind == "rejector-unblock") { bool gone = Rejector.Remove(p.Info ?? ""); p.Finish(gone ? "allowed" : "error", gone ? "" : "That entry is not on the list any more."); Server.Changed(); return; }   // 6.8.6: stands in for the Open-password window
                     string data = p.Kind == "activity" ? Activity(f) : null;
                     p.Finish("allowed", "", data);
                     Server.Changed();
@@ -240,6 +260,18 @@ namespace VeloraDev
             string sample = SampleGallery();
             // 5.1.1: the gallery-folder choices of the dev server live in a throwaway file (never the real %LOCALAPPDATA%\Velora\gallery.dat)
             GalleryChoice.FileOverride = Path.Combine(Path.GetTempPath(), "velora-dev-gallery-choice.dat");
+            // 6.8.6: the Wi-Fi rejector's list of the dev server lives in a throwaway file too (never the real %LOCALAPPDATA%\Velora\rejector.txt)
+            Rejector.UseFile(Path.Combine(Path.GetTempPath(), "velora-dev-rejector.txt"));
+            try { File.Delete(Path.Combine(Path.GetTempPath(), "velora-dev-rejector.txt")); } catch { }
+            // 6.8.10: the home-network judge of the dev server: its list is a throwaway file in %TEMP% and the networks it "sees" are three made-up ones
+            // (a good home Wi-Fi, an open cafe Wi-Fi, a network Windows calls Public) - never this PC's real networks, never the real home-networks.txt
+            string devHome = Path.Combine(Path.GetTempPath(), "velora-dev-home.txt");
+            try { File.Delete(devHome); } catch { }
+            HomeJudge.UseFile(devHome);
+            HomeJudge.UseFacts(() => new List<HomeFacts> {
+                new HomeFacts { Name = "Dev Home Wifi", Kind = "wifi", Auth = "wpa2-personal", Category = "private", Mac = "aabbccddee01", Address = "192.168.1.20", Prefix = 24, InterfaceId = "dev-if-1" },
+                new HomeFacts { Name = "Dev Cafe Open", Kind = "wifi", Auth = "open", Category = "private", Mac = "0a0b0c0d0e0f", Address = "10.5.5.5", Prefix = 24, InterfaceId = "dev-if-2" },
+                new HomeFacts { Name = "Dev Public Wifi", Kind = "wifi", Auth = "wpa2-personal", Category = "public", Mac = "0102030405aa", Address = "172.20.1.9", Prefix = 24, InterfaceId = "dev-if-3" } });
             try { File.Delete(GalleryChoice.FileOverride); } catch { }
             string[] karina = Directory.GetFiles(Path.Combine(sample, "Karina"), "*.jpg"), winter = Directory.GetFiles(Path.Combine(sample, "Winter"), "*.jpg");
             Array.Sort(karina); Array.Sort(winter);
@@ -267,8 +299,23 @@ namespace VeloraDev
             PhoneAccess phone = new PhoneAccess(Path.Combine(Path.GetTempPath(), "velora-dev-phone"));
             phone.Enabled = true;
             Action renewPair = null;                                       // a pairing code works once (as on a real phone): a fresh one after each pairing
+            phone.ConfirmRekey = (name, number) => { Console.WriteLine("  [native window] allow a NEW KEY for a phone (" + number + ")"); return true; };      // 6.8.9: stands in for the laptop's Yes window
             phone.Confirm = (name, number) => { Console.WriteLine("  [native window] allow phone " + name + " (" + number + ")"); ThreadPool.QueueUserWorkItem(_ => { Thread.Sleep(400); if (renewPair != null) renewPair(); }); return true; };
             s.Phone = phone;
+            // 6.8.11: the HOME Wi-Fi way of the dev server. Its switch and the Conductor's mode are throwaway files in %TEMP% (never the real ones). The home engine
+            // sees the three made-up networks above; it "listens" only on loopback (127.0.0.2, a test port) and never asks the helper for a firewall rule.
+            string devDoor = Path.Combine(Path.GetTempPath(), "velora-dev-home-door.txt"), devCond = Path.Combine(Path.GetTempPath(), "velora-dev-conductor.txt");
+            try { File.Delete(devDoor); File.Delete(devCond); } catch { }
+            HomeDoor.UseFile(devDoor); Conductor.UseFile(devCond);
+            HomeEngine homeEngine = new HomeEngine(phone, () => s) { BindMap = a => "127.0.0.2", AllowRemote = ip => true, PortOverride = port + 7 };
+            homeEngine.FirewallOn = (cidr, p) => null; homeEngine.FirewallOff = () => null;
+            Conductor conductor = new Conductor();
+            conductor.SetHotspot(new DevWay("hotspot", "Phone hotspot"));
+            conductor.SetHome(new HomeLink(homeEngine, () => false));
+            s.HomeDoorEngine = homeEngine; s.WayConductor = conductor;
+            Action wake = () => { try { homeEngine.Refresh(); conductor.Tick(DateTime.UtcNow); homeEngine.Refresh(); } catch (Exception ex) { Console.WriteLine("home door: " + ex.Message); } };
+            s.WaysChanged = () => ThreadPool.QueueUserWorkItem(_ => wake());
+            new Thread(() => { while (true) { Thread.Sleep(2000); wake(); } }) { IsBackground = true }.Start();
             int phonePort = port + 6;
             // VELORA_DEV_LAN=1 (tools/virtual-phone.mjs): act as if this PC were on a private hotspot, so the laptop's
             // Devices page offers "Add a phone" and shows a real QR code that points at this test door.

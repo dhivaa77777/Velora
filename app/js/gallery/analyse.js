@@ -67,6 +67,23 @@ export function gridDistance(a, b, mask) {
   return n ? s / n : 1e9;
 }
 
+/** 6.6 (Sketch search): how well a photo fits a sketch, 0 (nothing alike) to 100 (the same colours in every painted place).
+    The average miss over the painted cells is not enough - a photo that is perfect in half the cells and far off in the rest would still
+    look "half alike". So the worst quarter of the painted cells counts too (35 %). Real matches land at 50-95; a photo that merely
+    has some colour in common (a grey one against a blue sketch) sits at 30 or less. Pure; tests/ui/tools.mjs checks it. */
+export function sketchFit(a, b, mask) {
+  const d = [];
+  for (let c = 0; c < G * G; c++) {
+    if (mask && !mask[c]) continue;
+    const dr = a[c * 3] - b[c * 3], dg = a[c * 3 + 1] - b[c * 3 + 1], db = a[c * 3 + 2] - b[c * 3 + 2];
+    d.push(Math.sqrt(.30 * dr * dr + .59 * dg * dg + .11 * db * db));
+  }
+  if (!d.length) return 0;
+  d.sort((x, y) => y - x);
+  const mean = d.reduce((s, v) => s + v, 0) / d.length, k = Math.max(1, Math.ceil(d.length / 4)), worst = d.slice(0, k).reduce((s, v) => s + v, 0) / k;
+  return Math.max(0, Math.min(100, Math.round(100 - 1.25 * (0.65 * mean + 0.35 * worst))));
+}
+
 /** The numbers of one photo (null when it cannot be read). Cached in memory. */
 export async function measure(p, signal) {
   if (!p || isSheet(p)) return null;

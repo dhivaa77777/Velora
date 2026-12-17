@@ -14,7 +14,8 @@ export async function beamTests(test, ok, BASE, signedIn) {
   const work = join(tmpdir(), 'velora-beam-ui'), downloads = join(work, 'downloads'), inbox = join(tmpdir(), 'velora-dev-beam-inbox');
   rmSync(work, { recursive: true, force: true }); mkdirSync(downloads, { recursive: true });
   rmSync(inbox, { recursive: true, force: true });                         // a clean Inbox (a rerun against the same dev server starts from nothing)
-  const files = { big: join(work, 'big movie.bin'), note: join(work, 'note.txt'), exe: join(work, 'setup.exe') };
+  const files = { big: join(work, 'big movie.bin'), note: join(work, 'note.txt'), exe: join(work, 'setup.exe'), long: join(work, 'long clip.bin') };
+  writeFileSync(files.long, randomBytes(40 * 1024 * 1024 + 7));            // 6.8: about 10 s at Very gentle (4 MB/s): long enough to see the queue
   writeFileSync(files.big, randomBytes(24 * 1024 * 1024 + 123)); writeFileSync(files.note, 'hello from the phone\n'.repeat(50)); writeFileSync(files.exe, randomBytes(2048));
   let lap, p;
   const until = async (fn, ms = 20000, step = 250) => { const t0 = Date.now(); for (;;) { let v; try { v = await fn(); } catch { v = false; } if (v) return v; if (Date.now() - t0 > ms) return false; await sleep(step); } };
@@ -112,7 +113,8 @@ export async function beamTests(test, ok, BASE, signedIn) {
     await p.eval(`location.hash = '#/beam'`);
     ok(await until(() => p.eval(`!!document.querySelector('[data-act="resume"]')`), 8000), 'a Continue button');
     await p.eval(`document.querySelector('[data-act="resume"]').click()`);
-    ok(await until(() => p.eval(`!!document.querySelector('.bm-state[data-state="done"]')`), 60000), 'the transfer finishes');
+    ok(await until(() => p.eval(`!!document.querySelector('.bm-finished .bm-donerow')`), 60000), 'the transfer finishes and moves to the Finished list');
+    ok(await p.eval(`!document.querySelector('.bm-card') && /Finished/.test(document.querySelector('.bm-finished h2').textContent) && /big movie/.test(document.querySelector('.bm-finished').innerText)`), 'it left the live list, no card with Continue is left, and the Finished row names the file');
     // the files in the Inbox are exact; the program is held aside
     ok(sha(join(inbox, 'big movie.bin')) === sha(files.big), 'the 24 MB file is byte for byte the same');
     ok(sha(join(inbox, 'note.txt')) === sha(files.note), 'the small file too');
@@ -135,6 +137,19 @@ export async function beamTests(test, ok, BASE, signedIn) {
     ok(await until(() => existsSync(join(inbox, 'setup.exe')), 8000), 'released: the program is in the Inbox now');
     ok(await until(() => lap.eval(`document.querySelectorAll('.bm-histrow').length >= 3`), 8000), 'the history lists the three files');
     ok(await lap.eval(`/big movie\\.bin/.test(document.querySelector('.bm-history').innerText)`), 'with their names (this list stays on the laptop)');
+  });
+
+  await test('Beam 6.5: the laptop page takes dropped files - the zone, the page-wide veil, and a clear answer outside the Velora window', async () => {
+    await lap.go(BASE + '/#/beam', 1200);
+    ok(await lap.eval(`!!document.querySelector('.bm-drop') && /Drop files here/.test(document.querySelector('.bm-drop').innerText)`), 'a drop zone is there');
+    ok(await lap.eval(`document.querySelector('.bm-drop').getAttribute('role') === 'button' && document.querySelector('.bm-drop').tabIndex === 0`), 'and it works from the keyboard too');
+    const dt = `(() => { const d = new DataTransfer(); d.items.add(new File(['x'], 'dropped.txt')); return d; })()`;
+    await lap.eval(`(() => { const p = document.querySelector('.bm-page'); p.dispatchEvent(new DragEvent('dragenter', { dataTransfer: ${dt}, bubbles: true, cancelable: true })); })()`);
+    ok(await lap.eval(`document.querySelector('.bm-page').classList.contains('bm-dragging') && getComputedStyle(document.querySelector('.bm-dropveil')).display !== 'none'`), 'dragging a file over the page shows the "Drop to send" veil');
+    await lap.eval(`document.querySelector('.bm-page').dispatchEvent(new DragEvent('drop', { dataTransfer: ${dt}, bubbles: true, cancelable: true }))`);
+    ok(await lap.eval(`!document.querySelector('.bm-page').classList.contains('bm-dragging')`), 'the veil goes away on the drop');
+    ok(await until(() => lap.eval(`/Dropping works in the Velora window/.test(document.body.innerText)`), 4000), 'outside the Velora window the page says so and points to Choose files');
+    ok(await lap.eval(`!document.querySelector('.bm-card')`), 'nothing was offered by a page that cannot read real paths');
   });
 
   await test('Beam: the same file again - Skip it or Keep both; nothing is ever overwritten', async () => {
@@ -163,7 +178,47 @@ export async function beamTests(test, ok, BASE, signedIn) {
     const got = join(downloads, 'hello from the laptop.bin');
     ok(await until(() => existsSync(got) && statSync(got).size === 3 * 1024 * 1024 + 17, 30000), 'the file arrived in Downloads with the right size');
     ok(sha(got) === sha(join(tmpdir(), 'velora-dev-beam-send', 'hello from the laptop.bin')), 'byte for byte');
-    ok(await until(() => p.eval(`!!document.querySelector('.bm-state[data-state="done"]')`), 20000), 'counted as done once every byte went out');
+    ok(await until(() => p.eval(`!!document.querySelector('.bm-finished .bm-donerow') && !document.querySelector('.bm-card')`), 20000), 'counted as done once every byte went out: it moved to Finished, nothing says Continue');
+    ok(await p.eval(`/hello from the laptop/.test(document.querySelector('.bm-finished').innerText) && /Received from the laptop/.test(document.querySelector('.bm-finished').innerText)`), 'the Finished row says what and from where: ' + await text(p, '.bm-finished'));
+    await lap.go(BASE + '/#/beam', 1500);
+    ok(await until(() => lap.eval(`!document.querySelector('.bm-card') && /Sent to/.test((document.querySelector('.bm-history') || {}).innerText || '')`), 10000), 'on the laptop the finished offer is in the History ("Sent to ..."), not a card');
+  });
+
+  await test('Beam 6.8: one transfer at a time - an upload moves, the laptop\'s offer WAITS its turn on both screens, then starts by itself and arrives exact', async () => {
+    const got = join(downloads, 'hello from the laptop.bin');
+    rmSync(got, { force: true });
+    await p.eval(`location.hash = '#/beam'`);
+    await lap.go(BASE + '/#/beam', 1200);
+    ok(await until(() => p.eval(`!!document.querySelector('.bm-send')`)), 'the phone page is ready');
+    await pick(p, 'input[type=file][aria-label^="Choose files to send"]', [files.long]);
+    ok(await until(() => p.eval(`!!document.querySelector('.bm-state[data-state="running"]')`), 25000), 'the upload moves');
+    await lap.eval(`document.querySelector('.bm-send').click()`);            // the laptop offers a file (the dev host picks one)
+    ok(await until(() => p.eval(`!!document.querySelector('[data-act="accept"]')`), 20000), 'the phone sees the laptop\'s offer');
+    await p.eval(`document.querySelector('[data-act="accept"]').click()`);
+    ok(await until(() => p.eval(`!!document.querySelector('.bm-state[data-state="queued"]')`), 10000), 'after Accept the download is QUEUED, not started');
+    const ptxt = await p.eval(`document.querySelector('.bm-state[data-state="queued"]').textContent`);
+    ok(/Waiting for your turn/.test(ptxt) && /after/.test(ptxt), 'the phone says whose turn it waits for: ' + ptxt);
+    ok(await until(() => lap.eval(`!!document.querySelector('.bm-state[data-state="queued"]') && /Waiting - starts after/.test(document.querySelector('.bm-state[data-state="queued"]').textContent)`), 10000), 'the laptop card says "Waiting - starts after ..."');
+    ok(await lap.eval(`!document.querySelector('.bm-line').hidden && /Moving now/.test(document.querySelector('.bm-line').innerText)`), 'the laptop shows the line (who moves now, who is next)');
+    const s1 = await status(lap);
+    ok(s1.one === true && s1.batches.filter(b => b.state === 'running').length === 1 && s1.batches.filter(b => b.state === 'queued').length === 1, 'the laptop counts exactly one running and one queued');
+    ok(!existsSync(got), 'nothing of the waiting file has reached the phone yet');
+    ok(await until(() => existsSync(got) && statSync(got).size === 3 * 1024 * 1024 + 17, 40000), 'when the upload ended, the download started by itself and arrived complete');
+    ok(sha(join(inbox, 'long clip.bin')) === sha(files.long), 'the 40 MB upload is exact in the Inbox');
+    ok(sha(got) === sha(join(tmpdir(), 'velora-dev-beam-send', 'hello from the laptop.bin')), 'and the download is byte for byte exact');
+    ok(await until(() => p.eval(`!document.querySelector('.bm-card')`), 20000), 'nothing is left waiting on the phone');
+  });
+
+  await test('Beam 6.8: Settings > Beam has the switch "One transfer at a time" (on by default) and it is kept by the laptop', async () => {
+    await lap.go(BASE + '/#/settings/beam', 1500);
+    ok(await until(() => lap.eval(`!!document.querySelector('[data-beam-queue]')`)), 'the switch is there');
+    ok(await lap.eval(`document.querySelector('[data-beam-queue]').getAttribute('aria-checked') === 'true'`), 'on by default');
+    await lap.eval(`document.querySelector('[data-beam-queue]').click()`);
+    ok(await until(() => lap.eval(`document.querySelector('[data-beam-queue]').getAttribute('aria-checked') === 'false'`)), 'it turns off');
+    ok((await status(lap)).one === false, 'the laptop kept it off');
+    await lap.eval(`document.querySelector('[data-beam-queue]').click()`);
+    ok(await until(() => lap.eval(`document.querySelector('[data-beam-queue]').getAttribute('aria-checked') === 'true'`)), 'and on again');
+    ok((await status(lap)).one === true, 'the laptop kept it on');
   });
 
   await test('Beam: link speed - the phone measures, the laptop (Devices) shows the numbers and the Wi-Fi band', async () => {

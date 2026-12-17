@@ -99,6 +99,34 @@ export async function v6Tests(b, test, ok, BASE) {
     ok(r.button && r.closed && r.reopened, 'the Marks button closes and opens it');
     ok(r.stars.startsWith('true,true,false'), 'two stars were set by clicking in the panel: ' + r.stars);
   });
+
+  await test('6.6 viewer: the X only hides the Marks panel (a tab brings it back), buttons keep their shape, typing a date does not change the Look', async () => {
+    await b.eval(`location.hash = '#/gallery/muse/Karina'`); await sleep(1500);
+    const r = JSON.parse(await b.eval(`(async () => {
+      const wait = ms => new Promise(x => setTimeout(x, ms));
+      const L = await import('/app/js/gallery/lib.js'), V = await import('/app/js/gallery/viewer.js');
+      try { localStorage.setItem('velora.viewer.side', '1'); } catch {}
+      V.openViewer(L.photosOf(L.S.byName.get('Karina')), 0, null); await wait(900);
+      const out = {}, box = () => document.querySelector('.viewer');
+      const btns = [...document.querySelectorAll('.v-extras .v-row button')].filter(x => x.textContent.trim());
+      out.tidy = btns.every(x => x.getBoundingClientRect().height <= 44 && getComputedStyle(x).flexDirection === 'row' && x.scrollWidth <= x.clientWidth + 1);
+      out.count = btns.length;
+      const date = document.querySelector('.v-extras .v-date'), before = box().dataset.look;
+      if (date) { date.focus(); for (const k of ['2', '3', '1', 'f', 'i']) date.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); }
+      out.lookKept = box().dataset.look === before && !box().classList.contains('show-info');
+      document.querySelector('.v-side-x').click(); await wait(250);
+      out.viewerStillOpen = !!box(); out.hidden = !box().classList.contains('side-open');
+      const tab = document.querySelector('.v-side-tab'); out.tab = !!tab && !tab.hidden && tab.getBoundingClientRect().width > 20;
+      tab.click(); await wait(300);
+      out.back = box().classList.contains('side-open') && document.querySelector('.v-side-tab').hidden;
+      V.close();
+      return JSON.stringify(out);
+    })()`));
+    ok(r.count >= 5 && r.tidy, 'every panel button is one row and fits its pill (' + r.count + ' buttons)');
+    ok(r.lookKept, 'typing 2, 3, 1, f, i in the date box does not change the Look or open the info');
+    ok(r.viewerStillOpen && r.hidden, 'the X hides the panel and leaves the viewer open');
+    ok(r.tab && r.back, 'a small Marks tab stays and brings the panel back');
+  });
   await test('6.4 songs: the analyser finds tempo, beats and key of a song; Settings > My songs lets the PC choose folders', async () => {
     const r = JSON.parse(await b.eval(`(async () => {
       const A = await import('/app/js/sound/analyser.js');

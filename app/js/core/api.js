@@ -31,9 +31,10 @@ export async function post(path, params) {
  * kind: open | explorer | browse | options | password | recovery | kit | activity | remove | protect | settings | session
  * Resolves to { state: 'allowed' | 'refused' | 'cancelled' | 'error' | 'busy', message, data, enter }.
  */
-export async function ask(kind, folder) {
+export async function ask(kind, folder, extra) {
   const params = { kind };
   if (folder) params.folder = folder;
+  if (extra) Object.assign(params, extra);                      // 6.8.6: e.g. { entry } for rejector-unblock
   const q = '?' + new URLSearchParams(params).toString();
   const r = await fetch('/api/v1/prompts' + q, { method: 'POST', credentials: 'same-origin', cache: 'no-store', headers: HEAD });
   let first = null;
