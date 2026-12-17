@@ -763,8 +763,8 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
   await test('Settings (4.5.5): the Gallery switches are split in two cards, each with Save; phone-only pages are not offered on the PC', async () => {
     await b.eval(`location.hash = '#/settings/gallery'`); await sleep(700);
     const s = await b.eval(`({ heads: [...document.querySelectorAll('h2.section-title')].map(h => h.textContent).filter(t => /^Gallery/.test(t)).join('|'), cards: document.querySelectorAll('#set-gallery section.card.glass').length, bars: document.querySelectorAll('#set-gallery .set-save').length, sw: [...document.querySelectorAll('[role=switch]')].map(x => x.getAttribute('aria-label')).join('|') })`);
-    ok(s.heads === 'Gallery · Ways to look|Gallery · Tools|Gallery · More functions', 'the two 4.5.5 Gallery headings, then the 6.0 card (Gallery · More functions): ' + s.heads);
-    ok(s.cards === 3 && s.bars === 3, 'three glass cards (two from 4.5.5, one from 6.0), a Save bar in each: ' + JSON.stringify({ c: s.cards, b: s.bars }));
+    ok(s.heads === 'Gallery · Ways to look|Gallery · Terra globe|Gallery · Tools|Gallery · More functions', 'the two 4.5.5 Gallery headings, then the 6.0 card (Gallery · More functions): ' + s.heads);
+    ok(s.cards === 4 && s.bars === 3, 'four glass cards (two from 4.5.5, one from 6.0, the Terra globe from 7.0), a Save bar in the three that hold switches: ' + JSON.stringify({ c: s.cards, b: s.bars }));
     for (const n of ['Sky', 'Compare', 'Select several', 'Keep the screen on']) ok(s.sw.split('|').includes(n), 'a switch for ' + n);
     for (const n of ['Moments', 'Pulse', 'Tunnel', 'Bubbles', 'Music button steps aside', 'Canvas']) ok(n === 'Canvas' ? s.sw.split('|').includes(n) : !s.sw.split('|').includes(n), n === 'Canvas' ? 'Canvas is offered on the PC' : n + ' is for the phone only: no switch on the PC');
     await b.eval(`location.hash = '#/gallery'`); await sleep(800);

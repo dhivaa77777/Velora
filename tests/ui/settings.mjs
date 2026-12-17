@@ -5,20 +5,27 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
   await test('5.0 Settings (PC): topics on the left, one topic per page (5.1.1), every 4.5.5 setting still there', async () => {
     await b.eval(`location.hash = '#/settings'`); await sleep(600);
     for (let i = 0; i < 30 && !await b.eval(`!!document.querySelector('.set-nav')`); i++) await sleep(200);
-    const topics = await b.eval(`[...document.querySelectorAll('.set-nav a')].map(a => ({ id: a.dataset.topic, t: a.querySelector('b').textContent }))`);
-    ok(topics.map(x => x.t).join('|') === 'Look|Gallery|Gallery folders|Music|My songs|This window|Beam|Network|Security & backup|Policy|About & updates', 'the topics, in order: ' + topics.map(x => x.t).join('|'));
+    // 7.0.0: SIX groups (it was twelve topics, taller than the window); a group with several topics shows them as tabs
+    const groups = await b.eval(`[...document.querySelectorAll('.set-nav a')].map(a => ({ id: a.dataset.topic, t: a.querySelector('b').textContent }))`);
+    ok(groups.map(x => x.t).join('|') === 'Appearance|Gallery|Music|Phone & network|Security|About', 'the six groups, in order: ' + groups.map(x => x.t).join('|'));
     const first = await b.eval(`({ h1: document.querySelector('main h1').textContent, n: document.querySelectorAll('.set-pane .set-topic').length, cur: document.querySelector('.set-nav a[aria-current]')?.dataset.topic,
-      sticky: getComputedStyle(document.querySelector('.set-nav')).position, wide: document.documentElement.scrollWidth <= innerWidth + 1 })`);
-    ok(first.h1 === 'Look' && first.n === 1 && first.cur === 'look', 'Settings opens on its first topic alone: ' + JSON.stringify(first));
-    ok(first.sticky === 'sticky' && first.wide, 'the topic list stays in view, nothing wider than the window');
+      sticky: getComputedStyle(document.querySelector('.set-nav')).position, wide: document.documentElement.scrollWidth <= innerWidth + 1,
+      fits: (() => { const n = document.querySelector('.set-nav'); return n.scrollHeight <= n.clientHeight + 1; })(), tabs: [...document.querySelectorAll('.set-tabs a')].map(a => a.childNodes[0].textContent) })`);
+    ok(first.h1 === 'Appearance' && first.n === 1 && first.cur === 'appearance' && first.tabs.join('|') === 'Look|This window', 'Settings opens on its first group, one topic alone: ' + JSON.stringify(first));
+    ok(first.sticky === 'sticky' && first.wide, 'the list stays in view, nothing wider than the window');
+    ok(first.fits, 'all six groups fit in the list without scrolling it');
     const rows = [], sw = [];
-    for (const x of topics) {
-      await b.eval(`document.querySelector('.set-nav a[data-topic="${x.id}"]').click()`); await sleep(800);
-      const p = await b.eval(`({ hash: location.hash, h1: document.querySelector('main h1').textContent, ids: [...document.querySelectorAll('.set-pane .set-topic')].map(s => s.id),
-        cur: document.querySelector('.set-nav a[aria-current]')?.dataset.topic, top: scrollY,
-        rows: [...document.querySelectorAll('.set-pane .setting .what b, .set-pane dt')].map(e => e.textContent), sw: [...document.querySelectorAll('.set-pane [role=switch]')].map(e => e.getAttribute('aria-label')) })`);
-      ok(p.hash === '#/settings/' + x.id && p.h1 === x.t && p.ids.join() === 'set-' + x.id && p.cur === x.id && p.top < 4, x.t + ': its own page, alone, at the top: ' + JSON.stringify({ hash: p.hash, h1: p.h1, ids: p.ids, cur: p.cur, top: p.top }));
-      rows.push(...p.rows); sw.push(...p.sw);
+    const tabsOf = { appearance: ['look', 'device'], gallery: ['gallery', 'folders', 'people'], music: ['music', 'songs'], connect: ['network', 'beam'], security: ['security'], about: ['about', 'policy'] };
+    for (const g of groups) {
+      await b.eval(`document.querySelector('.set-nav a[data-topic="${g.id}"]').click()`); await sleep(800);
+      for (const id of tabsOf[g.id]) {
+        if (await b.eval(`!document.querySelector('.set-pane .set-topic') || document.querySelector('.set-pane .set-topic').id !== 'set-${id}'`)) { await b.eval(`document.querySelector('.set-tabs a[data-tab="${id}"]').click()`); await sleep(800); }
+        const p = await b.eval(`({ hash: location.hash, ids: [...document.querySelectorAll('.set-pane .set-topic')].map(s => s.id), cur: document.querySelector('.set-nav a[aria-current]')?.dataset.topic,
+          tab: document.querySelector('.set-tabs a[aria-current]')?.dataset.tab || '', top: scrollY, navTop: document.querySelector('.set-nav').scrollTop,
+          rows: [...document.querySelectorAll('.set-pane .setting .what b, .set-pane dt')].map(e => e.textContent), sw: [...document.querySelectorAll('.set-pane [role=switch]')].map(e => e.getAttribute('aria-label')) })`);
+        ok(p.hash === '#/settings/' + id && p.ids.join() === 'set-' + id && p.cur === g.id && (tabsOf[g.id].length === 1 || p.tab === id) && p.top < 4, g.t + ' > ' + id + ': its own page, alone, at the top: ' + JSON.stringify({ hash: p.hash, ids: p.ids, cur: p.cur, tab: p.tab, top: p.top }));
+        rows.push(...p.rows); sw.push(...p.sw);
+      }
     }
     const need = ['Theme', 'Motion', 'Text size', 'Glacier look', 'Neon look', 'Muses', 'Music for every page', 'Choose the kind of music', 'Lock everything', 'Sign out',
       'Panic key', 'Default auto-lock', 'Lock Windows after 3 wrong passwords', 'Save or restore the kit', 'Version', 'Updates', 'Helper', 'Privacy'];
@@ -29,7 +36,11 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     // an address opens straight at its topic (refresh / back keep it)
     await b.eval(`location.hash = '#/devices'`); await sleep(500);
     await b.eval(`location.hash = '#/settings/about'`); await sleep(1000);
-    ok(await b.eval(`document.querySelector('main h1').textContent === 'About & updates' && !!document.getElementById('set-about') && !document.getElementById('set-look')`), 'an address opens its topic alone');
+    ok(await b.eval(`document.querySelector('main h1').textContent === 'About' && !!document.getElementById('set-about') && !document.getElementById('set-look') && document.querySelector('.set-tabs a[aria-current]').dataset.tab === 'about'`), 'an address opens its topic alone, on its tab');
+    await b.eval(`location.hash = '#/settings/people'`); await sleep(900);
+    ok(await b.eval(`document.querySelector('.set-nav a[aria-current]').dataset.topic === 'gallery' && document.querySelector('.set-tabs a[aria-current]').dataset.tab === 'people' && !!document.getElementById('set-people')`), 'an old address (#/settings/people) opens the Gallery group on its People info tab');
+    await b.eval(`location.hash = '#/settings/connect'`); await sleep(700);
+    ok(await b.eval(`document.getElementById('set-network') && document.querySelector('.set-nav a[aria-current]').dataset.topic === 'connect'`), 'a group address opens its first tab');
     // a switch not saved yet survives going to another topic; its count shows on its own topic; Discard clears it
     await b.eval(`location.hash = '#/settings/gallery'`); await sleep(800);
     await b.eval(`document.querySelector('.set-pane [role=switch][aria-label="Swipe"]').click()`); await sleep(200);
@@ -39,7 +50,7 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     await b.eval(`document.querySelector('.set-nav a[data-topic="gallery"]').click()`); await sleep(800);
     ok(await b.eval(`document.querySelector('.set-pane [role=switch][aria-label="Swipe"]').classList.contains('changed')`), 'back on Gallery the switch is still waiting for Save');
     await b.eval(`document.querySelector('.set-save .btn.ghost').click()`); await sleep(200);
-    ok(await b.eval(`document.querySelector('.set-badge[data-for="gallery"]').hidden`), 'Discard clears the count at once');
+    ok(await b.eval(`document.querySelector('.set-nav .set-badge[data-for="gallery"]').hidden`), 'Discard clears the count at once');
     // a choice that applies at once still redraws the page (Text size), and the add-ons have a Save bar
     await b.eval(`location.hash = '#/settings/look'`); await sleep(700);
     await b.eval(`[...document.querySelectorAll('[aria-label="Text size"] button')].find(x => x.textContent === '112%').click()`); await sleep(500);
@@ -91,7 +102,7 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     const api = path => b.eval(`fetch('${path}', { headers: { 'X-Velora': '1' } }).then(r => r.json())`);
     await b.eval(`location.hash = '#/settings/network'`); await sleep(600);
     for (let i = 0; i < 40 && !await b.eval(`!!document.querySelector('[data-rejector-word]')`); i++) await sleep(200);
-    ok(await b.eval(`document.querySelector('main h1').textContent === 'Network' && !!document.querySelector('[data-rejector-only]')`), 'the Network topic is there with the rejector');
+    ok(await b.eval(`document.querySelector('main h1').textContent === 'Phone & network' && !!document.getElementById('set-network') && !!document.querySelector('[data-rejector-only]')`), 'the Network topic is there with the rejector');
     ok(await b.eval(`document.querySelector('[data-rejector-only]').getAttribute('aria-checked') === 'false'`), 'Only my marked networks is OFF by default');
     ok(await b.eval(`/Never use Velora/.test(document.querySelector('.nw-card').textContent)`), 'the plain rule is written on the page');
     // block by a word: refused when too short, kept when fine
@@ -345,6 +356,11 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     // a cell saves at once; a date is understood in many writings; something that is not a date is refused and not kept
     await typeIn(w1, 'c1', 'Seoul'); ok(await waitCell(w1, 'c1', 'Seoul'), 'a typed text cell is saved in the folder');
     await typeIn(w1, 'birthday', '3 Feb 2001'); ok(await waitCell(w1, 'birthday', '2001-02-03'), 'a date written as 3 Feb 2001 is kept as 2001-02-03');
+    // 7.0.0 (owner): dates are shown and typed dd-mm-yyyy - 04-05-2001 is the 4th of May, on any computer
+    await sleep(500);
+    ok(await b.eval(`${cell(w1, 'birthday')}.value === '03-02-2001' && ${cell(w1, 'birthday')}.placeholder === 'dd-mm-yyyy'`), 'the birthday is shown dd-mm-yyyy: ' + await b.eval(`${cell(w1, 'birthday')}.value + ' / ' + ${cell(w1, 'birthday')}.placeholder`));
+    await typeIn(w3, 'birthday', '04-05-2001'); ok(await waitCell(w3, 'birthday', '2001-05-04'), 'typing 04-05-2001 means the 4th of May 2001 (day first)');
+    await typeIn(w3, 'birthday', ''); await waitCell(w3, 'birthday', '');
     await typeIn(w2, 'birthday', 'soon'); await sleep(900);
     ok(!((await api('/api/people')).rows[w2] || {}).birthday && await b.eval(`!!document.querySelector('.toast, [role=status]')`), 'something that is not a date is not kept');
     // a new Choice column, made in the box
@@ -353,6 +369,7 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     let gid = null; for (let i = 0; i < 30 && !gid; i++) { const c = (await api('/api/people')).columns.find(x => x.name === 'Group'); gid = c && c.id; await sleep(200); }
     ok(!!gid && (await api('/api/people')).columns.find(x => x.id === gid).type === 'choice', 'a column is added from the box, as a Choice');
     for (let i = 0; i < 30 && !await b.eval(`!!(${cell(w1, gid)})`); i++) await sleep(200);
+    ok(await b.eval(`/Column .Group. added/.test((document.querySelector('.pi-status') || {}).textContent || '')`), 'the page says in words that the column was added: ' + await b.eval(`(document.querySelector('.pi-status') || {}).textContent`));
     // Excel: copy some cells and press Ctrl+V on a cell - the block fills from there
     const paste = (who, col, text) => b.eval(`(() => { const el = ${cell(who, col)}; const dt = new DataTransfer(); dt.setData('text/plain', ${JSON.stringify(text)}); el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); })()`);
     await paste(w1, gid, 'IVE\naespa\nive'); await sleep(900);
@@ -368,11 +385,17 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     ok(/3 people matched/.test(plan) && /1 name not in this folder/.test(plan) && /Nobody Here/.test(plan), 'the plan says who matched and who did not: ' + plan.slice(0, 160));
     ok(await b.eval(`document.querySelectorAll('.pi-maprow').length`) === 4 && /existing column/.test(await b.eval(`document.querySelector('.pi-maprow').textContent`)), 'known headings join existing columns, new headings are new columns');
     await b.eval(`[...document.querySelectorAll('.pi-sheetbox .btn.primary')].find(x => /Bring it in/.test(x.textContent)).click()`); await sleep(1500);
+    ok(await b.eval(`/Brought in \\d+ cells? and 3 new columns/.test((document.querySelector('.pi-status') || {}).textContent || '')`), 'the page says what the whole-sheet paste brought in: ' + await b.eval(`(document.querySelector('.pi-status') || {}).textContent`));
     const t2 = await api('/api/people'), col = n => t2.columns.find(c => c.name === n);
     ok(col('Active') && col('Active').type === 'yesno' && col('Debut') && col('Debut').type === 'date' && col('Page') && col('Page').type === 'link', 'the new columns got the types their values look like: ' + t2.columns.map(c => c.name + ':' + c.type).join(', '));
     ok(t2.rows[w1].birthday === '1999-07-14' && t2.rows[w2].birthday === '2000-01-30' && t2.rows[w3].birthday === '2003-02-03', 'dates in different writings are all kept in one form');
     ok(t2.rows[w1][col('Active').id] === '1' && t2.rows[w2][col('Active').id] === '0' && t2.rows[w2][col('Page').id] === 'https://www.example.org/b' && t2.rows[w3][col('Debut').id] === '2019', 'yes / no, links and a debut that is only a year');
     ok(!JSON.stringify(t2.rows).includes('Nobody') && !JSON.stringify(t2.people).includes('Nobody'), 'a name that is not in this folder is never added');
+    // Copy as text: it copies (or, when this window will not, shows the text to copy) and always says what happened
+    await b.eval(`document.querySelector('[data-pi-copy]').click()`); await sleep(900);
+    const cp = await b.eval(`({ say: (document.querySelector('.pi-status') || {}).textContent || '', shown: !!document.querySelector('.pi-sheetbox textarea[readonly]') })`);
+    ok(/Copied \d+ (person|people)/.test(cp.say) || (cp.shown && /would not copy/.test(cp.say)), 'Copy as text says what it did: ' + JSON.stringify(cp));
+    if (cp.shown) { ok(await b.eval(`document.querySelector('.pi-sheetbox textarea[readonly]').value.split('\\n')[0].includes('Name')`), 'the shown text has the heading row'); await b.eval(`[...document.querySelectorAll('.pi-sheetbox .btn')].find(x => /Done/.test(x.textContent)).click()`); await sleep(300); }
     // her own page shows what was written; the row\'s On box takes it away without deleting anything
     const ref = await b.eval(`import('/app/js/gallery/lib.js').then(L => L.ref(${JSON.stringify(w1)}))`);
     await b.eval(`location.hash = '#/gallery/muse/${ref}'`); await sleep(1800);

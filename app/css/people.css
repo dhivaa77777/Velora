@@ -61,3 +61,14 @@
 .pi-link { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 500; }
 .pi-long { white-space: pre-line; font-weight: 500; }
 @media (max-width: 760px) { .pi-list { grid-template-columns: 1fr 1fr; } .pi-card { padding: var(--s3); } }
+
+/* 7.0.0: what the last button did, written under the buttons; a new column glows for a moment; the steps in the paste box */
+.pi-status { margin: 0; padding: 8px var(--s4); font-size: var(--t-sm); color: var(--text-3); }
+.pi-status.ok { color: var(--text-2); }
+.pi-status.ok::first-letter { color: var(--ok, #5fd49a); }
+.pi-status.bad { color: var(--danger, #ff8a8a); }
+.pi-grid .pi-new { animation: pi-glow 2.4s ease-out 1; }
+@keyframes pi-glow { 0%, 60% { background: color-mix(in srgb, var(--acc) 28%, transparent); } 100% { background: transparent; } }
+.pi-steps { margin: 4px 0 0; padding-left: 20px; color: var(--text-2); }
+.pi-bad { margin: 6px 0; color: var(--danger, #ff8a8a); }
+@media (prefers-reduced-motion: reduce) { .pi-grid .pi-new { animation: none; background: color-mix(in srgb, var(--acc) 18%, transparent); } }

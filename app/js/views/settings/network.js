@@ -254,7 +254,7 @@ function waysCard() {
       h('div.nw-block', h('h3', 'The two ways right now'), h('div.nw-list', ways.length ? ways : [h('p.muted', 'Nothing to show yet.')])),
       row('Beam speed on the home Wi-Fi', 'A home Wi-Fi is shared with the family, so Beam starts gentle there: Gentle is 10 MB/s, Very gentle 4 MB/s, Off = as fast as the Wi-Fi allows. The hotspot way keeps your Beam setting.', beam, 'homebeam'),
       row('Test the home Wi-Fi', open ? 'Checks that a paired phone reaches this laptop through your router, how fast, and that no internet is used. Only when you press the button. If it fails it explains why (guest Wi-Fi, client isolation, two routers, a phone VPN).' : 'Available while the home door is open: ' + ((s.home && s.home.why) || 'turn the home Wi-Fi way on and be on your marked home network.'), testControl, 'hometest'),
-      testBody);
+      ...(testBody ? [testBody] : []));                      // 7.0.0: no result yet = nothing (a bare null was drawn as the word "null")
   };
   load();
   return box;

@@ -10,7 +10,7 @@ export async function phoneTests(test, ok, BASE) {
   const port = +new URL(BASE).port + 6, PHONE = 'https://127.0.0.1:' + port;
   // the phone trusts Velora's certificate once (it installs Velora's CA); this headless phone just accepts it
   const p = await launch({ width: 390, height: 844, mobile: true, args: ['--ignore-certificate-errors'] });
-  const errors = () => p.errors().filter(e => !/favicon|401|api\/pair\/info/.test(e) && !/403 .*(prompts\?kind=open|\/lock|phone\/unlock|phone\/typing)/.test(e));   // 403s: the sharing test's deliberate refusals
+  const errors = () => p.errors().filter(e => !/favicon|401|api\/pair\/info/.test(e) && !/403 .*(prompts\?kind=open|\/lock|phone\/unlock|phone\/typing|api\/people\/cells)/.test(e));   // 403s: the sharing test's deliberate refusals
   const touch = async (type, x, y) => p.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   const swipe = async (x0, y0, x1, y1) => { await touch('touchStart', x0, y0); for (let i = 1; i <= 8; i++) { await touch('touchMove', x0 + (x1 - x0) * i / 8, y0 + (y1 - y0) * i / 8); await sleep(16); } await touch('touchEnd'); };
 
@@ -447,7 +447,7 @@ export async function phoneTests(test, ok, BASE) {
     await p.eval(`location.hash = '#/settings/gallery'`); await sleep(1300);
     const st = await p.eval(`({ heads: [...document.querySelectorAll('h2.section-title')].map(h => h.textContent).filter(t => /^Gallery/.test(t)).join('|'), sw: [...document.querySelectorAll('[role=switch]')].map(x => x.getAttribute('aria-label')) })`);
     const need = ['Moments', 'Pulse', 'Tunnel', 'Bubbles', 'Sky', 'Compare', 'Memory book', 'Select several', 'Keep the screen on', 'Music button steps aside'];   // 5.1: the Memory book on the phone too
-    ok(st.heads === 'Gallery · Ways to look|Gallery · Live and tools|Gallery · More functions' && need.every(n => st.sw.includes(n)) && !st.sw.includes('Canvas'), 'Settings on the phone: two Gallery parts with every switch (and no Canvas): ' + JSON.stringify(st));
+    ok(st.heads === 'Gallery · Ways to look|Gallery · Terra globe|Gallery · Live and tools|Gallery · More functions' && need.every(n => st.sw.includes(n)) && !st.sw.includes('Canvas'), 'Settings on the phone: two Gallery parts with every switch (and no Canvas): ' + JSON.stringify(st));
     await p.eval(`document.querySelector('[role=switch][aria-label="Pulse"]').click(); document.querySelector('.set-save .btn.primary').click()`); await sleep(900);
     await p.eval(`location.hash = '#/gallery'`); await sleep(1000);
     ok(!/Pulse/.test(await tabs()) && /Tunnel/.test(await tabs()), 'Pulse switched off: its tab is gone, the others stay: ' + await tabs());

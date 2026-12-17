@@ -10,10 +10,11 @@ import { toast } from '../../core/ui.js';
 import { show, confirm } from '../../core/dialogs.js';
 import { row } from './shared.js';
 import * as P from '../../gallery/people.js';
-import { TYPES, typeName, parseTSV, normalise, planBlock, planSheet, finishSheet, toTSV } from '../../lib/peoplemath.js';
+import { TYPES, typeName, parseTSV, normalise, showDash, planBlock, planSheet, finishSheet, toTSV } from '../../lib/peoplemath.js';
 
 // 5/4/2001: is that the 5th of April or the 4th of May? Follow this computer's own way of writing dates.
-const DAY_FIRST = (() => { try { const o = new Intl.DateTimeFormat(undefined).formatToParts(new Date(2001, 3, 25)).map(p => p.type).filter(t => t === 'day' || t === 'month'); return o[0] !== 'month'; } catch { return true; } })();
+// the owner writes dates dd-mm-yyyy (3 April 2001 = 03-04-2001): so a date typed or pasted here is read day first, on any PC
+const DAY_FIRST = true;
 const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
 const nPeople = n => n === 1 ? '1 person' : n + ' people';
 const optionsOf = c => (c.options || []).slice();
@@ -21,10 +22,10 @@ const optionsOf = c => (c.options || []).slice();
 /* ---------------- the editor of one cell, by type ---------------- */
 function cellEditor(col, who, value, commit) {
   const T = col.type, keep = v => commit(v);
-  const field = (kind, attrs = {}) => {
+  const field = (kind, attrs = {}, text = value) => {
     const el = h(kind, { 'aria-label': col.name + ' of ' + who, 'data-pi-cell': '', ...attrs });
-    el.value = value;
-    let was = value;
+    el.value = text;
+    let was = text;
     const done = () => { if (el.value !== was) { was = el.value; keep(el.value); } };
     el.addEventListener('change', done); el.addEventListener('blur', done);
     el.addEventListener('keydown', e => { if (e.key === 'Enter' && kind === 'input') { e.preventDefault(); el.blur(); const tr = el.closest('tr'), td = el.closest('td'), next = tr && tr.nextElementSibling && tr.nextElementSibling.children[[...tr.children].indexOf(td)]; const f = next && next.querySelector('input, textarea, select, button'); if (f) f.focus(); } });
@@ -32,7 +33,7 @@ function cellEditor(col, who, value, commit) {
   };
   switch (T) {
     case 'longtext': { const el = field('textarea', { rows: '1' }); const fit = () => { el.style.height = 'auto'; el.style.height = Math.min(160, el.scrollHeight) + 'px'; }; el.addEventListener('input', fit); requestAnimationFrame(fit); return el; }
-    case 'date': return field('input', { type: 'text', placeholder: 'yyyy-mm-dd', inputmode: 'text', title: 'Any way of writing a date: 2001-02-03, 3 Feb 2001, 3/2/2001; just a year or a month also works' });
+    case 'date': return field('input', { type: 'text', placeholder: 'dd-mm-yyyy', inputmode: 'text', title: 'Write it dd-mm-yyyy, for example 03-02-2001. Other ways work too (3 Feb 2001, 3/2/2001); just a year (2001) or a month (02-2001) also works' }, showDash(value));
     case 'number': return field('input', { type: 'text', inputmode: 'decimal' });
     case 'link': return field('input', { type: 'text', placeholder: 'https://', title: 'Shown as text on her page. Velora never opens it.' });
     case 'yesno': {
@@ -160,25 +161,45 @@ function sheetBox(T, done) {
       }
       const cells = plan.cells.map(c => ({ who: c.who, col: String(c.col).startsWith('new:') ? idOf.get(c.col) : c.col, value: c.value })).filter(c => c.col && !plan.columns.some(x => (x.existing === c.col) && x.skip));
       const r = await P.setCells(cells);
-      toast('Brought in ' + plural(r.set, 'cell') + (fresh.length ? ' and ' + plural(fresh.length, 'new column') : '') + (r.rejected ? '. ' + r.rejected + ' did not fit.' : '.'));
-      box.close(); done();
-    } catch (e) { toast(e.message, true); go.disabled = false; }
+      const msg = 'Brought in ' + plural(r.set, 'cell') + (fresh.length ? ' and ' + plural(fresh.length, 'new column') : '') + ' from the sheet' + (r.rejected ? '. ' + r.rejected + ' did not fit their column.' : '.');
+      box.close(); done(msg);
+    } catch (e) { out.append(h('p.pi-bad', 'That did not work: ' + ((e && e.message) || e))); go.disabled = false; }
   };
   box = show(h('div.pi-sheetbox', h('h2', 'Paste a whole sheet'), h('p.muted', 'Names are matched with the people of this folder (any case, with or without accents). Known headings join your existing columns; new headings become new columns, and Velora looks at the values to guess each column’s type. You see the plan before anything is written.'),
-    area, h('div.row', { style: { gap: '10px', margin: '10px 0' } }, hdr), out, h('div.actions', h('button.btn.ghost', { type: 'button', onclick: () => box.close() }, 'Cancel'), go)), { onDismiss: () => { }, focus: area });
+    h('ol.small.pi-steps', h('li', 'In Excel, select the cells - the names and the heading row - and copy them (Ctrl+C).'), h('li', 'Here, press the button below (or click in the box and press Ctrl+V).'), h('li', 'Check the plan, then press Bring it in.')),
+    h('div.row', { style: { gap: '10px', margin: '8px 0' } }, h('button.btn.sm', { type: 'button', 'data-pi-clip': '', onclick: async () => {
+      try { const txt = await navigator.clipboard.readText(); if (!txt) { out.replaceChildren(h('p.pi-bad', 'The clipboard is empty. Copy the cells in Excel first.')); return; } area.value = txt; run(); }
+      catch { out.replaceChildren(h('p.pi-bad', 'This window does not let Velora read the clipboard by itself. Click in the box above and press Ctrl+V instead.')); area.focus(); }
+    } }, icon('layers'), 'Paste from clipboard'), hdr),
+    area, out, h('div.actions', h('button.btn.ghost', { type: 'button', onclick: () => box.close() }, 'Cancel'), go)), { onDismiss: () => { }, focus: area });
   run();
 }
 
 /* ---------------- the card ---------------- */
 function card() {
   const box = h('section.card.pi-set');
-  let busy = false;
+  let busy = false, note = null, flash = null;
+  // what the last button did, written under the buttons (a toast alone is easy to miss), kept while the table is drawn again
+  const say = (msg, bad) => { note = { msg, bad: !!bad, at: new Date() }; const el = box.querySelector('.pi-status'); if (el) paintNote(el); if (bad) toast(msg, true); else toast(msg); };
+  const paintNote = el => { el.className = 'pi-status' + (note ? (note.bad ? ' bad' : ' ok') : ''); el.textContent = note ? (note.bad ? '✗ ' : '✓ ') + note.msg + '  (' + note.at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ')' : 'Press a button above - what it did is written here.'; };
   const redraw = () => { draw(P.table()); };
   const save = async (fn, okText) => {
     if (busy) return; busy = true;
-    try { await fn(); if (okText) toast(okText); } catch (e) { toast(e.message || 'That could not be saved.', true); }
+    try { await fn(); if (okText) say(okText); } catch (e) { say(e.message || 'That could not be saved.', true); }
     busy = false; redraw();
   };
+  // a button never fails silently: whatever goes wrong is said
+  const press = (what, fn) => async () => { try { await fn(); } catch (e) { say(what + ' did not work: ' + ((e && e.message) || e), true); } };
+  const copyText = async text => {
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); return true; } } catch { /* this window may not allow it: the fallbacks follow */ }
+    try { const ta = h('textarea', { style: { position: 'fixed', left: '-9999px', top: '0' }, 'aria-hidden': 'true' }); ta.value = text; document.body.append(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return !!ok; } catch { return false; }
+  };
+  const showText = text => new Promise(resolve => {
+    let dlg; const area = h('textarea.pi-paste', { rows: '12', readonly: '', 'aria-label': 'The table as text' }); area.value = text;
+    dlg = show(h('div.pi-sheetbox', h('h2', 'Copy the table'), h('p.muted', 'This window did not let Velora use the clipboard by itself. The whole table is selected below: press Ctrl+C, then paste it into Excel with Ctrl+V.'), area,
+      h('div.actions', h('button.btn.primary', { type: 'button', onclick: () => { dlg.close(); resolve(); } }, 'Done'))), { onDismiss: () => resolve(), focus: area });
+    area.focus(); area.select();
+  });
 
   const draw = T => {
     if (!T) {
@@ -211,6 +232,7 @@ function card() {
         ...cols.map(c => cellTd(who, c)));
     });
     const grid = h('table.pi-grid', h('thead', head), h('tbody', body));
+    if (flash) { grid.querySelectorAll('[data-col="' + flash + '"]').forEach(el => el.classList.add('pi-new')); const f = flash; flash = null; requestAnimationFrame(() => { const th = grid.querySelector('th[data-col="' + f + '"]'); if (th && th.scrollIntoView) th.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }); }
     grid.addEventListener('paste', e => {
       const t = e.clipboardData && e.clipboardData.getData('text/plain');
       const td = e.target.closest && e.target.closest('td[data-who]');
@@ -225,13 +247,24 @@ function card() {
       });
     });
 
-    const tools = h('div.row', { style: { gap: '8px', flexWrap: 'wrap' } },
-      h('button.btn.sm', { type: 'button', 'data-pi-add': '', onclick: () => columnBox(T, null, d => save(() => P.setColumns([...cols.map(x => ({ id: x.id, type: x.type, name: x.name, options: x.options })), d]), 'Column added.')) }, icon('plus'), 'Add a column'),
-      h('button.btn.sm', { type: 'button', 'data-pi-sheet': '', onclick: () => sheetBox(T, redraw) }, icon('layers'), 'Paste a whole sheet'),
-      h('button.btn.sm.ghost', { type: 'button', 'data-pi-copy': '', onclick: async () => { try { await navigator.clipboard.writeText(toTSV(T, people)); toast('Copied. Paste it into Excel.'); } catch { toast('This window did not allow copying.', true); } } }, icon('download'), 'Copy as text'));
+    const addColumn = () => columnBox(T, null, d => save(async () => {
+      await P.setColumns([...cols.map(x => ({ id: x.id, type: x.type, name: x.name, options: x.options })), d]);
+      const made = P.table().columns[P.table().columns.length - 1]; flash = made && made.id;
+      say('Column “' + d.name + '” added at the end (' + typeName(d.type) + '). It is highlighted - scroll right if you cannot see it.');
+    }));
+    const tools = h('div.row.pi-tools', { style: { gap: '8px', flexWrap: 'wrap' } },
+      h('button.btn.sm', { type: 'button', 'data-pi-add': '', title: 'Add a column of your own: a name and a type', onclick: press('Add a column', addColumn) }, icon('plus'), 'Add a column'),
+      h('button.btn.sm', { type: 'button', 'data-pi-sheet': '', title: 'Bring a whole sheet in from Excel, with its heading row', onclick: press('Paste a whole sheet', () => sheetBox(T, msg => { say(msg); redraw(); })) }, icon('layers'), 'Paste a whole sheet'),
+      h('button.btn.sm', { type: 'button', 'data-pi-copy': '', title: 'Copy the whole table as text, to paste into Excel', onclick: press('Copy as text', async () => {
+        const text = toTSV(T, people);
+        if (await copyText(text)) say('Copied ' + nPeople(people.length) + ' and ' + plural(cols.length, 'column') + ' to the clipboard. Open Excel and press Ctrl+V.');
+        else { say('This window would not copy by itself - the table is shown so you can copy it.', true); await showText(text); }
+      }) }, icon('download'), 'Copy as text'));
+    const statusLine = h('p.pi-status'); paintNote(statusLine);
 
     box.replaceChildren(
       h('div.pi-top', { 'data-find': 'people' }, h('div.what', h('b', 'People info'), h('span', 'A small table about the people of “' + T.folder + '”. Type in a cell, or copy cells in Excel and press Ctrl+V on a cell here: the block fills from that cell on. What you write shows on that person’s own page. Kept inside the folder, on this laptop only.')), tools),
+      statusLine,
       people.length ? h('div.pi-wrap', { tabindex: '0', 'aria-label': 'People info table' }, grid)
         : h('p.muted', { style: { padding: '14px' } }, 'The gallery shows nobody from this folder yet.'),
       h('p.small.muted.pi-note', nPeople(people.length) + ' listed - the people the gallery shows from this folder. Left out a folder or subfolder in Settings → Gallery folders? Its rows disappear here and on the pages while it is left out; what you wrote is kept and comes back when you tick it again. Untick a row’s On box to give it no details card.'));

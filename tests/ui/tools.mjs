@@ -394,6 +394,9 @@ ok(T.TOOLS.length === 5 && T.toolPages.get('dates') === 'datedet', 'five tools; 
     ok(blk.cells.length === 3 && blk.rejected === 1 && blk.ignored === 0, 'block: what fits is set, what does not is counted: ' + JSON.stringify([blk.cells.length, blk.rejected]));
     const over = M.planBlock(M.parseTSV('a\tb\tc\n1\t2\t3\n4\t5\t6'), ['Ann Lee'], [{ id: 'c1', type: 'text' }]);
     ok(over.cells.length === 1 && over.ignored === 8, 'block: cells beyond the table are ignored, not guessed');
+    ok(M.showDash('2001-02-03') === '03-02-2001' && M.showDash('2001-02') === '02-2001' && M.showDash('02-03') === '03-02' && M.showDash('2001') === '2001' && M.showDash('') === '' && M.showDash(null) === '', 'dates are shown dd-mm-yyyy (a month: mm-yyyy; a birthday without a year: dd-mm)');
+    ok(M.normalise('date', '04-05-2001', { dayFirst: true }) === '2001-05-04' && M.normalise('date', M.showDash('1999-07-14'), { dayFirst: true }) === '1999-07-14', 'dd-mm-yyyy is read day first, and what is shown reads back as what was stored');
+    ok(M.toTSV({ columns: [{ id: 'd', name: 'Birthday', type: 'date' }], rows: { 'Ann Lee': { d: '2001-02-03' } } }, ['Ann Lee']) === 'Name\tBirthday\nAnn Lee\t03-02-2001', 'Copy as text writes dates dd-mm-yyyy');
     ok(M.toTSV({ columns: [{ id: 'a', name: 'G', type: 'tags' }, { id: 'b', name: 'On', type: 'yesno' }], rows: { 'Ann Lee': { a: 'x|y', b: '1' } } }, ['Ann Lee', 'Bo Kim']) === 'Name\tG\tOn\nAnn Lee\tx, y\tYes\nBo Kim\t\t', 'copy as text: tags and yes / no read naturally'); }
   // Excel would run a cell that starts with = + @ as a formula: Copy as text keeps such a cell plain text, and pasting it back removes the guard
   { const tb = { columns: [{ id: 'a', name: 'Note', type: 'text' }], rows: { 'Ann Lee': { a: '=1+1' }, 'Bo Kim': { a: '-cmd' }, 'Cé Park': { a: '-5' } } };

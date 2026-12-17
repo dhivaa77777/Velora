@@ -33,7 +33,7 @@ async function test(name, fn) {
   results.push(line); console.log(line);
 }
 const ok = (c, what) => { if (!c) throw new Error(what); };
-const errorsExceptPhone = b => b.errors().filter(e => !/api\/v1\/phone|503/.test(e) && !/401.*\/api\/ping/.test(e) && !/404.*api\/v1\/music\/file\/\.\./.test(e) && !/ERR_FILE_NOT_FOUND blob:/.test(e) && !/api\/cast\?key=/.test(e))        // 6.2: the Cast test sends refused requests on purpose;   // 5.0: the Image Hub test opens revoked blob: addresses on purpose   // the 404 is the My songs test's deliberate path request   // a 401 ping = the gallery noticing a lock (by design)
+const errorsExceptPhone = b => b.errors().filter(e => !/api\/v1\/phone|503/.test(e) && !/401.*\/api\/ping/.test(e) && !/404.*api\/v1\/music\/file\/\.\./.test(e) && !/ERR_FILE_NOT_FOUND blob:/.test(e) && !/api\/cast\?key=/.test(e) && !/(404|403).*api\/people\/(nothing|cells)/.test(e))        // 6.2: the Cast test sends refused requests on purpose;   // 5.0: the Image Hub test opens revoked blob: addresses on purpose   // the 404 is the My songs test's deliberate path request   // a 401 ping = the gallery noticing a lock (by design)
 
 async function signedIn(opts) {
   const b = await launch(opts);

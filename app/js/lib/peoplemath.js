@@ -52,13 +52,23 @@ export function toTSV(table, people) {
   for (const who of people) { const r = table.rows[who] || {}; out.push([who, ...cols.map(c => r[c.id] == null ? '' : shown(c, r[c.id]))].map(q).join('\t')); }
   return out.join('\n');
 }
-const shown = (c, v) => c.type === 'tags' ? v.split('|').join(', ') : c.type === 'yesno' ? (v === '1' ? 'Yes' : 'No') : c.type === 'rating' ? v : v;
+const shown = (c, v) => c.type === 'tags' ? v.split('|').join(', ') : c.type === 'yesno' ? (v === '1' ? 'Yes' : 'No') : c.type === 'date' ? showDash(v) : v;
 
 /* ---------------------------------------------------------------- dates */
 const MONTHS = { jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6, jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11, dec: 12, december: 12 };
 const dim = (y, m) => [31, (y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][m - 1];
 const p2 = n => String(n).padStart(2, '0');
 const okYear = y => y >= 1000 && y <= 2200;
+
+/** A stored date the way the owner reads and types it: dd-mm-yyyy (a month and year: mm-yyyy; a birthday without its year: dd-mm; a year: yyyy). '' when there is none. */
+export function showDash(iso) {
+  const s = String(iso == null ? '' : iso);
+  let m;
+  if ((m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s))) return m[3] + '-' + m[2] + '-' + m[1];
+  if ((m = /^(\d{4})-(\d{2})$/.exec(s))) return m[2] + '-' + m[1];
+  if ((m = /^(\d{2})-(\d{2})$/.exec(s))) return m[2] + '-' + m[1];
+  return s;
+}
 
 /** Many ways to write a date -> { iso: 'yyyy-MM-dd' | 'yyyy-MM' | 'yyyy' | 'MM-dd', ambiguous } or null. dayFirst decides 03/04/2001 (3 April when true). */
 export function parseDate(raw, dayFirst = true) {
