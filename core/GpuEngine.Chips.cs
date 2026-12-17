@@ -253,10 +253,12 @@ namespace SecureFolder
         {
             try
             {
-                foreach (string line in File.ReadAllLines(ChoiceFile))
+                string file = ChoiceFile;
+                if (!File.Exists(file)) return "auto";                        // 7.0.0: no choice made yet is normal (the recommendation), not an error to log every time the window opens
+                foreach (string line in File.ReadAllLines(file))
                     if (line.StartsWith("choice=", StringComparison.Ordinal)) return ValidChoice(line.Substring(7).Trim());
             }
-            catch (System.Exception dx) { Diag.Note("GpuEngine.Chips", dx); }
+            catch (System.Exception dx) { Diag.Note("GpuEngine.Chips", dx); }       // a file that exists but cannot be read IS worth a line
             return "auto";
         }
 

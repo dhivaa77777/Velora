@@ -2,6 +2,7 @@
 // and desktops, on battery and plugged in, Energy saver, the owner's choice.
 using System;
 using System.Collections.Generic;
+using System.IO;
 using SecureFolder;
 
 namespace VeloraTests
@@ -50,6 +51,25 @@ namespace VeloraTests
             Runner.True(d.Chip.Brand == "AMD" && d.Strong, "desktop: no charging rule");
             d = GpuEngine.Decide("auto", L(Nvidia()), Battery(), "yes");
             Runner.True(d.Chip.Brand == "NVIDIA", "a laptop whose only chip is a card keeps it on battery (better than the CPU)");
+        }
+
+        /// <summary>7.0.0: nobody has chosen a chip yet is the normal state (the recommendation applies): it must not be logged as a problem each time the window opens.</summary>
+        public static void Test_Graphics_NoChoiceYet_IsNormal_AndLogsNothing()
+        {
+            string old = GpuEngine.ChoiceFolder;
+            try
+            {
+                GpuEngine.ChoiceFolder = Runner.NewFolder("graphics-nochoice");
+                int before = Diag.Count;
+                Runner.Equal("auto", GpuEngine.Choice(), "no file: the recommendation");
+                Runner.Equal("auto", GpuEngine.Choice(), "and again");
+                Runner.Equal(before, Diag.Count, "nothing was written to the error log");
+                GpuEngine.SaveChoice("none");
+                Runner.Equal("none", GpuEngine.Choice(), "a saved choice is still read");
+                File.WriteAllText(Path.Combine(GpuEngine.ChoiceFolder, "graphics.txt"), "garbage without a choice line");
+                Runner.Equal("auto", GpuEngine.Choice(), "a file with no choice line is the recommendation too");
+            }
+            finally { GpuEngine.ChoiceFolder = old; }
         }
 
         public static void Test_Graphics_OwnersChoice()
