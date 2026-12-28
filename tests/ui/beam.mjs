@@ -117,7 +117,7 @@ export async function beamTests(test, ok, BASE, signedIn) {
     ok(await p.eval(`!document.querySelector('.bm-card') && /Finished/.test(document.querySelector('.bm-finished h2').textContent) && /big movie/.test(document.querySelector('.bm-finished').innerText)`), 'it left the live list, no card with Continue is left, and the Finished row names the file');
     // the files in the Inbox are exact; the program is held aside
     ok(sha(join(inbox, 'big movie.bin')) === sha(files.big), 'the 24 MB file is byte for byte the same');
-    ok(sha(join(inbox, 'note.txt')) === sha(files.note), 'the small file too');
+    ok(sha(join(inbox, 'Beam_Text', 'note.txt')) === sha(files.note), 'the small file too');
     ok(!existsSync(join(inbox, 'setup.exe')) && existsSync(join(inbox, 'Held by Velora', 'setup.exe')), 'the program file is held aside, not in the Inbox');
     ok(!existsSync(join(inbox, '.beam-incoming')) || readdirSync(join(inbox, '.beam-incoming')).length === 0, 'no .part or state file is left behind');
     // the gallery is free and the banner is gone
@@ -159,12 +159,12 @@ export async function beamTests(test, ok, BASE, signedIn) {
     ok(/already on the laptop/.test(await text(p, '.dialog h2')), 'in plain words: ' + await text(p, '.dialog h2'));
     await p.eval(`document.querySelector('.dialog .opt[data-value="skip"]').click()`);
     await sleep(2500);
-    ok(!existsSync(join(inbox, 'note (2).txt')), 'Skip: no second copy');
+    ok(!existsSync(join(inbox, 'Beam_Text', 'note (2).txt')), 'Skip: no second copy');
     await pick(p, 'input[type=file][aria-label^="Choose files to send"]', [files.note]);
     ok(await until(() => p.eval(`!!document.querySelector('.dialog .opt[data-value="keep"]')`), 15000), 'asked again');
     await p.eval(`document.querySelector('.dialog .opt[data-value="keep"]').click()`);
-    ok(await until(() => existsSync(join(inbox, 'note (2).txt')), 15000), 'Keep both: the copy is "note (2).txt"');
-    ok(sha(join(inbox, 'note.txt')) === sha(files.note) && sha(join(inbox, 'note (2).txt')) === sha(files.note), 'both are exact, the first one untouched');
+    ok(await until(() => existsSync(join(inbox, 'Beam_Text', 'note (2).txt')), 15000), 'Keep both: the copy is "note (2).txt"');
+    ok(sha(join(inbox, 'Beam_Text', 'note.txt')) === sha(files.note) && sha(join(inbox, 'Beam_Text', 'note (2).txt')) === sha(files.note), 'both are exact, the first one untouched');
   });
 
   await test('Beam: laptop -> phone - the laptop offers, the phone accepts, the browser saves it to Downloads', async () => {
@@ -226,6 +226,7 @@ export async function beamTests(test, ok, BASE, signedIn) {
     await p.eval(`[...document.querySelectorAll('button')].find(b => /Check link speed/.test(b.textContent)).click()`);
     ok(await until(() => p.eval(`/MB\\/s/.test((document.querySelector('.bm-speed') || {}).innerText || '')`), 40000), 'two MB/s numbers appear on the phone: ' + await text(p, '.bm-speed'));
     await lap.go(BASE + '/#/devices', 1500);
+    await lap.eval(`(document.querySelector('details.dv-more') || {}).open = true`); await sleep(500);   // 7.2.0: folded under "Checks and speed"
     ok(await until(() => lap.eval(`/Link speed \\(Beam\\)/.test(document.body.innerText) && /Last check, from/.test(document.body.innerText)`), 8000), 'the laptop shows the last check');
   });
 

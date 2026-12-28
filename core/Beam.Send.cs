@@ -227,7 +227,7 @@ namespace SecureFolder
                       .Append(",\"live\":").Append(Interlocked.Read(ref f.Inflight)).Append(",\"state\":").Append(Http.Json(f.State)).Append(",\"err\":").Append(Http.Json(f.Error))
                       .Append(",\"dup\":").Append(f.Dup ? "true" : "false").Append(",\"held\":").Append(f.Held ? "true" : "false").Append(",\"mtime\":").Append(f.Mtime)
                       .Append(",\"checked\":").Append(f.Checked);
-                    if (f.State == "done" || f.State == "held") sb.Append(",\"saved\":").Append(Http.Json(f.Saved)).Append(",\"sha\":").Append(Http.Json(f.Sha));
+                    if (f.State == "done" || f.State == "held") sb.Append(",\"saved\":").Append(Http.Json(f.Saved)).Append(",\"folder\":").Append(Http.Json(f.Folder)).Append(",\"sha\":").Append(Http.Json(f.Sha));
                     sb.Append('}');
                 }
                 sb.Append("]}");

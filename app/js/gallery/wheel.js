@@ -2,6 +2,7 @@
    the further you push, the faster the page scrolls (a long muse in a few seconds), with a tiny tick as you pass photos; let go and it stops. A bubble beside it names where you are:
    the month and year on a page of dated photos, the first letter on the muses page. It only scrolls the page (scrollBy) - it reads which tile is in the middle of the screen and changes nothing.
    It appears only when the page is long enough to need it, and only on a phone with "Thumb wheel" switched on. */
+import { onPhone } from '../core/env.js';
 import { h } from '../core/dom.js';
 import { S, display } from './lib.js';
 import { featOn } from '../core/features.js';
@@ -24,7 +25,7 @@ export function whereAmI(el, byKey = k => S.byKey.get(k)) {
 }
 
 let wheel = null;
-export const wheelOn = () => location.protocol === 'https:' && featOn('wheel');
+export const wheelOn = () => onPhone() && featOn('wheel');
 export function unmountWheel() { if (wheel) { wheel.remove(); wheel = null; } }
 
 /** Puts the wheel on the page when the page scrolls a lot. Call after a gallery page has been drawn. */

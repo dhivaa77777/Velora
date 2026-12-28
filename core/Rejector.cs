@@ -335,6 +335,9 @@ namespace SecureFolder
                 bool hasIp = false;
                 foreach (UnicastIPAddressInformation u in ip.UnicastAddresses) if (u.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork && !u.Address.ToString().StartsWith("169.254.")) hasIp = true;
                 if (!hasIp) continue;
+                bool own = false;                                  // 7.2.0: this PC's own hotspot (Windows gives it this address) is not a network the PC is on
+                foreach (UnicastIPAddressInformation u in ip.UnicastAddresses) if (u.Address.ToString() == "192.168.137.1") own = true;
+                if (own) continue;
                 string profile; names.TryGetValue(v4.Index, out profile);
                 string cat; cats.TryGetValue(v4.Index, out cat);
                 string suffix = (ip.DnsSuffix ?? "").Trim().ToLowerInvariant();

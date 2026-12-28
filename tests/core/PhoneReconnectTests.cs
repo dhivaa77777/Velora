@@ -15,7 +15,7 @@ namespace VeloraTests
         private static string Pair(PhoneAccess a, string address, string name)
         {
             string match; string link = a.StartPairing(address, out match);
-            return a.Claim(link.Substring(link.IndexOf("c=") + 2), name);
+            return a.Claim(link.Substring(link.IndexOf("c=") + 2).Split('&')[0], name);
         }
 
         private static PhoneAccess WithAddress(string dir, string address)
@@ -137,7 +137,7 @@ namespace VeloraTests
                 ServerTests.Reply ordinary = ServerTests.Call(server, "POST", "/api/v1/phone/pair", laptop, true);
                 Runner.True(ordinary.Code == 200 && ordinary.Body.IndexOf("u0026n=") < 0, "Add a phone: no name in the link: " + ordinary.Body);       // (JSON writes & as &)
                 ServerTests.Reply back = ServerTests.Call(server, "POST", "/api/v1/phone/pair?reconnect=1", laptop, true);
-                Runner.True(back.Code == 200 && back.Body.Contains("u0026n=ALEX\""), "Reconnect with one remembered phone: its name is in the link: " + back.Body);
+                Runner.True(back.Code == 200 && back.Body.Contains("u0026n=ALEX\\u0026f="), "Reconnect with one remembered phone: its name is in the link: " + back.Body);
                 Pair(phone, "10.9.9.9", "Second");
                 back = ServerTests.Call(server, "POST", "/api/v1/phone/pair?reconnect=1", laptop, true);
                 Runner.True(back.Code == 200 && back.Body.IndexOf("u0026n=") < 0, "with two phones nobody is guessed: " + back.Body);
@@ -159,7 +159,7 @@ namespace VeloraTests
             string plain = a.StartPairing("10.1.1.1", out m);
             Runner.True(plain.IndexOf("&n=") < 0 && plain.StartsWith("https://10.1.1.1:8766/pair?c="), "the ordinary link has no name: " + plain);
             string hinted = a.StartPairing("10.1.1.1", "ALEX #1 & co", out m);
-            Runner.True(hinted.EndsWith("&n=ALEX%20%231%20%26%20co"), "the name is escaped into the link: " + hinted);
+            Runner.True(hinted.Contains("&n=ALEX%20%231%20%26%20co&f="), "the name is escaped into the link: " + hinted);
             Runner.True(a.StartPairing("10.1.1.1", "   ", out m).IndexOf("&n=") < 0, "a blank name is no hint");
         }
     }

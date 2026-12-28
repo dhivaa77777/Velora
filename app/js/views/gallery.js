@@ -9,6 +9,7 @@
      (look-alikes: hidden)          #/gallery/reel/<name | * | ♥>   slideshow  (♥ is only the address of "favourites")
    Any page + "/@<photo>" = that photo open in the viewer (refresh, back and forward keep it).
    Nothing open: choose a folder to open (its Open password is asked in Velora's own window). */
+import { onPhone } from '../core/env.js';
 import { h, icon, mark, clear } from '../core/dom.js';
 import { folders, state, subscribe, isPhone } from '../core/store.js';
 import { onLeave, redraw } from '../core/router.js';
@@ -100,7 +101,7 @@ export function render([sub]) {
   });
   onLeave(unsub);
   // 5.0: on a phone the gallery's front page is its dashboard - a glance line on top (see core/glance.js)
-  const front = location.protocol === 'https:' && (!openId || r.page === 'home') ? glance() : null;
+  const front = onPhone() && (!openId || r.page === 'home') ? glance() : null;
   if (front) onLeave(front.stop);
   if (!openId) { ctx = null; return chooser(front); }
   ctx = { base: r.base, list: null, key: r.key, page: r.page };
@@ -174,7 +175,7 @@ function surprise() {
 function chooser(front) {
   // 5.1.1: a folder whose pictures were kept out of the gallery (protect step 3 / Settings > Gallery folders) is not offered
   const all = folders().filter(f => f.state !== 'missing'), list = all.filter(f => f.inGallery !== false), hidden = all.length - list.length;
-  const phone = location.protocol === 'https:';
+  const phone = onPhone();
   return h('div.page',
     front ? front.el : null,
     h('header.page-head', h('div', h('div.kicker', 'Gallery'), h('h1', 'Gallery'), h('p.sub', 'Open a folder to see its photos - always in their original quality.'))),

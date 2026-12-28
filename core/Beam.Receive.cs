@@ -251,8 +251,7 @@ namespace SecureFolder
         private void Place(BeamBatch b, BeamFile f)
         {
             string part = PartPath(b, f);
-            string target = Path.Combine(f.Held ? Path.Combine(b.Inbox, BeamNames.HeldFolder) : b.Inbox, f.Name);
-            string dest = Path.GetDirectoryName(target);
+            string dest = f.Held ? Path.Combine(b.Inbox, BeamNames.HeldFolder) : FolderFor(b.Inbox, f.Name);
             string finalPath = null;
             Directory.CreateDirectory(dest);
             string name = f.Name;
@@ -268,7 +267,7 @@ namespace SecureFolder
             {
                 try { File.SetLastWriteTimeUtc(finalPath, new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(f.Mtime)); } catch (System.Exception dx) { Diag.Note("Beam", dx); }
             }
-            lock (sync) { f.Saved = Path.GetFileName(finalPath); f.State = f.Held ? "held" : "done"; f.Busy = false; f.Error = ""; b.Updated = DateTime.UtcNow; }
+            lock (sync) { f.Saved = Path.GetFileName(finalPath); f.Folder = f.Held || string.Equals(dest, b.Inbox, StringComparison.OrdinalIgnoreCase) ? "" : Path.GetFileName(dest); f.State = f.Held ? "held" : "done"; f.Busy = false; f.Error = ""; b.Updated = DateTime.UtcNow; }
             CheckFinished(b); Save(b); Fire();          // 6.8: the batch is finished (and the lane freed) before the slower state-file write
         }
 
@@ -320,7 +319,7 @@ namespace SecureFolder
             if (p == null) return BeamResult.Fail(404, "That held file is not there any more.");
             try
             {
-                string to = BeamNames.Unique(Inbox, Path.GetFileName(p));
+                string to = BeamNames.Unique(FolderFor(Inbox, Path.GetFileName(p)), Path.GetFileName(p));
                 File.Move(p, to);
                 try { string d = Path.GetDirectoryName(p); if (Directory.GetFileSystemEntries(d).Length == 0) Directory.Delete(d); } catch (System.Exception dx) { Diag.Note("Beam", dx); }
                 Fire();

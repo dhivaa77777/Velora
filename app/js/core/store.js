@@ -1,5 +1,6 @@
 /* Velora - js/core/store.js: what Velora knows right now (status, phone), kept fresh by one long-poll on /events:
    the server answers the moment anything changes, so pages update at once without polling every few seconds. */
+import { onPhone } from './env.js';
 import { get } from './api.js';
 import { signal } from './lifecycle.js';
 
@@ -87,7 +88,7 @@ export async function live() {
 export function folders() { return (state.status && state.status.host && state.status.host.folders) || []; }
 export function folder(id) { return folders().find(f => f.id === id) || null; }
 export function host() { return (state.status && state.status.host) || {}; }
-export function isPhone() { return location.protocol === 'https:'; }
+export function isPhone() { return onPhone(); }
 export function session() { return state.status ? state.status.session : state.hello && state.hello.session; }
 
 /* activity read after a password is kept in this page's memory only, and forgotten after 10 minutes */

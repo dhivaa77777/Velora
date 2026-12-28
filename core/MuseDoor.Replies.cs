@@ -53,7 +53,8 @@ namespace SecureFolder
             if (b[0] == 'B' && b[1] == 'M') return "image/bmp";
             return null;
         }
-        private void Touch() { Interlocked.Exchange(ref lastSeenTicks, DateTime.UtcNow.Ticks); }
+        private void Touch() { Touch(false); }
+        private void Touch(bool fromPhone) { long now = DateTime.UtcNow.Ticks; Interlocked.Exchange(ref lastSeenTicks, now); if (fromPhone) Interlocked.Exchange(ref phoneSeenTicks, now); }
 
         private void NotFound(Stream s, HttpReq r, bool keep) { Send(s, r, 404, "text/plain", Encoding.UTF8.GetBytes("Not found"), keep, null); }
 

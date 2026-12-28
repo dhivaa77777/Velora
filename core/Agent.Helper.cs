@@ -19,10 +19,24 @@ namespace SecureFolder
             tick++;
             RefreshSoon();                       // every 2 s: also catches wrong attempts quickly
             AutoLockIdle();
+            WatchArrivals();                     // 7.1.1: Activity says what was put into an open folder
             if (RestTick()) return;              // 5.1 battery rest (Agent.Rest.cs): only the folders' security runs
             EnsureServer();                      // the Velora app always finds an answer at 127.0.0.1:<app port>
             EnsurePhone();                       // the phone door (Agent.Phone.cs)
-            if (muse != null && muse.Quiet > MuseQuiet) CloseMuse("The gallery page stopped answering for " + (int)MuseQuiet.TotalSeconds + " seconds (its tab or the browser was closed, or the tab was in the background).");
+            CloseAbandonedMuse();
+            AgentsTick();                        // 7.3.0: the seven agents (Agent.Watchers.cs)
+        }
+
+        /// <summary>The gallery closes (and the folder locks) when nobody is looking any more: 40 seconds for a page on the laptop; for a phone,
+        /// the folder's own auto-lock time, so stepping into another app for a moment does not lock it (5 minutes when auto-lock is off).</summary>
+        private void CloseAbandonedMuse()
+        {
+            MuseDoor d = muse; Guarded g = museFolder;
+            if (d == null || g == null) return;
+            int m = g.Info.IdleMinutes >= 0 ? g.Info.IdleMinutes : idleMinutes;
+            if (m <= 0) m = 5;
+            if (!d.Abandoned(MuseQuiet, TimeSpan.FromMinutes(m))) return;
+            CloseMuse("Nobody was looking any more: the page on the PC was closed, Velora was closed on the phone, or a phone stayed away for " + m + " minute" + (m == 1 ? "" : "s") + " (Velora closed, or another app in front).");
         }
 
         private bool fetching;

@@ -365,8 +365,16 @@ namespace SecureFolder
         private static bool PairingPage(string p)
         {
             return p == "/" || p == "/index.html" || p.StartsWith("/app/", StringComparison.Ordinal) || p == "/manifest.webmanifest" || p == "/sw.js" || p == "/favicon.ico"
-                || p == "/api/phone/me" || p == "/api/v1/hello" || p == "/api/state" || PhoneCerts.For(p) != null;
+                || p == "/api/phone/me" || p == "/api/v1/hello" || p == "/api/state" || p == "/velora.apk" || PhoneCerts.For(p) != null;
         }
+
+        // 7.1.1: a phone's browser asks for the app's name and icons WITHOUT the pairing cookie when it installs Velora as an app. The home door
+        // answered nothing, so "Install" said "This app cannot be installed" (seen on the owner's phone). Those few public pictures are now also
+        // given to an address a paired phone has just used; everyone else still gets no answer at all.
+        private static readonly TimeSpan KnownFor = TimeSpan.FromMinutes(10);
+        private readonly Dictionary<string, DateTime> knownAddress = new Dictionary<string, DateTime>();
+
+        private static bool InstallAsset(string p) { return p == "/manifest.webmanifest" || p == "/favicon.ico" || p.StartsWith("/app/icons/", StringComparison.Ordinal); }
 
         private static long ContentLength(HttpReq r) { long n; return long.TryParse(Http.Header(r, "Content-Length"), out n) ? n : 0; }
 
@@ -381,6 +389,7 @@ namespace SecureFolder
             {
                 g.Authed = true; try { conn.ReceiveTimeout = 20000; } catch (Exception ex) { Diag.Note("HomeEngine", ex); }
                 strikes.Good(remote);
+                lock (sync) { if (knownAddress.Count > 64) knownAddress.Clear(); knownAddress[remote] = DateTime.UtcNow; }
                 return true;
             }
             string p = r.Path ?? "";
@@ -393,6 +402,12 @@ namespace SecureFolder
                 return Silent(remote);
             }
             if (r.Method == "GET" && PairingPage(p) && access.PairSessionOk(cookie)) { g.Rearm(); return true; }
+            if (r.Method == "GET" && InstallAsset(p))
+            {
+                DateTime seen; bool known;
+                lock (sync) known = knownAddress.TryGetValue(remote, out seen) && DateTime.UtcNow - seen < KnownFor;
+                if (known) { g.Rearm(); return true; }
+            }
             return Silent(remote);
         }
 

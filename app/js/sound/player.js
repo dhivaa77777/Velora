@@ -2,6 +2,7 @@
    renders their sounds with engine.js, and plays them through one master volume. Songs cross-fade; the NEXT song is prepared
    before the current one ends; each page (and each person) has its own genres, so the music changes as you move around.
    Nothing is downloaded or recorded: every note is made on this device. Off until the owner presses play. */
+import { onPhone } from '../core/env.js';
 import { composeTrack } from './compose.js';
 import { GENRES, GENRE_IDS, GROUPS, DEAL } from './genres.js';
 import { hashStr, rng } from './theory.js';
@@ -13,7 +14,7 @@ const KEY = 'velora.music.v2';
 // 5.0.1: a phone (or a weak PC) gets a lighter mixing desk and a longer schedule-ahead, so a busy page (Swipe, Pulse, a big
 // gallery loading) never makes the music stumble: notes are handed to the sound chip 4 s ahead instead of 2.6 s
 const NAV = typeof navigator !== 'undefined' ? navigator : {};
-export const LITE = (typeof location !== 'undefined' && location.protocol === 'https:') || (NAV.deviceMemory && NAV.deviceMemory <= 4) || (NAV.hardwareConcurrency && NAV.hardwareConcurrency <= 4);
+export const LITE = (onPhone()) || (NAV.deviceMemory && NAV.deviceMemory <= 4) || (NAV.hardwareConcurrency && NAV.hardwareConcurrency <= 4);
 const LOOK = LITE ? 4 : 2.6;                       // seconds of music scheduled ahead
 const PUMP = LITE ? 200 : 120;                     // how often (ms) the next notes are handed over
 const FADE = 3.2;                                  // cross-fade length (seconds)

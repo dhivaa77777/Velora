@@ -1,6 +1,7 @@
 /* Velora - js/core/router.js: every view has an address (#/vault/<id>, #/gallery/muse/<name>/@<photo>, ...), so
    refresh, back and forward always restore it. Views are loaded on first use. "live" views redraw when Velora's
    status changes. A view may clean up after itself (onLeave) and may take over its own address changes (handles). */
+import { onPhone } from './env.js';
 import { clear } from './dom.js';
 import { subscribe, state, isPhone } from './store.js';
 
@@ -9,9 +10,9 @@ const routes = [
   [/^#\/vault$/, 'vault'], [/^#\/vault\/([0-9a-f]{16})$/, 'folder'],
   [/^#\/activity$/, 'activity'], [/^#\/activity\/([0-9a-f]{16})$/, 'activity'],
   [/^#\/devices$/, 'devices'], [/^#\/beam$/, 'beam'], [/^#\/settings$/, 'settings'], [/^#\/settings\/([a-z-]+)$/, 'settings'], [/^#\/protect$/, 'protect'],
-  [/^#\/gallery(\/.*)?$/, 'gallery']
+  [/^#\/gallery(\/.*)?$/, 'gallery'], [/^#\/atelier(\/.*)?$/, 'atelier']
 ];
-const SECTION = { home: 'home', vault: 'vault', folder: 'vault', activity: 'activity', devices: 'devices', beam: 'beam', beamhold: 'gallery', settings: 'settings', protect: 'vault', gallery: 'gallery' };
+const SECTION = { home: 'home', vault: 'vault', folder: 'vault', activity: 'activity', devices: 'devices', beam: 'beam', beamhold: 'gallery', settings: 'settings', protect: 'vault', gallery: 'gallery', atelier: 'atelier' };
 
 /** 6.3 (Beam): while a transfer runs the phone's gallery is not available (the laptop keeps the hotspot for the transfer): a hold page stands in for it. */
 const held = () => isPhone() && !!(state.status && state.status.beam && state.status.beam.running);
@@ -50,11 +51,13 @@ async function show(focus) {
   let name = 'home', params = [];
   for (const [re, n] of routes) { const m = re.exec(hash); if (m) { name = n; params = m.slice(1); break; } }
   // a phone shows only the gallery (and its own appearance settings); everything else stays on the laptop
-  if (location.protocol === 'https:' && name !== 'gallery' && name !== 'settings' && name !== 'beam') { location.replace('#/gallery'); return; }
+  if (onPhone() && name !== 'gallery' && name !== 'settings' && name !== 'beam') { location.replace('#/gallery'); return; }
   if (name === 'gallery' && held()) name = 'beamhold';
   const mod = await import('../views/' + name + '.js');
+  // 7.2.0 (owner): picking another Settings item only changes what is on the right - the page does not fade out and in again as if it reloaded
+  const within = name === 'settings' && !!current && current.name === 'settings' && !isPhone();
   leave();
-  current = { mod, params, live: !!mod.live, name };
+  current = { mod, params, live: !!mod.live, name, drawn: within };
   currentKey = hash;
   document.documentElement.dataset.section = SECTION[name] || name;   // 5.2.3: lets CSS know the section (the copyright line is not shown in the gallery)
   for (const a of document.querySelectorAll('[data-section]')) { if (a.dataset.section === SECTION[name]) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
@@ -88,7 +91,7 @@ function draw(focus) {
     if (!focus && before >= 0) { const again = outlet.querySelectorAll(sel)[before]; if (again) again.focus({ preventScroll: true }); }
     const h1 = outlet.querySelector('h1');
     // on the phone the title is always just "Velora": a browser may sync its history (titles) to an online account
-    document.title = location.protocol === 'https:' ? 'Velora' : (h1 && current.name !== 'home' ? h1.textContent + ' · ' : '') + 'Velora';
+    document.title = onPhone() ? 'Velora' : (h1 && current.name !== 'home' ? h1.textContent + ' · ' : '') + 'Velora';
     if ((focus || onHeading) && h1) { h1.setAttribute('tabindex', '-1'); h1.focus({ preventScroll: true }); }   // a live update keeps focus on the heading too
     else if (!focus) scrollTo(0, y);
   };

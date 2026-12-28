@@ -95,6 +95,24 @@ namespace SecureFolder
         public string OpenUrl { get { return "http://127.0.0.1:" + Port + "/open?k=" + key; } }
         /// <summary>How long since the page last talked to the door.</summary>
         public TimeSpan Quiet { get { return DateTime.UtcNow - new DateTime(Interlocked.Read(ref lastSeenTicks), DateTimeKind.Utc); } }
+        private long phoneSeenTicks;      // 7.2.0: when a paired phone last asked for something (0 = never)
+        private long phoneLeftTicks;      // 7.2.0: when a phone said Velora is being closed on it
+        private static readonly TimeSpan GoodbyeWait = TimeSpan.FromSeconds(8);       // a page on the PC asks every 5 s
+        /// <summary>A phone said Velora is being closed on it: the gallery counts as left in a few seconds, unless someone else is looking.</summary>
+        public void PhoneLeft()
+        {
+            Interlocked.Exchange(ref phoneSeenTicks, 0);
+            Interlocked.Exchange(ref phoneLeftTicks, DateTime.UtcNow.Ticks);
+        }
+        /// <summary>Has everyone stopped looking? A page on the laptop is gone after "page" without a word. A phone says nothing while another
+        /// app is in front (Android and iOS pause it), so a phone that was looking gets "phone" before it counts as gone.</summary>
+        public bool Abandoned(TimeSpan page, TimeSpan phone)
+        {
+            long left = Interlocked.Read(ref phoneLeftTicks);
+            if (left != 0 && Interlocked.Read(ref lastSeenTicks) <= left) return DateTime.UtcNow - new DateTime(left, DateTimeKind.Utc) > GoodbyeWait;
+            long t = Interlocked.Read(ref phoneSeenTicks);
+            return Quiet > page && (t == 0 || DateTime.UtcNow - new DateTime(t, DateTimeKind.Utc) > phone);
+        }
         public bool Closed { get { return closed; } }
 
         /// <param name="appDir">The folder holding the Muse page files (index.html, muse.css, muse.js).</param>

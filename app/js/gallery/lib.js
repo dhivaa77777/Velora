@@ -108,12 +108,13 @@ async function refresh() {
 }
 
 /* ---------- keep-alive + lock-down ---------- */
-let timer = null, misses = 0, lastInput = Date.now();
+let timer = null, misses = 0, pinging = false, lastInput = Date.now();
 for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll']) addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true, capture: true });
 function startKeepAlive() {
   if (timer) return;
   const ping = async () => {
-    if (S.locked) return;
+    if (S.locked || pinging) return;
+    pinging = true;
     // "active" only while the page is on screen AND someone touched / scrolled / typed in the last minute: a page left
     // open (or a phone in a pocket) never keeps the folder from auto-locking
     const active = !document.hidden && Date.now() - lastInput < 60000 ? 1 : 0;
@@ -123,6 +124,7 @@ function startKeepAlive() {
       if (S.lib && d.v != null && d.v !== S.lib.v) refresh();                // photos added / removed, favourites, warm-up done
       else if (S.lib && d.warm && String(d.warm) !== String(S.lib.warm)) { S.lib.warm = d.warm; emit('change', { added: 0, removed: 0 }); }   // progress only: no download
     } catch (e) { if (e.status === 401) lockDown('ping-401'); else if (++misses >= 2) lockDown('ping-missed'); }
+    finally { pinging = false; }
   };
   timer = setInterval(ping, 5000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ping(); });

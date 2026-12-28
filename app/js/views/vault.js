@@ -43,16 +43,16 @@ export function folderCard(f, compact) {
     acts);
 }
 
-export async function open(f) {
+export async function open(f, to = '#/gallery') {
   // a phone the laptop's owner switched on for this may type the password right here (the laptop still does every check);
   // otherwise - and for "ask on the laptop instead" - the password is typed in Velora's own window on the laptop
   if (isPhone() && state.status && state.status.typing === true && f.state === 'locked') {
     const t = await typePassword(f);
     if (t.state === 'cancelled') return;
-    if (t.state === 'allowed') { toast(f.name + ' is open.'); go('#/gallery'); return; }
+    if (t.state === 'allowed') { toast(f.name + ' is open.'); go(to); return; }
   }
   const a = await nativeAsk('open', f.id, 'Open ' + f.name);
-  if (a.state === 'allowed') { toast(f.name + ' is open.'); go('#/gallery'); }
+  if (a.state === 'allowed') { toast(f.name + ' is open.'); go(to); }
 }
 
 export async function lock(f) {

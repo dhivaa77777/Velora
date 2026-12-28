@@ -10,6 +10,7 @@ import * as Dialogs from './dialogs.js';
 let toasts;
 export function toast(text, bad) {
   if (!toasts) { toasts = h('div.toasts', { role: 'status', 'aria-live': 'polite' }); document.body.append(toasts); }
+  for (const o of [...toasts.children]) if (o.textContent === text) o.remove();   // the same words are not stacked up
   const t = h('div.toast' + (bad ? '.bad' : ''), text);
   toasts.append(t);
   setTimeout(() => t.remove(), bad ? 6500 : 3800);
@@ -30,6 +31,7 @@ const WAIT_TEXT = {
   remove: 'Confirm in the Velora window. Nothing inside the folder is deleted.',
   protect: 'Follow the steps in the Velora window.',
   'music-add': 'Choose the folder with your songs in the Velora window. Nothing is copied or changed.',
+  'atelier-folder': 'Choose the folder for your video in the Velora window.',
   'rejector-unblock': 'Type an Open password in the Velora window to let Velora use this network again.',
   'home-mark': 'Answer in the Velora window: is this your home network? Only you can say Yes, on this PC.'
 };

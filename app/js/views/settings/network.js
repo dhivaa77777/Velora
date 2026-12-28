@@ -53,7 +53,7 @@ function card() {
       } }, 'Unblock')));
 
     const only = h('button.toggle', { type: 'button', role: 'switch', 'aria-checked': String(!!s.only), 'aria-label': 'Only my marked networks', 'data-rejector-only': '', onclick: async () => {
-      if (!s.only && !await confirm({ title: 'Use only your marked networks?', text: 'Velora will open its phone door only on phone hotspots you marked as trusted (Devices > Make it Private, “always”) and on your home network (marked below). Every other network, even a private one, is left alone. You can switch this off here at any time.', ok: 'Turn it on' })) return;
+      if (!s.only && !await confirm({ title: 'Use only your marked networks?', text: 'Velora will open its phone door only on phone hotspots you marked as trusted (Devices > Make it Private, “always”) and on your home network (marked above). Every other network, even a private one, is left alone. You can switch this off here at any time.', ok: 'Turn it on' })) return;
       if (await act('only', { on: s.only ? '0' : '1' }, s.only ? 'Velora may use any private network again.' : 'Velora uses only your marked networks.')) again();
     } });
 
@@ -116,7 +116,7 @@ function homeCard() {
     } });
 
     box.replaceChildren(
-      row('Home network', 'Velora reads what Windows knows about each network this PC is on and says, in plain words, whether it could be your home. It never calls a college, office, hotel, cafe or open Wi-Fi home. It only judges: nothing is opened and nothing is sent. Kept on this PC only.',
+      row('Home network', 'Says whether a network could be your home. A college, office, hotel, cafe or open Wi-Fi never is. It only judges: nothing is opened and nothing is sent. Kept on this PC only.',
         h('button.btn.ghost.sm', { type: 'button', 'data-home-look': '', onclick: again }, 'Look again'), 'homenet'),
       h('div.nw-block', h('h3', 'Networks this PC is on now'), nets.length ? h('div.nw-list', nets) : h('p.muted', 'This PC is not on any network right now.')),
       h('div.nw-block', h('h3', 'Your home networks'), marked.length ? h('div.nw-list', marked) : h('p.muted', 'None yet. A marked home network stays trusted for about a year without being seen. It is asked about again only when its router really looks different.')),
@@ -129,7 +129,7 @@ function homeCard() {
 /* ---------- 6.8.11: Ways to connect (the Conductor) + the Home Wi-Fi way (the home engine) ---------- */
 const MODES = [['Automatic', 'Automatic'], ['HomeOnly', 'Home only'], ['HotspotOnly', 'Hotspot only'], ['Both', 'Both']];
 const MODE_TEXT = {
-  Automatic: 'One way at a time, home first. On your marked home Wi-Fi the home way leads and the phone-hotspot way rests; anywhere else the hotspot way works as before. A switch waits about 20 seconds so a Wi-Fi that flaps does not make the doors jump, and a running Beam batch is not cut for up to 2 minutes.',
+  Automatic: 'Velora picks by itself: home Wi-Fi on your marked home network, the phone hotspot anywhere else. A switch waits about 20 seconds, and a running Beam transfer is not cut.',
   HomeOnly: 'Only the home Wi-Fi way. The hotspot way rests (no door open) even on a phone hotspot.',
   HotspotOnly: 'Only the phone-hotspot way, exactly as before. The home Wi-Fi way rests.',
   Both: 'Both ways at once (for a laptop with two Wi-Fi adapters on two networks). There is still only one Beam transfer at a time across both.'
@@ -155,6 +155,12 @@ function engineWords(s) {
   if (s.mode === 'Both') return 'Both engines are switched on together, so there is nothing to slide. Choose Automatic, Home only or Hotspot only above to use the slider.';
   return 'You set this by hand (' + MODE_NAME[s.mode] + '). Velora will not move it until you press Automatic above. ' + now;
 }
+/* 7.1.1 (owner): "Home only" with the Home Wi-Fi way switched off closed BOTH ways - no phone could connect and none could be added,
+   and nothing said why. So picking a way that needs the home door offers to turn it on in the same step, and the card says plainly
+   when nothing can open. */
+const DOOR_TEXT = 'Velora will open one encrypted door (TLS 1.3 only) on your home Wi-Fi, only on a network you marked as your home and only for phones you paired. You can turn it off here at any time.';
+const needsDoor = (s, m) => (m === 'HomeOnly' || m === 'Both') && !s.door;
+
 function engineSlider(s, run, hold) {
   const pos = enginePos(s);
   const input = h('input', { type: 'range', 'data-engine-slider': '', 'aria-label': 'Engine: phone hotspot on the left, Home Wi-Fi on the right' });
@@ -169,19 +175,20 @@ function engineSlider(s, run, hold) {
     const toHome = want === 1;
     const from = MODE_NAME[s.mode] || s.mode;
     const to = toHome ? 'Home only' : 'Hotspot only';
-    const homeOff = toHome && !s.door;
+    const homeOff = needsDoor(s, toHome ? 'HomeOnly' : 'HotspotOnly');
     const ok = await confirm({
       title: toHome ? 'Move to the Home Wi-Fi engine?' : 'Move to the phone-hotspot engine?',
       text: 'Doing this changes “Which way to connect” from ' + from + ' to ' + to + '. ' +
         (toHome ? 'The phone-hotspot engine will rest: its door closes. ' : 'The Home Wi-Fi engine will rest: its door closes. ') +
         'Velora will stop switching by itself until you press Automatic again. The change is instant; a transfer already moving on the other engine gets up to 2 minutes to finish, then it stops.' +
-        (homeOff ? ' The Home Wi-Fi way is switched off below, so nothing will open on your home Wi-Fi until you turn it on.' : '') +
+        (homeOff ? ' The Home Wi-Fi way is switched off, so this also turns it on: ' + DOOR_TEXT : '') +
         (toHome ? ' It still opens only on a network you marked as home, and only for paired phones.' : '') +
         ' Do you accept?',
       ok: 'Yes, change it'
     });
     hold(false);
     if (!ok) { back(); return; }
+    if (homeOff && !await run('door', { on: '1' })) return;
     await run('mode', { m: toHome ? 'HomeOnly' : 'HotspotOnly' }, toHome ? 'Now using the Home Wi-Fi engine only.' : 'Now using the phone-hotspot engine only.');
   });
   input.addEventListener('keydown', () => hold(true));
@@ -190,6 +197,8 @@ function engineSlider(s, run, hold) {
   return h('div.wy-engine', { 'data-engine': pos ? 'home' : 'hotspot', 'data-engine-mode': s.mode },
     h('span.wy-end' + (pos ? '' : '.on'), 'Phone hotspot'), input, h('span.wy-end' + (pos ? '.on' : ''), 'Home Wi-Fi'));
 }
+
+let advOpen = false;                   // 7.2.0: "Advanced" stays as the owner left it while the card is drawn again
 
 function waysCard() {
   const box = h('section.card.wy-card');
@@ -214,10 +223,17 @@ function waysCard() {
     box.dataset.drawn = '1';
     sig = engineSig(s); held = false;
     const again = () => load();
-    const run = async (path, params, okText) => { try { await post('/api/v1/phone/network/' + path, params); if (okText) toast(okText); } catch (e) { toast(e.message, true); } again(); };
+    const run = async (path, params, okText) => { let done = false; try { await post('/api/v1/phone/network/' + path, params); done = true; if (okText) toast(okText); } catch (e) { toast(e.message, true); } again(); return done; };
+    const useMode = async m => {
+      if (needsDoor(s, m)) {
+        if (!await confirm({ title: 'Turn on the home Wi-Fi way too?', text: '“' + MODE_NAME[m] + '” needs the Home Wi-Fi way, which is switched off. Without it nothing opens on your home Wi-Fi and no phone can connect there. ' + DOOR_TEXT, ok: 'Turn it on' })) return;
+        if (!await run('door', { on: '1' })) return;
+      }
+      await run('mode', { m }, 'Saved.');
+    };
 
     const mode = h('div.seg', { role: 'group', 'aria-label': 'Which way to connect' }, MODES.map(([v, t]) =>
-      h('button', { type: 'button', 'data-way-mode': v, 'aria-pressed': String(s.mode === v), onclick: () => run('mode', { m: v }, 'Saved.') }, t)));
+      h('button', { type: 'button', 'data-way-mode': v, 'aria-pressed': String(s.mode === v), onclick: () => useMode(v) }, t)));
 
     const door = h('button.toggle', { type: 'button', role: 'switch', 'aria-checked': String(!!s.door), 'aria-label': 'Home Wi-Fi way', 'data-home-door': '', onclick: async () => {
       if (!s.door && !await confirm({ title: 'Turn on the home Wi-Fi way?', text: 'Velora will open ONE encrypted door (TLS 1.3 only) on your home Wi-Fi, but only while this PC is on a network you marked as your home, and only for phones you paired. Everyone else gets no answer at all. Windows Firewall gets one rule for it (made by Velora’s helper, only while the door is open). You can turn it off here at any time.', ok: 'Turn it on' })) return;
@@ -245,23 +261,50 @@ function waysCard() {
         h('b', t.result.title), t.result.phone ? h('span.muted', ' · ' + t.result.phone) : null, h('p.small.wy-text', t.result.text));
     }
 
-    box.replaceChildren(
-      row('Which way to connect', MODE_TEXT[s.mode] || '', mode, 'ways'),
+    // said in words, with the one button that fixes it
+    const none = !(s.ways || []).some(w => w.state === 'active' && w.present);
+    const stuck = !s.door && (s.mode === 'HomeOnly' || (none && s.mode !== 'HotspotOnly'))
+      ? h('div.nw-block.wy-stuck', { role: 'status', 'data-way-stuck': '' },
+        h('b', s.mode === 'HomeOnly' ? 'No phone can connect right now' : 'On your home Wi-Fi? Phones cannot reach this PC there yet'),
+        h('p.small', s.mode === 'HomeOnly' ? '“Home only” is chosen but the Home Wi-Fi way is switched off, so both ways are closed. Adding a phone does not work either.' : 'The Home Wi-Fi way is switched off, and no phone hotspot is here. Turn it on to connect over your home Wi-Fi.'),
+        h('button.btn.sm.primary', { type: 'button', 'data-way-fix': '', onclick: async () => {
+          if (!await confirm({ title: 'Turn on the home Wi-Fi way?', text: DOOR_TEXT, ok: 'Turn it on' })) return;
+          if (await run('door', { on: '1' }, 'The home Wi-Fi way is on. Open Devices and scan the Reconnect code with your phone once.') && s.mode === 'HomeOnly') await run('mode', { m: 'Automatic' });
+        } }, icon('wifi'), 'Turn on Home Wi-Fi way'))
+      : null;
+
+    const advanced = h('details.nw-adv', { open: advOpen || null, ontoggle: e => { advOpen = e.target.open; } },
+      h('summary', h('b', 'Advanced'), h('span.muted.small', ' - the engine slider and Beam speed')),
       row('Engine', engineWords(s), engineSlider(s, run, v => { held = v; }), 'engine'),
+      row('Beam speed on the home Wi-Fi', 'A home Wi-Fi is shared with the family, so Beam starts gentle there: Gentle is 10 MB/s, Very gentle 4 MB/s, Off = as fast as the Wi-Fi allows. The hotspot way keeps your Beam setting.', beam, 'homebeam'));
+
+    box.replaceChildren(
+      ...(stuck ? [stuck] : []),
+      h('div.nw-block', h('h3', 'The two ways right now'), h('div.nw-list', ways.length ? ways : [h('p.muted', 'Nothing to show yet.')]),
+        h('p.small.muted.nw-note', 'A phone with the Velora app finds this laptop by itself, whichever way is open.')),
+      row('Which way to connect', MODE_TEXT[s.mode] || '', mode, 'ways'),
       row('Home Wi-Fi way', s.door
-        ? 'On. It opens a door only on a network you marked as your home (below), only for paired phones, TLS 1.3 only, on its own port. It stays shut on any other network and whenever the hotspot way is in charge.'
+        ? 'On. It opens only on a network you marked as your home (below) and only for paired phones, encrypted (TLS 1.3).'
         : 'Off (the default). Nothing listens on your home Wi-Fi, whatever the home network below says. Phones keep using your phone’s hotspot as before.', door, 'homedoor'),
-      h('div.nw-block', h('h3', 'The two ways right now'), h('div.nw-list', ways.length ? ways : [h('p.muted', 'Nothing to show yet.')])),
-      row('Beam speed on the home Wi-Fi', 'A home Wi-Fi is shared with the family, so Beam starts gentle there: Gentle is 10 MB/s, Very gentle 4 MB/s, Off = as fast as the Wi-Fi allows. The hotspot way keeps your Beam setting.', beam, 'homebeam'),
-      row('Test the home Wi-Fi', open ? 'Checks that a paired phone reaches this laptop through your router, how fast, and that no internet is used. Only when you press the button. If it fails it explains why (guest Wi-Fi, client isolation, two routers, a phone VPN).' : 'Available while the home door is open: ' + ((s.home && s.home.why) || 'turn the home Wi-Fi way on and be on your marked home network.'), testControl, 'hometest'),
+      advanced,
+      row('Test the home Wi-Fi', open ? 'Checks that a paired phone reaches this laptop through your router, and how fast. No internet is used. If it fails it says why.' : 'Available while the home door is open: ' + ((s.home && s.home.why) || 'turn the home Wi-Fi way on and be on your marked home network.'), testControl, 'hometest'),
       ...(testBody ? [testBody] : []));                      // 7.0.0: no result yet = nothing (a bare null was drawn as the word "null")
   };
   load();
   return box;
 }
 
+/* 7.2.0 (owner): the three parts are closed headings - a part's settings appear only when it is clicked (one open at a time). */
+let openPart = 'ways';
+function part(id, title, hint, content) {
+  return h('details.nw-sec', { 'data-nw-sec': id, name: 'nw-sec', open: openPart === id || null, ontoggle: e => { if (e.target.open) openPart = id; else if (openPart === id && e.target.isConnected) openPart = ''; } },
+    h('summary', h('span.nw-sec-text', h('b', title), h('small', hint)), icon('chevron')), content);
+}
+
 export const network = {
   id: 'network', title: 'Network', icon: 'wifi', where: 'pc',
   summary: () => 'Ways to connect, block networks, mark your home network',
-  cards: () => [h('h2.section-title', 'Network · Ways to connect'), waysCard(), h('h2.section-title', 'Network · Wi-Fi rejector'), card(), h('h2.section-title', 'Network · Home network'), homeCard()]
+  cards: () => [part('ways', 'Ways to connect', 'Home Wi-Fi and phone hotspot: which one, and is it ready', waysCard()),
+    part('home', 'Home network', 'Mark your own Wi-Fi as home', homeCard()),
+    part('reject', 'Wi-Fi rejector', 'Networks Velora must never use', card())]
 };

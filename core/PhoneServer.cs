@@ -34,6 +34,7 @@ namespace SecureFolder
             access.NetworkName = a => { lock (sync) { string n; return a != null && addrName.TryGetValue(a, out n) ? n : ""; } };
             Rejector.IsMarked = n => access.IsTrustedHotspot(n);                           // 6.8.6: "Only my marked networks" = the hotspots the owner trusts (for now)
             access.RefreshNow = () => ThreadPool.QueueUserWorkItem(_ => { try { Refresh(); } catch (System.Exception dx) { Diag.Note("PhoneServer", dx); } });
+            if (access.Laptop == null) access.Laptop = new LaptopHotspot(access.Folder, new WindowsHotspotRadio());   // 7.2.0: the PC's own hotspot (off until switched on)
         }
 
         // 6.8.6: live connections per door, so a door that is closed because its network is now refused (blocked in Settings) takes its
@@ -93,7 +94,7 @@ namespace SecureFolder
             List<string> want = new List<string>();
             string reason;
             bool seen = false;
-            if (!access.Enabled) reason = "Phones are switched off.";
+            if (!access.Enabled) { reason = "Phones are switched off."; access.Laptop.Keep(false, ""); }
             else
             {
                 List<string> publicNets;
@@ -121,6 +122,10 @@ namespace SecureFolder
                     : "The laptop is not on a Private network (connect it to your phone's hotspot).";
                 seen = want.Count > 0;
                 if (resting) { want = new List<string>(); reason = "The phone-hotspot way is resting: another way of connecting is in charge now."; }
+                // 7.2.0: the PC's own hotspot is a way of its own (it never rests): a door on it, whatever Windows calls that network
+                string own = access.Laptop.Keep(true, Rejector.RefusedNow > 0 ? "This PC is on a blocked network, so it makes no hotspot here."
+                    : onWork ? "This PC is on a work network, so it makes no hotspot here." : "");
+                if (own.Length > 0 && !want.Contains(own)) want.Add(own);
             }
             network = seen;
             lock (sync)
@@ -158,14 +163,19 @@ namespace SecureFolder
         {
             Dictionary<string, string> names;
             Rejector.BeginRound();
-            List<string> r = PrivateAddresses(out publicNets, out publicIdx, out names);
+            bool work;
+            List<string> r = PrivateAddresses(out publicNets, out publicIdx, out names, access.Laptop.Running ? access.Laptop.Address : "", out work);
+            onWork = work;
             Rejector.EndRound();
             lock (sync) { addrName.Clear(); foreach (KeyValuePair<string, string> kv in names) addrName[kv.Key] = kv.Value; }
             return r;
         }
 
-        private static List<string> PrivateAddresses(out List<string> publicNets, out Dictionary<string, int> publicIdx, out Dictionary<string, string> addrNames)
+        private volatile bool onWork;                                      // Windows says this PC is on a work (domain) network
+
+        private static List<string> PrivateAddresses(out List<string> publicNets, out Dictionary<string, int> publicIdx, out Dictionary<string, string> addrNames, string ownHotspot, out bool work)
         {
+            work = false;
             List<string> result = new List<string>();
             addrNames = new Dictionary<string, string>();
             publicNets = new List<string>();
@@ -181,6 +191,7 @@ namespace SecureFolder
                         int index = Convert.ToInt32(mo["InterfaceIndex"]), category = Convert.ToInt32(mo["NetworkCategory"]);   // 0 public, 1 private, 2 domain
                         string pname = Convert.ToString(mo["Name"]);
                         names[index] = pname;
+                        if (category == 2) work = true;
                         if (category == 1) privateIfs.Add(index);
                         else if (category == 0) { if (!publicNets.Contains(pname)) publicNets.Add(pname); publicIdx[pname] = index; }
                     }
@@ -193,6 +204,7 @@ namespace SecureFolder
                 IPv4InterfaceProperties v4 = null;
                 try { v4 = ni.GetIPProperties().GetIPv4Properties(); } catch (System.Exception dx) { Diag.Note("PhoneServer", dx); }
                 if (v4 == null) continue;
+                if (ownHotspot.Length > 0 && V4Addresses(ni).Contains(ownHotspot)) continue;          // the PC's own hotspot: added by the caller
                 string profile; names.TryGetValue(v4.Index, out profile);
                 // the college network (a blocked network, under any name) is never used, even when Windows calls it Private
                 if (NetGuard.IsBlocked(ni, profile, extra)) { Program.Trace("phone door: skipped a blocked network"); publicNets.Remove(profile ?? ""); Rejector.Saw(ni.Id, V4Addresses(ni)); continue; }
@@ -261,6 +273,7 @@ namespace SecureFolder
         public void Dispose()
         {
             closed = true;
+            if (access.Laptop != null) access.Laptop.Dispose();             // the hotspot goes with the door (switched off Velora, battery rest)
             lock (sync) { foreach (TcpListener l in listeners.Values) try { l.Stop(); } catch (System.Exception dx) { Diag.Note("PhoneServer", dx); } listeners.Clear(); }
         }
     }

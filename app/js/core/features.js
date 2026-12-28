@@ -5,6 +5,7 @@
    RULES (owner, 9 Dec 2026): a switch that is OFF leaves the page exactly as 5.2.3 had it; anything that keeps view history or
    uses location is OFF until switched on; Contact Sheet photos stay out of every new function (use lib.js allPhotos / noSheets);
    nothing here deletes or changes an original. */
+import { onPhone } from './env.js';
 import * as Prefs from './prefs.js';
 import { host } from './store.js';
 
@@ -76,7 +77,7 @@ const BY = new Map(FEATURES.map(f => [f[0], { id: f[0], label: f[1], what: f[2],
 export const all = () => [...BY.values()];
 export const get = id => BY.get(id);
 export const featKey = id => 'feat_' + id;
-const phone = () => location.protocol === 'https:';
+const phone = () => onPhone();
 const here = w => w === 'phone' ? phone() : w === 'pc' ? !phone() : true;
 export const hereOk = id => { const f = BY.get(id); return !!f && here(f.where); };
 

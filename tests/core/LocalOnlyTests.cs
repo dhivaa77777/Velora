@@ -109,7 +109,7 @@ namespace VeloraTests
         public static void Test_PhoneTitle_AndAddresses_CarryNoNames()
         {
             string router = File.ReadAllText(Path.Combine(Repo, "app", "js", "core", "router.js"));
-            Runner.True(router.Contains("location.protocol === 'https:' ? 'Velora'"), "on the phone the title is always just Velora");
+            Runner.True(router.Contains("onPhone() ? 'Velora'"), "on the phone the title is always just Velora");
             foreach (string f in Directory.GetFiles(Path.Combine(Repo, "app", "js", "gallery"), "*.js"))
             {
                 string s = File.ReadAllText(f);

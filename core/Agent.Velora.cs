@@ -54,6 +54,7 @@ namespace SecureFolder
             // 6.3 (Beam): never an Inbox inside / next to a protected folder, never a file sent out of one; the activity log gets counts only
             s.Beam.ProtectedPaths = s.Music.ProtectedPaths;
             s.Beam.Note = (t, d) => { try { ((IVeloraHost)this).Note(t, d); } catch (System.Exception dx) { Diag.Note("Agent.Velora", dx); } };
+            s.Beam.Received = files => Post(() => AgentBeam(files));
             try { s.Start(); s.Phone = phone; server = s; serverWarned = false; BindHomeServer(); }
             catch (Exception ex)
             {
@@ -218,6 +219,7 @@ namespace SecureFolder
                 }
                 if (p.Kind == "session") { Post(() => AskAllowWindow(p)); return null; }
                 if (p.Kind == "music-add") { Post(() => MusicAsk(p)); return null; }                          // 6.4: choose a songs folder (Agent.Music.cs)
+                if (p.Kind == "atelier-folder") { Post(() => AtelierAsk(p)); return null; }                 // 7.5.0: "Browse" when saving a video (Agent.Atelier.cs)
                 if (p.Kind == "home-mark") { Post(() => HomeAsk(p)); return null; }                                // 6.8.10: "This is my home network" asks in a native window (Agent.Home.cs)
                 if (p.Kind == "master") { Post(() => MasterAsk(p)); return null; }                           // 7.0.0: set / change / remove the Velora master password (Agent.Master.cs)
                 if (p.Kind == "rejector-unblock") { Post(() => RejectorAsk(p)); return null; }               // 6.8.6: Unblock asks for the Open password in a native window (Agent.Rejector.cs)

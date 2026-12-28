@@ -17,10 +17,31 @@ $here = Split-Path $PSScriptRoot -Parent
 $dry = [bool]$DryRun
 if (-not $dry) {
     $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-    if (-not $isAdmin) { Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""; exit }
+    if (-not $isAdmin) {
+        # 7.3.0: "No" at Windows' question used to flash an error and close the window
+        try { Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" }
+        catch { Write-Host 'Windows did not give administrator approval, so nothing was changed. Run this again and choose Yes.' -ForegroundColor Yellow; Read-Host 'Press Enter to close'; exit 0 }
+        exit
+    }
 }
-$pf   = if ($dry) { Join-Path $DryRun 'Program Files' } else { $env:ProgramFiles }
-$pd   = if ($dry) { Join-Path $DryRun 'ProgramData' } else { $env:ProgramData }
+
+# 7.2.0: a PC is not the owner's PC. PowerShell reads [ ] and ` in a folder name as a pattern ("Velora [1]" means "Velora 1"), so from such a
+# folder the files "go missing". The installer then copies itself to a plain folder and runs from there.
+if ($here -match '[\[\]`]') {
+    $plain = Join-Path $env:TEMP ('velora-setup-' + [Guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force $plain | Out-Null
+    Get-ChildItem -LiteralPath $here -Force | Where-Object { '.git', 'dist', 'tests', 'android' -notcontains $_.Name } | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $plain -Recurse -Force }
+    $env:VELORA_SETUP_FROM = $here
+    $pass = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $plain 'scripts\update.ps1'))
+    if ($DryRun) { $pass += '-DryRun'; $pass += $DryRun }
+    & powershell.exe $pass
+    $code = $LASTEXITCODE
+    Remove-Item -LiteralPath $plain -Recurse -Force -ErrorAction SilentlyContinue
+    exit $code
+}
+. (Join-Path $scripts 'places.ps1')                # 7.3.0: Windows' own folders, asked in several ways
+$pf   = if ($dry) { Join-Path $DryRun 'Program Files' } else { Get-VeloraProgramFiles }
+$pd   = if ($dry) { Join-Path $DryRun 'ProgramData' } else { Get-VeloraProgramData }
 $dst  = Join-Path $pf 'SecureFolder'
 $stamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'
 $back = Join-Path $pd "VeloraRollback\velora-before-update-$stamp"
@@ -28,6 +49,8 @@ $pipe = 'SecureFolder.Helper.v3'
 $logFile = Join-Path $pd "VeloraRollback\update-$stamp.log"
 New-Item -ItemType Directory -Force (Join-Path $pd 'VeloraRollback') | Out-Null
 function Say([string]$t, [string]$c = 'Gray') { Write-Host $t -ForegroundColor $c; try { Add-Content -Path $logFile -Value ("{0}  {1}" -f (Get-Date -Format s), $t) } catch {} }
+$script:step = 0
+function Step([string]$t) { $script:step++; Say ''; Say "Step $($script:step) of 4: $t" Cyan }
 function Invoke-Helper([string]$cmd) {
     $rights = [System.IO.Pipes.PipeAccessRights]'ReadData, WriteData, ReadAttributes, WriteAttributes, ReadExtendedAttributes, ReadPermissions, Synchronize'
     $c = New-Object System.IO.Pipes.NamedPipeClientStream('.', $pipe, $rights, [System.IO.Pipes.PipeOptions]::None, [System.Security.Principal.TokenImpersonationLevel]::Impersonation, [System.IO.HandleInheritability]::None)
@@ -76,7 +99,7 @@ function Backup-OwnData([string]$into) {
                 New-Item -ItemType Directory -Force (Split-Path $to) | Out-Null
                 Copy-Item -LiteralPath $f.FullName $to -Force
                 $lines += ((Get-FileHash $to -Algorithm SHA256).Hash + '  ' + $k + '\' + $rel)
-            } catch { $skipped++; Say "  [1b] could not copy $k\$rel ($($_.Exception.Message))" Yellow }
+            } catch { $skipped++; Say "    could not copy $k\$rel ($($_.Exception.Message))" Yellow }
         }
     }
     if ($lines.Count) { $lines | Set-Content (Join-Path $into 'own-data.sha256') -Encoding UTF8 }
@@ -103,14 +126,14 @@ function Copy-Velora {
     Copy-Item "$here\assets\brand\*.ico" "$dst\brand\" -Force
     New-Item -ItemType Directory -Force "$dst\brand\png" | Out-Null; Copy-Item "$here\assets\brand\png\icon-96.png" "$dst\brand\png\" -Force   # the Veil mark in the password window (4.5.2)
     Copy-Item "$here\lib\webview2" "$dst\lib\webview2" -Recurse -Force
-    Copy-Item "$scripts\SecureFolder.ps1", "$scripts\uninstall.ps1", "$scripts\rollback.ps1", "$scripts\restore-data.ps1", "$scripts\go-back.ps1", "$scripts\update.ps1", "$here\VERSION", "$here\docs\PRIVACY.md" $dst -Force
+    Copy-Item "$scripts\SecureFolder.ps1", "$scripts\uninstall.ps1", "$scripts\rollback.ps1", "$scripts\restore-data.ps1", "$scripts\go-back.ps1", "$scripts\update.ps1", "$scripts\places.ps1", "$here\VERSION", "$here\docs\PRIVACY.md" $dst -Force
     # 5.0.5: blocked networks for this PC (private\blocked-words.txt is never published); none here = the installed list stays.
     # This script never writes ports.txt: an update keeps ports.txt as it is, so paired phones keep working.
     if (Test-Path "$here\private\blocked-words.txt") { Copy-Item "$here\private\blocked-words.txt" (Join-Path $dst 'blocked-words.txt') -Force }
     # 5.1: the graphics chip is checked again with every update (a new chip or driver is picked up): gpu.txt (gpu-check.ps1)
     . (Join-Path $scripts 'gpu-check.ps1')
     $gpu = Write-VeloraGpu $dst
-    Say "  graphics chip: $(if ($gpu.State -eq 'yes') { 'yes - ' + $gpu.Name } elseif ($gpu.State -eq 'no') { 'none usable - the window draws with the CPU' } else { 'Windows could not say - gpu.txt left as it was' })"
+    Say "    graphics chip: $(if ($gpu.State -eq 'yes') { 'yes - ' + $gpu.Name } elseif ($gpu.State -eq 'no') { 'none usable - the window draws with the CPU' } else { 'Windows could not say - gpu.txt left as it was' })"
 }
 function Stop-Velora {
     if ($dry) { return }
@@ -122,9 +145,18 @@ function Stop-Velora {
 }
 function Start-Velora {
     if ($dry) { return }
-    Start-ScheduledTask -TaskPath '\SecureFolder\' -TaskName 'Helper'
+    # 7.3.0: as the installer does - a slow PC (or an antivirus reading the new files) can need more than 45 s: wait up to 3 minutes
+    # while it is still running, and try once more. Before, such a PC had a good update rolled back.
     $ok = $false
-    for ($i = 0; $i -lt 45 -and -not $ok; $i++) { Start-Sleep -Seconds 1; $ok = Test-Path "\\.\pipe\$pipe" }
+    for ($try = 1; $try -le 2 -and -not $ok; $try++) {
+        if ($try -eq 2) { Say '    the helper did not start - trying once more' Yellow; Stop-ScheduledTask -TaskPath '\SecureFolder\' -TaskName 'Helper' -ErrorAction SilentlyContinue; Start-Sleep -Seconds 3 }
+        Start-ScheduledTask -TaskPath '\SecureFolder\' -TaskName 'Helper'
+        for ($i = 0; $i -lt 180 -and -not $ok; $i++) {
+            Start-Sleep -Seconds 1; $ok = Test-Path "\\.\pipe\$pipe"
+            if (-not $ok -and $i -ge 15 -and (Get-ScheduledTask -TaskPath '\SecureFolder\' -TaskName 'Helper' -ErrorAction SilentlyContinue).State -ne 'Running') { break }
+            if (-not $ok -and $i -eq 45) { Say '    the helper is still starting - waiting (up to 3 minutes on a slow PC)' }
+        }
+    }
     if (-not $ok) { throw "Velora's helper did not start" }
     Start-ScheduledTask -TaskPath '\SecureFolder\' -TaskName 'Agent'
 }
@@ -133,14 +165,17 @@ try {
     Say "Velora update to $(Get-Content "$here\VERSION") $(if ($dry) { '(DRY RUN)' })" Cyan
     # 5.0.5: a downloaded ZIP marks every file "from the internet" (WebView2 would not load): unmark this folder's own files
     Get-ChildItem -LiteralPath $here -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue
-    if (-not (Test-Path (Join-Path $dst 'Velora.ps1'))) { throw 'Velora is not installed here (use install.ps1 for the first install). Nothing was changed.' }
+    if (-not (Test-Path (Join-Path $dst 'Velora.ps1'))) { throw 'Velora is not installed here yet: double-click "Install Velora.cmd" instead. Nothing was changed.' }
     $from = (Get-Content (Join-Path $dst 'VERSION') -ErrorAction SilentlyContinue | Select-Object -First 1); $to = (Get-Content "$here\VERSION" | Select-Object -First 1)
+    $vf = $from -as [version]; $vt = $to -as [version]                  # 7.3.0: an old download must not quietly take Velora backwards
+    if ($vf -and $vt -and $vt -lt $vf) { throw "This folder holds an older Velora ($to) than the one on this PC ($from). Download the newest one. Nothing was changed." }
+    Step 'Checking the files and this PC'
     if (Test-Path $note) {
         # 5.0.3: an earlier update did not finish and its note is still here (the helper had not started since)
         $whole = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dst\Velora.ps1" --check 2>&1 | Out-String
         if ($whole -notmatch 'compiled ok') { throw 'An earlier update did not finish and the installed Velora is not whole. Restart the PC (Velora puts it right as it starts), then update again. Nothing was changed.' }
         Remove-Item $note -Force
-        Say '  [0] a note from an earlier, unfinished update was found; the installed Velora is whole, so the note was cleared' Yellow
+        Say '    a note from an earlier, unfinished update was found; the installed Velora is whole, so the note was cleared' Yellow
     }
     $stage = Join-Path $env:TEMP "velora-stage-$stamp"
     New-Item -ItemType Directory -Force "$stage\src", "$stage\lib" | Out-Null
@@ -148,17 +183,18 @@ try {
     $check = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$stage\Velora.ps1" --check 2>&1 | Out-String
     Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
     if ($check -notmatch 'compiled ok') { throw "the new Velora does not compile, nothing was changed: $check" }
-    Say '  [0] the new Velora compiles'
+    Say '    the new Velora compiles'
     if (-not $dry) {
         $open = @(Get-Folders | Where-Object Unlocked)
         if ($open.Count) {
-            Say "  [0] locking $($open.Count) open folder(s) first"; [void](Invoke-Helper 'LOCKALL')
+            Say "    locking $($open.Count) open folder(s) first"; [void](Invoke-Helper 'LOCKALL')
             # 5.0: a big protected folder takes a while to lock (every item's access rule is rewritten): wait up to 2 minutes
             for ($w = 0; $w -lt 120 -and @(Get-Folders | Where-Object Unlocked).Count; $w++) { Start-Sleep -Seconds 1 }
         }
         if (@(Get-Folders | Where-Object Unlocked).Count) { throw 'A folder is still open, nothing was changed.' }
-        Say '  [0] every protected folder is locked'
+        Say '    every protected folder is locked'
     }
+    Step 'Making a backup of the Velora you have'
     New-Item -ItemType Directory -Force $back | Out-Null
     Copy-Item "$dst\*" $back -Recurse -Force
     if ($dry -and $env:VELORA_INSTALL_TEST_BADBACKUP -eq '1') { Add-Content (Join-Path $back 'VERSION') 'x' }     # test: a damaged backup (dry run only)
@@ -166,9 +202,9 @@ try {
     $sums = @(Get-Sums $dst)
     if (Compare-Object $sums @(Get-Sums $back)) { Remove-Item $back -Recurse -Force; throw 'the backup copy did not match the installed Velora (it was removed). Nothing was changed.' }
     $sums | Set-Content (Join-Path $back 'backup.sha256') -Encoding UTF8
-    Say "  [1] backup of the installed Velora: $back ($($sums.Count) files, each checked)"
+    Say "    backup of the installed Velora: $back ($($sums.Count) files, each checked)"
     $own = Backup-OwnData (Join-Path $back 'own-data')
-    Say "  [1b] Velora's own data (settings, logs, choices) copied into the backup: $($own.Files) file(s), $($own.Skipped) left out (caches, browser data, phone keys); put back with restore-data.ps1"
+    Say "    Velora's own data (settings, logs, choices) copied into the backup: $($own.Files) file(s), $($own.Skipped) left out (caches, browser data, phone keys); put back with restore-data.ps1"
     # Paired phones live in the user's own folder (never in Program Files), so an update cannot touch them; this remembers
     # the certificate so the end of the update can PROVE it is the same one.
     # 5.0.3 (review problem 3): a changed certificate is a FAILED update (every phone would have to pair again): the old Velora
@@ -182,48 +218,67 @@ try {
         New-Item -ItemType Directory -Force $keys | Out-Null
         Copy-Item "$phoneDir\ca.dat" $keys -Force
         if (Test-Path "$phoneDir\devices.dat") { Copy-Item "$phoneDir\devices.dat" $keys -Force }
-        Say '  [1] copy of the phone certificate and paired-phones list kept with the backup'
+        Say '    copy of the phone certificate and paired-phones list kept with the backup'
     }
 }
 catch { Say "Nothing was changed: $($_.Exception.Message)" Red; if (-not $dry) { Read-Host 'Press Enter to close' }; exit 1 }
 
 try {
+    Step 'Copying the new files'
     Set-Note 'copying'
     Stop-Velora
     Copy-Velora
     $check = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dst\Velora.ps1" --check 2>&1 | Out-String
     if ($check -notmatch 'compiled ok') { throw "the installed copy does not compile: $check" }
-    Say "  [2] new files in place ($((Get-ChildItem $dst -Recurse -File).Count) files), installed copy compiles"
+    Say "    new files in place ($((Get-ChildItem $dst -Recurse -File).Count) files), installed copy compiles"
     # 6.0 WP-06: the list of every installed file with its SHA-256 (files.sha256): About / Velora Doctor compare the program against it
     # 6.1 fix: hash EVERYTHING first (@()), then write. Streaming it let Set-Content open files.sha256 while the old copy of that same file was still being hashed -
     # "the process cannot access the file" - so the first update FROM 6.0.0 (which already has the file) failed and was rolled back (found by tools	est-update.ps1).
     $listed = @(Get-Sums $dst | Where-Object { $_ -notlike '*  files.sha256' })
     $listed | Set-Content (Join-Path $dst 'files.sha256') -Encoding ASCII
-    Say '  [2b] files.sha256 written (the Doctor checks the installed files against it)'
+    Say '    files.sha256 written (the Doctor checks the installed files against it)'
     if ($dry -and $env:VELORA_INSTALL_TEST_FAIL -eq '1') { throw 'test: a failure half-way (dry run only)' }
     Set-Note 'checking'                                                               # every new file is in place and compiles
+    Step 'Starting Velora'
+    if (-not $dry) {
+        # 7.3.0: the ports are kept (paired phones use them). If another program has taken one meanwhile, say so.
+        $used = @([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners() | ForEach-Object { $_.Port })
+        foreach ($line in @(Get-Content (Join-Path $dst 'ports.txt') -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\s*(app|phone|home)\s*=\s*\d+' })) {
+            $pair = $line.Split('='); if ($used -contains [int]$pair[1].Trim()) { Say "    another program is now using port $($pair[1].Trim()) (Velora's $($pair[0].Trim()) port). Close it, then restart the PC." Yellow }
+        }
+    }
     Start-Velora
-    if (-not $dry) { Say "  [3] Velora is running again ($(@(Get-Folders).Count) folder(s), all locked: $(-not (Get-Folders | Where-Object Unlocked)))" }
+    if (-not $dry) { $all = @(Get-Folders); Say "    Velora is running again: $(if (-not $all.Count) { 'no folders are protected yet' } elseif ($all | Where-Object Unlocked) { "$($all.Count) protected folder(s), one is open" } else { "$($all.Count) protected folder(s), all locked" })" }
     if ($caBefore) {
         if ($dry -and $env:VELORA_INSTALL_TEST_CUT -eq 'checking') { [IO.File]::WriteAllBytes("$phoneDir\ca.dat", [byte[]](1, 2, 3)); Say '  (test: a power cut while checking, the certificate changed - dry run only)' Yellow; exit 9 }
         if ($dry -and $env:VELORA_INSTALL_TEST_CERT -eq '1') { [IO.File]::WriteAllBytes("$phoneDir\ca.dat", [byte[]](1, 2, 3)) }   # test: a changed certificate (dry run only)
         if (-not $dry) { Start-Sleep -Seconds 5 }                                     # the phone door reads (or would remake) it as Velora starts
         $same = (Test-Path "$phoneDir\ca.dat") -and ((Get-FileHash "$phoneDir\ca.dat" -Algorithm SHA256).Hash -eq $caBefore)
         $list = (Test-Path "$phoneDir\devices.dat") -or -not $listBefore
-        Say "  [4] paired phones kept: same certificate: $same, paired-phones list present: $list (phones and the phone app update by themselves)" $(if ($same -and $list) { 'Gray' } else { 'Red' })
+        Say "    paired phones kept: same certificate: $same, paired-phones list present: $list (phones and the phone app update by themselves)" $(if ($same -and $list) { 'Gray' } else { 'Red' })
         if (-not $same -or -not $list) { throw 'the phone certificate or the paired-phones list changed - every phone would have to pair again' }
     }
     # 6.0: a stand-alone copy of the go-back script lives beside the saved versions, so it still works if the program folder is damaged
-    Copy-Item "$scripts\go-back.ps1", "$scripts\restore-data.ps1" (Join-Path $pd 'VeloraRollback') -Force
-    Say "  [2c] to go back to $from later: powershell -ExecutionPolicy Bypass -File `"$(Join-Path $pd 'VeloraRollback\go-back.ps1')`""
+    Copy-Item "$scripts\go-back.ps1", "$scripts\restore-data.ps1", "$scripts\places.ps1" (Join-Path $pd 'VeloraRollback') -Force
+    # 7.2.0: the laptop-hotspot way (a firewall rule for this PC's own hotspot only; nothing is open while that hotspot is off)
+    if (-not $dry) {
+        try {
+            . (Join-Path $scripts 'hotspot-setup.ps1')
+            $port = [int]('0' + (((Get-Content (Join-Path $dst 'ports.txt') -ErrorAction SilentlyContinue) | Where-Object { $_ -match '^\s*phone\s*=' } | Select-Object -First 1) -replace '[^0-9]', ''))   # no ports.txt = 0
+            if ($port -lt 1024 -or $port -gt 65535) { $port = 8766 }
+            Say "    laptop hotspot: $((Set-VeloraHotspot $port).Text)"
+        } catch { Say "    laptop hotspot: could not be set up ($($_.Exception.Message)). Everything else is updated." Yellow }
+    }
+    Say "    to go back to $from later: powershell -ExecutionPolicy Bypass -File `"$(Join-Path $pd 'VeloraRollback\go-back.ps1')`""
     Remove-Item $note -Force -ErrorAction SilentlyContinue                            # the update is complete
     # 5.0.3 (review problem 9): keep the newest 5 Velora backups (this one included); older ones are removed for good. Only folders
     # named velora-before-update-* are looked at: the SecureFolder rollback copy (another name) and the update logs always stay.
     $olderBackups = @(Get-ChildItem (Join-Path $pd 'VeloraRollback') -Directory -Filter 'velora-before-update-*' | Sort-Object Name -Descending | Select-Object -Skip 5)
     foreach ($o in $olderBackups) { Remove-Item $o.FullName -Recurse -Force -ErrorAction SilentlyContinue }
-    if ($olderBackups.Count) { Say "  [5] $($olderBackups.Count) older backup(s) removed - the newest 5 are kept" }
+    if ($olderBackups.Count) { Say "    $($olderBackups.Count) older backup(s) removed - the newest 5 are kept" }
+    Say ''
     Say 'Velora is updated.' Green
-    if (-not $dry) { Start-Sleep -Seconds 5 }
+    if (-not $dry) { Read-Host 'Press Enter to close' }
     exit 0
 }
 catch {

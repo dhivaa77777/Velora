@@ -188,6 +188,7 @@ namespace SecureFolder
                 r.CookieDevice = cookieDevice;
                 if (r.Device != null) { access.NoteGood(); NoteDoor(r.Device, r.HomeDoor); }       // 6.1 (WP-17); 6.8.11: which way this phone is using now (Beam's "busy" is told per way)
                 if (r.Device != null && access.NoteContact(r.Device, self)) Changed();   // 4.5.3: a paired phone has reached this address (it need not be re-paired here)
+                if (r.Device != null) access.NoteClient(r.Device, Http.Header(r, "User-Agent"));   // 7.2.0: the app or a browser (Devices shows it)
                 bool keep = !"close".Equals(Http.Header(r, "Connection"), StringComparison.OrdinalIgnoreCase);
                 if (!HostOk(r)) { Http.Send(s, r, 421, "text/plain", Encoding.UTF8.GetBytes("Wrong host"), false, null); return; }
                 // the app frame itself comes from Velora (a plugged-in gallery has no page files of its own)
@@ -287,6 +288,14 @@ namespace SecureFolder
                 if (p == "/manifest.webmanifest") { AppFile(s, r, "manifest.webmanifest", keep); return; }
                 if (p == "/sw.js") { AppFile(s, r, "sw.js", keep); return; }
                 if (p == "/favicon.ico") { AppFile(s, r, "icons/favicon.ico", keep); return; }
+                // 7.2.0: Devices > "Save the Android app file": the laptop's own window may download it (to hand it over by cable or Quick Share)
+                if (p == "/velora.apk")
+                {
+                    string apk = Path.Combine(appDir, "apk", "velora.apk");
+                    if (File.Exists(apk)) Http.Send(s, r, 200, "application/vnd.android.package-archive", File.ReadAllBytes(apk), keep, new string[] { "Content-Disposition: attachment; filename=\"Velora.apk\"" });
+                    else NotFound(s, r, keep);
+                    return;
+                }
                 if (p == "/enter") { Enter(r, s, keep); return; }
             }
             if (p.StartsWith("/api/v1/")) { Api(r, s, keep, ses != null ? ses.Kind : null, ses); return; }

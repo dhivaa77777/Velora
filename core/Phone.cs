@@ -41,6 +41,9 @@ namespace SecureFolder
         public static int Port { get { return Ports.Phone; } }
         private const string CookieName = "sfphone";
         private readonly string dir;
+        internal string Folder { get { return dir; } }
+        /// <summary>7.2.0: the PC's own hotspot (made by the hotspot door).</summary>
+        internal LaptopHotspot Laptop;
         private readonly object sync = new object();
         private X509Certificate2 ca;                                        // with its private key (memory only)
         private readonly Dictionary<string, X509Certificate2> serverCerts = new Dictionary<string, X509Certificate2>();
@@ -160,6 +163,13 @@ namespace SecureFolder
         // ---------------- certificates ----------------
         /// <summary>The CA certificate the phone installs once (public part only, DER).</summary>
         public byte[] CaCertificate { get { lock (sync) { EnsureCa(); return ca.Export(X509ContentType.Cert); } } }
+
+        /// <summary>SHA-256 of the certificate file, short enough for a QR code (base64url).</summary>
+        internal string CaMark()
+        {
+            using (System.Security.Cryptography.SHA256 sha = System.Security.Cryptography.SHA256.Create())
+                return Convert.ToBase64String(sha.ComputeHash(CaCertificate)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        }
 
         /// <summary>6.7 (iPhone): the same public certificate wrapped in an Apple configuration profile (.mobileconfig) with ONE payload,
         /// "com.apple.security.root" - a certificate and nothing else (no VPN, no proxy, no Wi-Fi, no restriction, no private key).
@@ -437,6 +447,8 @@ namespace SecureFolder
             key = "";
             List<string> addrs = null;
             try { addrs = Addresses != null ? Addresses() : null; Func<List<string>> ha = HomeAddresses; if (ha != null) { List<string> h = ha(); if (h != null && h.Count > 0) { if (addrs == null) addrs = new List<string>(); else addrs = new List<string>(addrs); addrs.AddRange(h); } } } catch (System.Exception dx) { Diag.Note("Phone", dx); }       // 6.8.11: the home door counts too
+            // 7.2.0: the PC's own hotspot is no "new address" to nag about: a phone joins it when the owner asks it to
+            if (addrs != null && Laptop != null && Laptop.On) { string own = Laptop.Address; if (own.Length > 0) addrs.Remove(own); }
             if (addrs == null || addrs.Count == 0) return false;
             addrs.Sort(StringComparer.Ordinal);
             key = string.Join(",", addrs.ToArray());
@@ -490,7 +502,12 @@ namespace SecureFolder
                 pairAddress = address;
                 pairUntil = DateTime.UtcNow.AddMinutes(5);
                 match = pairMatch;
-                return "https://" + address + ":" + LinkPort + "/pair?c=" + pairCode + (string.IsNullOrWhiteSpace(nameHint) ? "" : "&n=" + Uri.EscapeDataString(nameHint.Trim()));
+                // 7.2.0: the mark of this laptop's certificate. The Velora Android app reads it off the screen with its camera and then only ever
+                // talks to a laptop that holds exactly this certificate (a browser ignores it)
+                string start = "https://" + address + ":" + LinkPort + "/pair?c=" + pairCode, mark = "&f=" + CaMark();
+                string label = string.IsNullOrWhiteSpace(nameHint) ? "" : "&n=" + Uri.EscapeDataString(nameHint.Trim());
+                if (start.Length + label.Length + mark.Length > 210) label = "";           // the QR code on Devices holds 213 characters; the name is only a convenience
+                return start + label + mark;
             }
         }
 

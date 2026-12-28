@@ -67,7 +67,7 @@ namespace VeloraTests
         {
             string sw = File.ReadAllText(Path.Combine(Repo, "app", "sw.js"));
             Match m = Regex.Match(sw, @"SHELL = 'velora-shell-v(\d+)'");
-            Runner.True(m.Success && int.Parse(m.Groups[1].Value) >= 41, "the phone's saved copy of the app is replaced by the new one (shell version v" + m.Groups[1].Value + ")");
+            Runner.True(m.Success && int.Parse(m.Groups[1].Value) >= 43, "the phone's saved copy of the app is replaced by the new one (shell version v" + m.Groups[1].Value + ")");
             foreach (string f in new[] { "terra.css", "people.css", "terra.js", "peoplemath.js" })
                 Runner.True(sw.Contains("/app/css/") && (f.EndsWith(".css") ? sw.Contains("/app/css/" + f) : true), f + " is part of what the phone saves");
         }

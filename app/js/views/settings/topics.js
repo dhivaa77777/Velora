@@ -3,6 +3,8 @@
    beside them) and on the phone (a list of topics, each opening its own page). Nothing from 4.5.5 is left out - every
    row is still here, grouped by what it is about. */
 import { h, icon } from '../../core/dom.js';
+import { inApp } from '../../core/env.js';
+import { checkUpdate, aboutApp } from '../../core/appupdate.js';     // 7.2.0: the Android app asks for a newer one
 import { folders, host, state, isPhone, checkUpdateNow } from '../../core/store.js';
 import { MODES, TOOLS } from '../../gallery/modes.js';
 import { lookPicker } from '../../gallery/terralook.js';
@@ -20,6 +22,8 @@ import { people } from './people.js';                                // 7.0.0: P
 import { songs } from './songs.js';                                  // 6.4: My songs (folders + the song analyser)
 import { beam } from './beam.js';                                   // 6.3: Beam (file transfer)
 import { placesCard } from './places.js';                         // 6.8.12: the places this phone knows + the camera box (phone only)
+import { atelier } from './atelier.js';                             // 7.5.0: Atelier's own settings, apart from the Gallery's (PC with Atelier only)
+import { agents } from './agents.js';                               // 7.3.0: the seven agents (PC only)
 import { network } from './network.js';                             // 6.8.6: Network (the Wi-Fi rejector)
 import { checkCard, doctorCard, trustCard, exportRow, windowCard, forgetRow, speedCard } from './safety.js';
 import { whatsNewCard, helpCard } from './help.js';       // 6.0 WP-04 / WP-09                       // 6.0 WP-80: folded groups of switches from the registry
@@ -124,16 +128,14 @@ const look = {
     h('section.card',
       row('Theme', 'Dark suits photos best. System follows ' + (phone ? 'the phone.' : 'Windows.'), seg('theme', [['system', 'System'], ['dark', 'Dark'], ['light', 'Light']], 'Theme'), 'theme'),
       row('Motion', 'Animations. System follows ' + (phone ? 'the phone.' : 'Windows.'), seg('motion', [['system', 'System'], ['on', 'On'], ['off', 'Off']], 'Motion'), 'motion'),
-      row('Animation level', 'How much the extra effects move. Full on a PC, Gentle on a phone. Off turns every effect off.', seg('anim', [['full', 'Full'], ['gentle', 'Gentle'], ['off', 'Off']], 'Animation level', null, animDefault()), 'anim'),
+      row('Animation level', 'How much the extra effects move.', seg('anim', [['full', 'Full'], ['gentle', 'Gentle'], ['off', 'Off']], 'Animation level', null, animDefault()), 'anim'),
       row('Text size', 'Makes words larger.', seg('text', [['1', '100%'], ['1.125', '112%'], ['1.25', '125%']], 'Text size'), 'text'),
-      row('Accent colour', 'The colour of buttons, links and highlights. Each has its own shade for Dark and Light, and Glacier and Neon follow it. Hearts stay pink; photos are never tinted.', accentPick(), 'accent')),
+      row('Accent colour', 'Buttons, links and highlights.', accentPick(), 'accent')),
     h('h2.section-title', 'Look · add-ons'),
     h('section.card.glass.addons',
-      withClass(switchRow(['glacier', 'Glacier look', 'Frosted glass over the whole app, in Dark or Light. Photos are never touched.' +
-        (phone ? ' A lighter version on the phone, for this phone only.' : ' The colour behind it drifts slowly.')]), 'glacier-row'),
-      withClass(switchRow(['neon', 'Neon look', 'Glowing edges and accents over the whole app - bright at night in Dark, deeper ink in Light. Photos are never touched.' +
-        ' With Glacier on too, the two mix: frosted glass with neon edges.' + (phone ? ' A lighter glow on the phone, for this phone only.' : '')]), 'glacier-row', 'neon-row'),
-      h('p.small.muted.addon-note', 'Add-ons are optional. Either, both or none - each works with Dark, Light and System.'),
+      withClass(switchRow(['glacier', 'Glacier look', 'Frosted glass over the whole app.' + (phone ? ' Lighter on a phone.' : '')]), 'glacier-row'),
+      withClass(switchRow(['neon', 'Neon look', 'Glowing edges over the whole app.' + (phone ? ' Lighter on a phone.' : '')]), 'glacier-row', 'neon-row'),
+      h('p.small.muted.addon-note', 'Optional: either, both or none.'),
       saveBar())
   ]
 };
@@ -148,11 +150,12 @@ const gallery = {
     const tools = TOOLS.filter(t => okHere(t[4], phone)).map(t => ['tool:' + t[0], t[1], t[2]]);
     return [
       h('h2.section-title', 'Gallery · Ways to look'),
-      h('section.card.glass', row('Muses', 'Every person and her photos. Always on.', h('span.muted', 'Always on')), looks.map(switchRow), saveBar()),
+      h('section.card.glass', row('Muses', 'Every person and her photos.', h('span.muted', 'Always on')), h('div.sw-grid', looks.map(switchRow)), saveBar()),
       h('h2.section-title', 'Gallery · Terra globe'),
-      h('section.card.glass', row('Globe look', 'What shows between the photos on the Terra globe: your theme colour, ocean, earth, night or sunset. It applies at once, on every person’s own globe too. Only the colours of the ball change - never a photo.', lookPicker(), 'terralook')),
+      h('section.card.glass', row('Names on the globe', 'Off: photos only, and “Turn to…” finds a person. On: names float over the globe. This device only.', seg('terra_names', [['off', 'Photos only'], ['on', 'Show names']], 'Names on the globe', null, 'off'), 'terranames'),
+        row('Globe look', 'The colour between the photos. Applies at once.', lookPicker(), 'terralook')),
       h('h2.section-title', phone ? 'Gallery · Live and tools' : 'Gallery · Tools'),
-      h('section.card.glass', lives.map(switchRow), tools.map(switchRow), saveBar()),
+      h('section.card.glass', h('div.sw-grid', lives.map(switchRow), tools.map(switchRow)), saveBar()),
       h('h2.section-title', 'Gallery · More functions'),
       ...groupsCard(['tools', 'find', 'memories', 'effects']),
       h('section.card', forgetRow())
@@ -178,7 +181,7 @@ function galleryFoldersCard() {
     try { r = await get('/api/v1/gallery-folders'); } catch { card.replaceChildren(row('Gallery folders', 'Your folders could not be read just now.', h('span.muted', ''))); return; }
     const list = (r.folders || []).filter(f => f.state !== 'missing');
     if (!list.length) { card.replaceChildren(row('Gallery folders', 'No folder is protected yet. When you protect one, Velora asks whether its pictures go into the gallery.', h('span.muted', ''))); return; }
-    card.replaceChildren(h('p.small.muted.gf-intro', 'Which protected folders show their pictures in the gallery. A folder kept out is locked, guarded and logged exactly the same - only the gallery leaves it out. Changes apply at once.'),
+    card.replaceChildren(h('p.small.muted.gf-intro', 'Which folders show in the gallery. Protection stays the same either way.'),
       ...list.map(f => {
         const sw = h('button.sw', { type: 'button', role: 'switch', 'aria-checked': String(f.show), 'aria-label': f.name + ' in the gallery',
           onclick: () => send({ id: f.id, show: f.show ? '0' : '1' }, f.show ? '“' + f.name + '” is kept out of the gallery.' : '“' + f.name + '” is back in the gallery.') }, h('i'));
@@ -245,13 +248,16 @@ const device = {
           setPref('shake', v); toast(v === 'on' ? 'Shake the phone for a surprise.' : 'Shaking does nothing now.'); refreshView();
           if (v === 'on') location.reload();                              // starts listening (and stops after Off on the next start)
         } }, t)))) : null;
+    // 7.2.0 (owner): the Android app can keep a photo or slideshow in a small floating window - off unless switched on here
+    const floating = phone && inApp() ? row('Floating window', 'When you press Home while a photo or the slideshow is open, Velora stays in a small window over your other apps. Off (the default): nothing of yours is ever shown over another app.', seg('app_float', [['off', 'Off'], ['on', 'On']], 'Floating window', null, 'off'), 'appfloat') : null;
+    const updates = phone && inApp() ? row('App updates', aboutApp(), checkUpdate(), 'appupdate') : null;
     // 5.0 Phone Assist: low battery (20 % or less, not charging) or Data Saver -> calmer effects; photos keep their quality
     const calm = phone ? row('Save battery', 'On low battery or with Data Saver on, Velora calms its moving effects by itself. Photos keep their full quality.',
       seg('assist_calm', [['on', 'On'], ['off', 'Off']], 'Save battery')) : null;
     return [
       h('h2.section-title', phone ? 'This phone' : 'This window'),
       h('section.card',
-        shake, calm,
+        shake, floating, calm, updates,
         row('Lock everything', phone ? 'Locks the folders open on this phone now (the same as Lock in the bar below).' : 'Locks every folder now' + (hs.panicKey ? ' (same as ' + hs.panicKey + ').' : '.'),
           h('button.btn.sm', { type: 'button', onclick: lockAll }, icon('lock'), phone ? 'Lock' : 'Lock all'), 'lock'),
         phone ? null : row('Sign out', 'Closes Velora in this window. Opening it again asks Velora once more.', h('button.btn.sm.ghost', { type: 'button', onclick: signOut }, icon('signout'), 'Sign out'), 'signout'),
@@ -354,8 +360,10 @@ const about = {
 };
 
 /** The topics in order, for this device. */
-{ const deviceCards = device.cards; device.cards = phone => { const c = deviceCards(phone); return phone ? [...c, h('h2.section-title', 'Places'), placesCard()] : c; }; }
-export function topics(phone = isPhone()) { return [look, gallery, galleryFolders, people, music, songs, device, beam, network, security, policy, about].filter(t => okHere(t.where, phone)); }
+{ const deviceCards = device.cards; device.cards = phone => { const c = deviceCards(phone); return phone && !inApp() ? [...c, h('h2.section-title', 'Places'), placesCard()] : c; }; }   // 7.2.0: the app finds the laptop by itself - this is for the browser
+const addons = [];                                                      // 7.1.1: topics added by this PC's own add-ons (app/local)
+export function addTopic(t) { if (!addons.some(x => x.id === t.id)) addons.push(t); }
+export function topics(phone = isPhone()) { const art = state.hello && state.hello.atelier ? [atelier] : []; return [look, gallery, galleryFolders, people, ...art, music, songs, device, beam, network, agents, security, policy, about, ...addons].filter(t => okHere(t.where, phone)); }
 export const titleOf = (t, phone) => t.titleFor ? t.titleFor(phone) : t.title;
 export const iconOf = (t, phone) => t.iconFor ? t.iconFor(phone) : t.icon;
 

@@ -3,12 +3,13 @@
 import { h, icon, mark, clear } from '../core/dom.js';
 import { folders, folder, state, keepActivity, isPhone } from '../core/store.js';
 import { nativeAsk } from '../core/ui.js';
+import { post } from '../core/api.js';
 import { day, time } from '../core/format.js';
-import { go } from '../core/router.js';
+import { go, onLeave } from '../core/router.js';
 
 export const live = false;            // keeps its own filters / search while it is open
 
-const KINDS = [['all', 'All'], ['security', 'Security'], ['access', 'Openings & locks'], ['in', 'Added'], ['out', 'Saved / copied out'], ['settings', 'Settings']];
+const KINDS = [['all', 'All'], ['security', 'Security'], ['access', 'Openings & locks'], ['in', 'Added'], ['out', 'Copied / saved out'], ['beam', 'Beam'], ['settings', 'Settings']];
 
 export function render([id]) {
   if (!id) return chooser();
@@ -27,9 +28,9 @@ export function render([id]) {
     for (const e of shown) {
       const d = e.t ? day(e.t) : e.when;
       if (d !== lastDay) { lastDay = d; group = h('section.day', h('h3', d)); list.append(group); }
-      const det = e.detail && e.detail !== e.text ? h('pre', { hidden: true }, e.detail) : null;
-      const row = h('div.event', { role: 'button', tabindex: '0', 'aria-expanded': det ? 'false' : null,
-        onclick: () => toggle(row, det), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(row, det); } } },
+      const det = e.detail && e.detail !== e.text ? h('pre', { hidden: !e.shown }, e.detail) : null;
+      const row = h('div.event', { role: 'button', tabindex: '0', 'aria-expanded': det ? String(!!e.shown) : null,
+        onclick: () => toggle(e, row, det), onkeydown: ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggle(e, row, det); } } },
         h('time', e.t ? time(e.t) : ''), h('span.dot.' + e.kind), h('div', e.text, e.folder && e.folder !== f.name ? h('span.muted.small', ' · ' + e.folder) : null), det);
       group.append(row);
     }
@@ -38,18 +39,42 @@ export function render([id]) {
     h('button', { type: 'button', 'aria-pressed': String(k === kind), onclick: ev => { kind = k; for (const b of seg.children) b.setAttribute('aria-pressed', String(b === ev.currentTarget)); draw(); } }, label)));
   const search = h('label.field', icon('search'), h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search the activity', oninput: ev => { q = ev.target.value; draw(); } }));
   draw();
-  const ok = data.integrity === 'OK';
+  const badge = () => {
+    const ok = data.integrity === 'OK';
+    return h('span.integrity.' + (ok ? 'ok' : 'bad'), icon(ok ? 'shield' : 'alert'), ok ? 'Sealed log verified - nothing was changed or removed' : 'Log integrity BROKEN' + (data.why ? ': ' + data.why : '') + '. Someone may have tried to hide what happened.');
+  };
+  let seal = badge();
+  const note = h('p.muted.small.live-note', data.watch ? '● Live: new activity appears here by itself, for 10 minutes.' : '');
+  if (data.watch) watch(data, () => { draw(); const next = badge(); seal.replaceWith(next); seal = next; }, () => {
+    note.replaceChildren('Live updates have stopped (10 minutes). ', h('button.btn.sm', { type: 'button', onclick: () => read(f) }, 'Start again'));
+  });
   return h('div.page',
     h('a.btn.ghost.sm', { href: '#/vault/' + id, style: { marginBottom: '16px' } }, icon('back'), f.name),
     h('header.page-head', h('div', h('div.kicker', 'Activity'), h('h1', f.name),
-      h('p.sub', h('span.integrity.' + (ok ? 'ok' : 'bad'), icon(ok ? 'shield' : 'alert'), ok ? 'Sealed log verified - nothing was changed or removed' : 'Log integrity BROKEN' + (data.why ? ': ' + data.why : '') + '. Someone may have tried to hide what happened.'))),
+      h('p.sub', seal), note),
       h('button.btn', { type: 'button', onclick: () => exportLog(f, data) }, icon('export'), 'Export')),
     h('div.filters', seg, h('span.spacer'), search),
     h('section.card', list));
 }
 
-function toggle(row, det) {
+/* 7.3.0: the Activity watcher - asks only for what was written since the last look, while this page is on screen */
+function watch(data, changed, ended) {
+  let busy = false;
+  const timer = setInterval(async () => {
+    if (busy || document.hidden) return;
+    busy = true;
+    try {
+      const d = await post('/api/v1/activity/live', { k: data.watch });
+      if (d.entries && d.entries.length) { data.entries.unshift(...d.entries); data.integrity = d.integrity; data.why = d.why; changed(); }
+    } catch (e) { if (e.status === 410) { clearInterval(timer); data.watch = null; ended(); } }
+    busy = false;
+  }, 3000);
+  onLeave(() => clearInterval(timer));
+}
+
+function toggle(e, row, det) {
   if (!det) return;
+  e.shown = det.hidden;
   det.hidden = !det.hidden;
   row.setAttribute('aria-expanded', String(!det.hidden));
 }

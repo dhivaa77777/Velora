@@ -39,6 +39,7 @@ namespace VeloraDev
                 if (Server.GalleryFolder == f.Id || !GalleryChoice.Shows(f.Id)) return;   // 5.1.1: a folder kept out of the gallery never mounts
                 MuseDoor d = new MuseDoor(SampleGallery(), f.Name, Path.GetTempPath());   // sample photos only
                 d.ChoiceId = f.Id;
+                d.OpenFolder = id => { lock (folders) return folders.Exists(x => x.Id == id && x.State == "open") ? SampleGallery() : null; };
                 d.StartMounted(Server.Port);
                 Server.Mount(d, f.Id); current = d;
             }
@@ -122,6 +123,7 @@ namespace VeloraDev
                         MountSample(f);
                     }
                     if (p.Kind == "beam-inbox" || p.Kind == "beam-pick") { BeamAnswer(p); Server.Changed(); return; }   // 6.3 Beam
+                    if (p.Kind == "atelier-folder") { string to = Path.Combine(Path.GetTempPath(), "velora-dev-atelier"); Directory.CreateDirectory(to); p.Finish("allowed", "", "{\"path\":" + Http.Json(to) + "}"); return; }
                     if (p.Kind == "home-mark") { string why = HomeJudge.MarkNow(p.Info ?? "", null); p.Finish(why == null ? "allowed" : "error", why ?? ""); Server.Changed(); return; }   // 6.8.10: stands in for the Yes window
                     if (p.Kind == "master") { p.Finish("allowed", ""); Server.Changed(); return; }                // 7.0.0: stands in for the native master-password windows (nothing real is asked or set in the dev server)
                     if (p.Kind == "rejector-unblock") { bool gone = Rejector.Remove(p.Info ?? ""); p.Finish(gone ? "allowed" : "error", gone ? "" : "That entry is not on the list any more."); Server.Changed(); return; }   // 6.8.6: stands in for the Open-password window
@@ -162,9 +164,21 @@ namespace VeloraDev
                     t.AddDays(-1).ToString("yyyy-MM-dd HH:mm:ss") + "\t" + f.Name + "\tWrong Open password\t",
                     t.AddHours(-3).ToString("yyyy-MM-dd HH:mm:ss") + "\t" + f.Name + "\tPasted in 4 photos\t",
                     t.AddHours(-1).ToString("yyyy-MM-dd HH:mm:ss") + "\t-\tPanic key: all locked\t",
+                    t.AddMinutes(-40).ToString("yyyy-MM-dd HH:mm:ss") + "\t" + f.Name + "\t12 items added\t",
+                    t.AddMinutes(-20).ToString("yyyy-MM-dd HH:mm:ss") + "\t" + f.Name + "\tBeam: received 3 files\t",
                     t.AddMinutes(-2).ToString("yyyy-MM-dd HH:mm:ss") + "\t" + f.Name + "\tOpened in the gallery\t"
                 };
-                return VaultActions.ActivityJson(lines);
+                // a stand-in watcher: one new line arrives at the first look after the log was read
+                bool told = false;
+                ActivityWatch.Tail = ticket =>
+                {
+                    if (told) return new string[0];
+                    told = true;
+                    return new[] { "OK", DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\t" + f.Name + "\t2 items copied\t" };
+                };
+                List<string> all = new List<string>(lines);
+                all.Add("WATCH\tdev");
+                return ActivityWatch.Start(all.ToArray(), DateTime.UtcNow);
             }
         }
 
@@ -260,6 +274,12 @@ namespace VeloraDev
             string sample = SampleGallery();
             // 5.1.1: the gallery-folder choices of the dev server live in a throwaway file (never the real %LOCALAPPDATA%\Velora\gallery.dat)
             GalleryChoice.FileOverride = Path.Combine(Path.GetTempPath(), "velora-dev-gallery-choice.dat");
+            // 7.3.0: the agents' switches in a throwaway file, and one sample notice (the dev server has no tray program to say anything)
+            AgentBoard.FileOverride = Path.Combine(Path.GetTempPath(), "velora-dev-agents.txt");
+            try { File.Delete(AgentBoard.FileOverride); } catch { }
+            AgentNotice sampleNotice = new AgentNotice { Agent = "beam", Text = "2 photos and videos arrived by Beam.", Detail = "Sample: your Beam folder is not protected.", Run = b => "Moved 2 files into the sample folder." };
+            sampleNotice.Button("move0", "Move into Sample").Button("dismiss", "Not now");
+            AgentBoard.Post(sampleNotice);
             // 6.8.6: the Wi-Fi rejector's list of the dev server lives in a throwaway file too (never the real %LOCALAPPDATA%\Velora\rejector.txt)
             Rejector.UseFile(Path.Combine(Path.GetTempPath(), "velora-dev-rejector.txt"));
             try { File.Delete(Path.Combine(Path.GetTempPath(), "velora-dev-rejector.txt")); } catch { }
@@ -287,6 +307,7 @@ namespace VeloraDev
             string beamHome = Path.Combine(Path.GetTempPath(), "velora-dev-beam");
             try { Directory.Delete(beamHome, true); } catch { }
             try { Directory.Delete(Path.Combine(Path.GetTempPath(), "velora-dev-beam-inbox"), true); } catch { }
+            try { Directory.Delete(Path.Combine(Path.GetTempPath(), "velora-dev-atelier"), true); } catch { }
             BeamEngine beam = new BeamEngine(beamHome); beam.AwakeEnabled = false; beam.ProtectedPaths = () => new List<string>(); s.Beam = beam;
             s.Start();
             string entry = s.NewWindowEntry();
@@ -325,6 +346,16 @@ namespace VeloraDev
                 phone.LinkPort = phonePort;
                 Console.WriteLine("Pretending to be on a private network (VELORA_DEV_LAN=1)");
             }
+            // VELORA_DEV_HOTSPOT=1: a PC that can make its own hotspot (a pretend radio - no real one is touched); phones use the same test door
+            if (Environment.GetEnvironmentVariable("VELORA_DEV_HOTSPOT") == "1")
+            {
+                LaptopHotspot lh = new LaptopHotspot(Path.Combine(Path.GetTempPath(), "velora-dev-phone"), new PretendRadio());
+                lh.Turn(false);
+                phone.Laptop = lh; phone.LinkPort = phonePort;
+                phone.Addresses = () => lh.Running ? new List<string> { "127.0.0.1" } : new List<string>();
+                phone.RefreshNow = () => lh.Keep(phone.Enabled, "");
+                Console.WriteLine("Pretending this PC can make its own hotspot (VELORA_DEV_HOTSPOT=1)");
+            }
             System.Net.Sockets.TcpListener pl = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, phonePort);
             pl.Start();
             new Thread(() =>
@@ -357,6 +388,16 @@ namespace VeloraDev
             new Thread(() => { while (true) { Thread.Sleep(2000); s.Changed(); } }) { IsBackground = true }.Start();
             // a fresh entry link every 50 s, so the browser can always get in while developing
             while (true) { Thread.Sleep(50000); File.WriteAllText(urlFile, s.NewWindowEntry()); }
+        }
+
+        private sealed class PretendRadio : HotspotRadio
+        {
+            private bool up;
+            public override bool Capable { get { return true; } }
+            public override bool Running { get { return up; } }
+            public override string Start(string name, string password) { up = true; return null; }
+            public override void Stop() { up = false; }
+            public override string Address { get { return up ? "127.0.0.1" : ""; } }
         }
     }
 }

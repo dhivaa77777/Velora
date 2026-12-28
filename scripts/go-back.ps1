@@ -19,8 +19,10 @@ if (-not $dry -and -not $List) {
         Start-Process powershell.exe -Verb RunAs -ArgumentList $a; exit
     }
 }
-$pf = if ($dry) { Join-Path $DryRun 'Program Files' } else { $env:ProgramFiles }
-$pd = if ($dry) { Join-Path $DryRun 'ProgramData' } else { $env:ProgramData }
+$places = Join-Path $PSScriptRoot 'places.ps1'; if (Test-Path $places) { . $places }      # 7.3.0: Windows' own folders, asked in several ways
+$asks = [bool](Get-Command Get-VeloraProgramData -ErrorAction SilentlyContinue)
+$pf = if ($dry) { Join-Path $DryRun 'Program Files' } elseif ($asks) { Get-VeloraProgramFiles } else { $env:ProgramFiles }
+$pd = if ($dry) { Join-Path $DryRun 'ProgramData' } elseif ($asks) { Get-VeloraProgramData } else { $env:ProgramData }
 $dst = Join-Path $pf 'SecureFolder'
 $rb = Join-Path $pd 'VeloraRollback'
 $stamp = Get-Date -Format 'yyyy-MM-dd_HHmmss'

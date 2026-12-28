@@ -28,7 +28,8 @@ export function page(root, name, ctx) {
   const ps = photosOf(m);
   let ids = ps, shown = 0;
   const stacksOn = featOn('stacks') && !isSheet(m);                 // 6.0: bursts and look-alikes folded into one tile (view only)
-  const filtered = () => { const l = ps.filter(p => mode === 'all' || (mode === 'fav' ? isFav(p) : mode === 'tall' ? p.h >= p.w : p.w > p.h)); return stacksOn ? foldStacks(l) : l; };
+  let found = 0;
+  const filtered = () => { const l = ps.filter(p => mode === 'all' || (mode === 'fav' ? isFav(p) : mode === 'tall' ? p.h >= p.w : p.w > p.h)); found = l.length; return stacksOn ? foldStacks(l) : l; };
   const gal = h('section.masonry'), sentinel = h('div.sentinel'), info = h('p.muted.small');
   function more() {
     for (const [i, p] of ids.slice(shown, shown + 40).entries()) {
@@ -43,7 +44,7 @@ export function page(root, name, ctx) {
   }
   function redraw() {
     ids = filtered(); ctx.list = ids; shown = 0; gal.replaceChildren(); gal.dataset.size = size; more(); if (io) io.observe(sentinel);
-    info.textContent = count(ids.length) + (mode === 'all' ? '' : ' of ' + count(ps.length)) + ' photos · random order';
+    info.textContent = count(found) + (mode === 'all' ? '' : ' of ' + count(ps.length)) + (found === 1 ? ' photo' : ' photos') + ' · random order' + (ids.length < found ? ' · similar shots are stacked, tap a number to see them' : '');
     if (!ids.length) gal.append(h('p.empty', mode === 'fav' ? 'No favourites here yet. Open a photo and press the heart.' : 'Nothing here.'));
     for (const b of seg1.children) b.setAttribute('aria-pressed', String(b.dataset.v === mode));
     for (const b of seg2.children) b.setAttribute('aria-pressed', String(b.dataset.v === size));

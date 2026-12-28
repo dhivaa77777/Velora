@@ -1,0 +1,46 @@
+/* Velora - css/atelier.css (7.2.0): Atelier - the sheet on the easel and its controls. */
+.atelier .at-back { margin-bottom: var(--s2); }
+.atelier .at-pick { cursor: pointer; }
+.atelier .at-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.at-style { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-bottom: var(--s3); }
+.at-styles { flex-wrap: wrap; }
+.at-sheet { display: flex; min-height: 200px; justify-content: center; padding: var(--s4); border-radius: var(--r-lg); background: color-mix(in srgb, #000 26%, var(--surface-1)); }
+.at-canvas { display: block; max-width: 100%; max-height: max(320px, calc(100vh - 340px)); width: auto; height: auto; background: #f8f5ef; border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(0,0,0,.35), 0 26px 60px -24px rgba(0,0,0,.7); }
+.at-progress { display: flex; align-items: center; gap: var(--s3); margin: var(--s4) 0 var(--s3); }
+.at-progress b { min-width: 11em; font-size: var(--t-sm); }
+.at-track { flex: 1; height: 4px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.at-track i { display: block; height: 100%; width: 0; background: var(--lilac); }
+.at-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.at-note { margin-top: var(--s3); }
+.at-chip { margin-top: var(--s2); }
+.at-note:empty, .at-chip:empty, .at-reader:empty { display: none; }
+
+/* 7.3.0: several videos in a queue */
+.at-several { margin-bottom: var(--s3); }
+.at-queuebar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-bottom: var(--s3); }
+.at-queuechoice { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--s3); }
+.at-queuechoice .seg { flex-wrap: wrap; }
+.at-made { margin-top: var(--s3); }
+.at-one { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s3); }
+.at-one video { width: 220px; max-width: 100%; max-height: 220px; border-radius: 8px; background: #000; }
+.at-onewhat { display: grid; gap: var(--s3); }
+.at-one input[type=checkbox], .at-pickbar input[type=checkbox] { width: 18px; height: 18px; }
+.at-pickbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s3); }
+.at-pickbar label { display: flex; align-items: center; gap: var(--s3); cursor: pointer; }
+.at-wherepick { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s3); cursor: pointer; }
+.at-wherepick input { width: 18px; height: 18px; }
+.at-wherepath { display: flex; gap: var(--s3); align-items: center; }
+.at-wherepath .field { flex: 1; }
+.at-where .field { margin-top: var(--s3); }
+.at-where select { width: 100%; border: 0; background: transparent; color: inherit; font: inherit; outline: none; cursor: pointer; }
+.at-where select option { background: Canvas; color: CanvasText; }
+.at-wrong:empty { display: none; }
+.at-colours:empty { display: none; }
+.at-colours { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.at-dots { display: inline-flex; gap: 6px; }
+.at-colours i { width: 18px; height: 18px; border-radius: 50%; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+.at-setseg { flex-wrap: wrap; }
+.at-wrong { color: var(--danger); }
+.atelier .at-pick.picked { outline: 3px solid var(--acc); outline-offset: -3px; }
+.atelier .at-pick.picked img { opacity: .6; }

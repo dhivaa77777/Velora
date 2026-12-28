@@ -3,9 +3,30 @@
 import { h } from '../../core/dom.js';
 import { all, GROUPS } from '../../core/features.js';
 import { state } from '../../core/store.js';
-import { row } from './shared.js';
 
+// 7.3.0 (owner: less wordy): only this release is in view, the earlier notes are folded under it
+const LATEST = [
+  ['A picture reader', 'Atelier first looks at what is in the photo: one face, many, a crowd or a scene. Faces get a fine brush wherever they are, and so does any fine detail. Collages and group photos no longer come out blurred.'],
+  ['Proper pencil portraits', 'Pencil only keeps the eyes, lips and a light skin tone, also on white backgrounds.'],
+  ['It adapts by itself', 'A new Adapting agent reads each picture (people or scenery, detail, light, haze, colour) and sets the brushes to suit it. A Colour agent mixes the colours as paint does. There is nothing to choose.'],
+  ['Atelier settings', 'Atelier has its own place in Settings, apart from the Gallery: paint, drawing time, music and its three agents.'],
+  ['You choose what to keep', 'The video queue no longer saves by itself. When all the videos are made, tick the ones you want (or Select all), press Save once, and say where: a protected folder, or a folder you paste or pick.']
+];
 const NEW = [
+  ['Truer paintings', 'Atelier takes its colours from each photo, keeps faces sharp in every paint style, checks each painting against its photo before you see it, and finishes Pencil only as a proper drawing.'],
+  ['Atelier music', 'Each paint style has its own music and each photo its own tune, made on this PC. It has nothing to do with your songs. A Music button turns it off while you watch.'],
+  ['Videos with sound', 'Save video always makes the same kind of file: MP4 with the music, at the Normal pace, whatever speed you watched at.'],
+  ['Atelier', 'A new sidebar page: pick a photo and watch it being drawn, pencil first, then paint. It needs a separate graphics card.'],
+  ['Agents', 'Small helpers with one job each: backup to a USB drive, phone connection, Atelier queue, Beam mover, weekly health check, duplicate spotter, birthdays. Settings → Agents.'],
+  ['Paint styles', 'Natural, Oil, Watercolour, Pastel, Impressionist, or Pencil only.'],
+  ['Beam sorts by kind', 'A received file goes to a folder for its kind in the Inbox: videos to Beam_Video (or your own Videos folder), PDFs to Beam_PDF, and so on. Unknown kinds stay in the Inbox.'],
+  ['Live Activity', 'Pasted items now show under Added, Copy and Cut from an open folder are recorded, Beam has its own filter, and the open list updates by itself.'],
+  ['Calmer Settings', 'One short line per setting; “More” opens the rest.'],
+  ['Laptop hotspot', 'For routers that keep the phone and this PC apart: Devices → Laptop hotspot → Turn on. The PC stays on its Wi-Fi and makes a small one of its own (no internet in it); the phone joins it with the first code and pairs with the usual one. Offered only on a PC whose Wi-Fi can do it, never on a blocked or work network. The Android app was updated for it (version 1.1).'],
+  ['The Velora app for Android', 'A small app (in Velora itself, no store): on the laptop open Devices → Add a phone, scan the code with the phone, tap “Get the Velora app”, install it and scan the same code from inside the app. It finds the laptop by itself on home Wi-Fi or on your phone’s hotspot, needs no certificate in the phone’s settings, and keeps one app for every network. When the laptop gets a newer app, the app offers to update itself. A floating window for a photo or slideshow can be switched on in the app (Settings > This phone).'],
+  ['7.1.1 fixes', 'Choosing “Home only” or “Both” now offers to switch the Home Wi-Fi way on (before, both ways closed and no phone could connect), and Network and Devices say in words why nothing can connect. Activity now lists what was put into an open folder (pasted, dragged, saved or downloaded). The installer waits longer for the helper and, if it fails, writes the reason to a file.'],
+  ['Terra shows photos only', 'The names that floated over the Terra globe hid photos, so they are now off. A switch in Settings > Gallery > Terra globe brings them back; “Turn to…” still finds anyone.'],
+  ['Sketch search: whose photos', 'Like the Spectrum, a picker at the top right: Everyone (the start) or one person - one folder. The colours are learned once for everyone; the picker only narrows who is compared.'],
   ['Settings, regrouped', 'On the laptop, Settings had grown to twelve topics. It is now six groups - Appearance, Gallery, Music, Phone & network, Security, About - and a group with more than one topic shows them as tabs on top (Gallery: Ways to look | Folders | People info). The list always fits the window, and every setting is still found by the search box. People info now shows and reads dates as dd-mm-yyyy, and its buttons (Add a column, Paste a whole sheet, Copy as text) tell you in words what they did.'],
   ['Velora 7.0: your home Wi-Fi', 'Velora now works at home as well as on your phone’s hotspot. Turn on Home Wi-Fi way in Settings > Network and Velora opens one encrypted door on the network you marked as your home, nowhere else, with the hotspot way resting while you are home. Below: everything that came with it - the Wi-Fi rejector, the home-network judge, phone keys, the home door and its Wi-Fi test, the “Not connected” screen with the code scanner, and Beam that starts gentle at home.'],
   ['Terra', 'A photo globe you turn with your hand. Photos bend and fold away at the edge and new ones unfold as you turn. Each person is her own patch; Grand holds up to 120 random photos, Compact up to 200. The everyone-globe is a switch in Settings > Gallery (off); every person’s own page has a Terra button, always there, on the PC and the phone. Globe look (swatches on the page and in Settings > Gallery): Theme colour, Ocean, Earth, Night or Sunset.'],
@@ -13,6 +34,8 @@ const NEW = [
   ['People info', 'A new Settings topic on the laptop: a little spreadsheet about the people of the open folder. One row for each person the gallery shows, and columns you make (Birthday, Born place, Debut date, Group ...) of ten types: text, long text, date, number, choice, tags, yes / no, rating, link, colour. Type, or copy cells in Excel and paste them; or paste a whole sheet and Velora matches the names, makes the columns and guesses their types. It shows on each person’s own page (phones read it, only the laptop changes it) and is kept inside the folder. A row’s On box switches off her card; a person left out in Settings > Gallery folders has no row while she is left out.'],
   ['Engine slider', 'Settings > Network > Ways to connect has a slider: phone hotspot on the left, Home Wi-Fi on the right. In Automatic it moves by itself with the conductor. To move it by hand you must accept a dialog that says what changes (it switches Which way to connect to Home only or Hotspot only). Press Automatic to give control back.'],
   ['Not connected, scan, places', 'When the phone cannot reach the laptop it now says why in plain words, offers Try again and Scan a Velora code, and lists the places it knows (your hotspot, your home Wi-Fi) with a Try button each. It tries again slowly (5 s, 15 s, then every minute) and not while the screen is off. The scan box uses the camera only to read the laptop’s code: nothing is saved or sent, it switches off by itself, and it opens only a Velora link after showing you the address. Devices shows each phone once, with where it is known and how it is connected.'],
+  ['Installs on more PCs', 'The installer now works from any folder name, tries the helper a second time on a slow or well-guarded PC, and no longer stops when a security program refuses the shortcut or the firewall rule.'],
+  ['Laptop pages for the app', 'Devices now shows whether home Wi-Fi and the hotspot are ready, marks each phone as Velora app or Browser, and keeps the checks under Checks and speed. Settings > Network has three headings you click to open, and the Settings menu stays on the left at any window size.'],
   ['Home Wi-Fi way', 'Settings > Network has a new group, Ways to connect. Turn on Home Wi-Fi way (it is off until you do) and Velora opens ONE encrypted door (TLS 1.3 only, its own port) on the network you marked as your home, and nowhere else. Anyone who is not one of your paired phones, or does not hold your pairing code, gets no answer at all. Choose Automatic (home first, one way at a time), Home only, Hotspot only or Both. Beam starts gentle on the home Wi-Fi, and Test the home Wi-Fi asks a paired phone to measure the link and explains guest Wi-Fi, client isolation, two routers and phone VPNs in plain words.'],
   ['Home network', 'Settings > Network now has a Home network card. Velora reads what Windows knows about each network this PC is on and tells you in plain words whether it could be your home. A work or school login, an open Wi-Fi, a Public or sign-in network, a very big network, or anything on your block list is never called home. If it looks right, press This is my home network and answer Yes in the Velora window. Velora remembers it on this PC only, for about a year, and asks again only if the router really looks different. It only judges: nothing is opened or sent.'],
   ['Phone keys', 'Each phone now makes a key that never leaves it. A phone with a key needs that key as well as its cookie, so a copied cookie alone opens nothing. A phone paired earlier sets its key up by itself the next time it opens Velora. If a phone loses its key (its browser cleared saved data), it asks for a new one and you say Yes on the laptop.'],
@@ -45,8 +68,9 @@ const NEW = [
 
 export function whatsNewCard() {
   const v = (state.hello && state.hello.version) || '';
-  return h('section.card.help-card', h('h3', 'What’s new in Velora 7.0.0'), h('ul.trust-list', NEW.map(([t, x]) => h('li', h('b', t + ': '), x))),
-    v ? h('p.small.muted', 'This is Velora ' + v + '.') : null);
+  const list = items => h('ul.trust-list', items.map(([t, x]) => h('li', h('b', t + ': '), x)));
+  return h('section.card.help-card', h('details.safe-fold', { 'data-find': 'whatsnew' }, h('summary', 'What’s new in Velora ' + (v || '7.5.0')),
+    list(LATEST), h('details.gfx-fold', h('summary', 'Earlier versions'), list(NEW))));
 }
 
 /** The help list: every function, what it does and where it keeps anything. A box filters it. */
@@ -62,5 +86,5 @@ export function helpCard() {
     if (!list.children.length) list.append(h('p.muted', 'Nothing in the help matches “' + q.value + '”.'));
   };
   q.addEventListener('input', draw); draw();
-  return h('section.card.help-card', row('Help', 'What every function does and where it keeps anything. Works without a network.', h('span', ''), 'help functions'), q, list);
+  return h('section.card.help-card', h('details.safe-fold', { 'data-find': 'help functions' }, h('summary', 'Help: what every function does'), q, list));
 }

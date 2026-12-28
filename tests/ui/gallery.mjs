@@ -97,7 +97,13 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
     await b.eval(`location.hash = '#/gallery/terra'`); await waitStage(); await sleep(700);
     ok(await stage(`s.__terra.count()`) === total && await stage(`s.__terra.people()`) === people.length, 'everyone: ' + total + ' photos, one patch for each of ' + people.length + ' people');
     ok(!(await stage(`s.__terra.keys()`)).some(k => sheetKeys.has(k)), 'no Contact Sheet photo on the globe');
-    ok(await b.eval(`document.querySelectorAll('.tr-name').length`) === people.length && await b.eval(`document.querySelector('select[aria-label="Turn to"]').options.length`) === people.length + 1, 'each person has her name on the globe and in the Turn to list');
+    // 7.1.0 (owner): photos alone by default - no name floats over a photo; the names are a switch (terra_names), and "Turn to" lists everyone
+    ok(await b.eval(`document.querySelectorAll('.tr-name').length`) === 0 && await b.eval(`document.querySelector('select[aria-label="Turn to"]').options.length`) === people.length + 1, 'photos only: no name on the globe, everyone in the Turn to list');
+    await b.eval(`import('/app/js/core/ui.js').then(u => u.setPref('terra_names', 'on')); location.hash = '#/gallery'`); await sleep(600);
+    await b.eval(`location.hash = '#/gallery/terra'`); await waitStage(); await sleep(700);
+    ok(await b.eval(`document.querySelectorAll('.tr-name').length`) === people.length, 'with the switch on, each person has her name on the globe');
+    await b.eval(`import('/app/js/core/ui.js').then(u => u.setPref('terra_names', 'off')); location.hash = '#/gallery'`); await sleep(600);
+    await b.eval(`location.hash = '#/gallery/terra'`); await waitStage(); await sleep(500);
     // both drawings: the chip's (WebGL2) and the simpler tilted tiles
     for (const way of ['gl', 'css']) {
       await b.eval(`window.__terraForce = '${way}'; location.hash = '#/gallery'`); await sleep(600);

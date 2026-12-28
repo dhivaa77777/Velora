@@ -73,6 +73,7 @@ namespace SecureFolder
             {
                 case "VERIFY": case "SETPW": Need(a, cmd == "VERIFY" ? 3 : 4); break;
                 case "UNLOCK": case "REMOVE": case "RECOVER": case "ALERTS": case "GETLOG": case "LOGEVENT": Need(a, 2); break;
+                case "LOGTAIL": Need(a, 1); break;
                 case "LOCK": Need(a, 1); break;
                 case "RESETPW": Need(a, 4); break;
                 case "NEWCODE": Need(a, 2); break;
@@ -212,8 +213,11 @@ namespace SecureFolder
                         {
                             FolderConfig f = Find(a[0]);
                             Check(f, PwKind.Open, a[1]);
-                            return ReadActivity(f);
+                            List<string> read = ReadActivity(f);
+                            read.Add("WATCH\t" + StartLogWatch(f, read));          // 7.3.0: lets the Activity watcher ask for new lines only
+                            return read;
                         }
+                    case "LOGTAIL": return TailLog(a[0]);
                     case "LOGEVENT":
                         {
                             // Reported by the app in your session (paste/copy decisions, panic key, idle lock).

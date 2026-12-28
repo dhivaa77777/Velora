@@ -6,6 +6,7 @@
    Each step shows a tick when it is done; the guide goes away by itself once both are. */
 import { h, icon } from './dom.js';
 import { platform } from './platform.js';
+import { inApp } from './env.js';
 // (the tick and the download arrow are drawn icons, like everywhere else - no text symbols)
 
 let deferred = null;                                              // Chrome's "install this app" offer, kept for our button
@@ -38,6 +39,7 @@ export async function install() {
 const HIDE = 'velora.setupHidden';
 /** The "set up this phone" card (phone only); null when there is nothing left to do or it was hidden. */
 export function setupCard(always) {
+  if (inApp()) return null;                                            // 7.2.0: this IS the app: nothing to install, no certificate to trust
   if (!always) { try { if (localStorage.getItem(HIDE) === '1') return null; } catch { } }
   const card = h('section.card.setup', { hidden: true });
   let drawn = false;

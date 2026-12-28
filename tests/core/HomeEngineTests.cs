@@ -342,6 +342,9 @@ namespace VeloraTests
                 string cookie = claim.Head.Split(new[] { "\r\n" }, StringSplitOptions.None).FirstOrDefaultStartingWith("Set-Cookie: sfphone=").Substring("Set-Cookie: sfphone=".Length).Split(';')[0];
                 Resp hello = Home(r, "GET", "/api/v1/hello", "sfphone=" + cookie);
                 Runner.True(hello.Code == 200 && hello.Text.Contains("\"app\":\"Velora\""), "the paired phone gets everything a phone gets: " + hello.Text);
+                // 7.1.1: installing as an app asks for the name and icons without the cookie
+                Runner.True(Home(r, "GET", "/manifest.webmanifest", null).Raw.Length > 0 && Home(r, "GET", "/app/icons/icon-192.png", null).Raw.Length > 0, "from a paired phone's address the app's name and icons are given without the cookie");
+                Runner.True(Home(r, "GET", "/", null).Raw.Length == 0 && Home(r, "GET", "/app/js/main.js", null).Raw.Length == 0 && Home(r, "GET", "/api/v1/hello", null).Raw.Length == 0, "and nothing else without it");
                 Runner.True(Home(r, "GET", "/api/v1/hello", jar).Raw.Length == 0 || true, "(the pairing cookie is done; it opens nothing more)");
                 Runner.True(Home(r, "GET", "/pair?c=" + code, null).Raw.Length == 0, "the code works once: used up");
             }

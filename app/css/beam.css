@@ -160,8 +160,8 @@
 .nw-block { padding: var(--s3) 0; }
 .nw-block h3 { margin: 0 0 var(--s2); font-size: var(--t-lg); }
 .nw-list { display: grid; gap: var(--s2); }
-.nw-now, .nw-entry { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; padding: var(--s2) var(--s3); border-radius: var(--r-pill); background: var(--surface-2); }
-.nw-name { min-width: 0; overflow-wrap: anywhere; }
+.nw-now, .nw-entry { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; padding: var(--s2) var(--s3); border-radius: var(--r-md); background: var(--surface-2); }
+.nw-name { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
 .nw-tag { font-size: var(--t-sm); padding: 2px 10px; border-radius: var(--r-pill); border: 1px solid var(--line); color: var(--text-2); }
 .nw-tag.bad { border-color: var(--danger); color: var(--danger); }
 
@@ -188,3 +188,27 @@
 .wy-result[data-home-test-level="bad"], .wy-result[data-home-test-level="none"] { box-shadow: inset 3px 0 0 var(--danger); }
 .wy-text { white-space: pre-line; margin: 0; }
 .wy-wait { margin: var(--s2) 0 0; }
+
+/* 7.2.0: the Network page reads cleanly at any width: a wide control goes under its words instead of squeezing them, lists keep square-ish
+   corners (a two-line entry in a pill ran into its own edge), the block-a-word box is drawn like Velora's other boxes. */
+.nw-card .setting, .wy-card .setting { flex-wrap: wrap; row-gap: var(--s3); }
+/* (only where the row is side by side: on a narrow window rows stack, and a basis would then be a height) */
+@media (min-width: 761px) { .nw-card .setting .what, .wy-card .setting .what { flex: 1 1 320px; } .nw-card .setting > .row { flex: 1 1 320px; max-width: 100%; } }
+.wy-card .nw-block + .setting, .wy-card .nw-adv + .setting, .wy-card .setting + .nw-adv { border-top: 1px solid var(--line); }
+.nw-note { margin: var(--s2) 0 0; }
+.nw-card .set-find { flex: 1 1 260px; min-width: 0; box-sizing: border-box; padding: 9px 13px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface-2); color: var(--text); font: inherit; }
+.nw-card .set-find:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+.nw-adv > summary { cursor: pointer; padding: var(--s3) 0; }
+.nw-adv[open] > summary { border-bottom: 1px solid var(--line); }
+
+.nw-sec { margin: 0 0 var(--s3); }
+.nw-sec > summary { display: flex; align-items: center; gap: var(--s3); cursor: pointer; list-style: none; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-1); }
+.nw-sec > summary::-webkit-details-marker { display: none; }
+.nw-sec > summary:hover { background: var(--surface-2); }
+.nw-sec > summary:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.nw-sec-text { flex: 1; min-width: 0; }
+.nw-sec-text b { display: block; font-weight: 600; }
+.nw-sec-text small { display: block; color: var(--text-2); font-size: var(--t-sm); }
+.nw-sec > summary > .ico { flex: none; width: 18px; height: 18px; color: var(--text-2); transition: transform .18s; }
+.nw-sec[open] > summary { border-color: color-mix(in srgb, var(--acc) 55%, var(--line)); margin-bottom: var(--s2); }
+.nw-sec[open] > summary > .ico { transform: rotate(90deg); }

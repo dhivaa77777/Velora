@@ -16,6 +16,8 @@ export const SCHEMA = {
   accent: ['veil', 'jade', 'red', 'blue', 'amber', 'pink'],   // 5.1 accent colour (css/theme/accent.css); Veil = Velora's own
   orbit: ONOFF,
   terra_look: ['theme', 'ocean', 'earth', 'night', 'sunset'],   // 7.0.0 Terra: what shows between the photos (the default follows the theme colour)
+  app_float: ['off', 'on'],                            // 7.2.0 Android app: the floating window for a photo or slideshow (default off)
+  terra_names: ['off', 'on'],                          // 7.1.0 Terra: names on the globe (default off: the photos alone, nothing hides them)
   terra_size: ['grand', 'compact'],                    // 7.0.0 Terra: Grand (up to 120 photos, the default) or Compact (up to 200)
   canvas_layout: ['people', 'time', 'colour'],
   songs_analyse: ONOFF,                                // 6.4 My songs: listen to new songs by itself and let the Beat reel use what was heard (default on)

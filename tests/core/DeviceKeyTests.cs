@@ -47,7 +47,7 @@ namespace VeloraTests
         private static string Pair(PhoneAccess a, string name, string spki, out string proof)
         {
             string match; string link = a.StartPairing("127.0.0.1", out match);
-            return a.Claim(link.Substring(link.IndexOf("c=") + 2), name, spki, out proof);
+            return a.Claim(link.Substring(link.IndexOf("c=") + 2).Split('&')[0], name, spki, out proof);
         }
 
         private static string Id(string cookieValue) { return cookieValue.Split('.')[0]; }

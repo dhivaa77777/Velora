@@ -6,11 +6,12 @@
    It only ASKS the Resource Manager for a calmer level (resources.limit); it never lowers photo quality (owner rule:
    copies keep their sizes) and never stores anything. Sleeping while the screen is off is done by the Resource Manager
    itself (lifecycle "hidden" -> paused). */
+import { onPhone } from './env.js';
 import { limit } from './resources.js';
 import * as Prefs from './prefs.js';
 import { count } from './diagnostics.js';
 
-const phone = typeof location !== 'undefined' && location.protocol === 'https:';
+const phone = onPhone();
 const state = { battery: null, charging: null, saveData: false, active: false };
 
 const allowed = () => Prefs.get('assist_calm') !== 'off';

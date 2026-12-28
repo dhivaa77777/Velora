@@ -45,7 +45,7 @@ namespace VeloraTests
             public string Pair(string address, string name)                                  // the cookie of a newly paired phone
             {
                 string match; string link = Phone.StartPairing(address, out match);
-                return Phone.Claim(link.Substring(link.IndexOf("c=") + 2), name);
+                return Phone.Claim(link.Substring(link.IndexOf("c=") + 2).Split('&')[0], name);
             }
             public void Dispose() { Server.Dispose(); }
         }

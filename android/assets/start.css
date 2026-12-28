@@ -1,0 +1,24 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: #0b0910; color: #ece9f6; font: 16px/1.5 system-ui, sans-serif; display: flex; justify-content: center; }
+main { width: 100%; max-width: 420px; padding: 56px 24px 32px; text-align: center; }
+.logo { width: 112px; height: 112px; }
+h1 { font-weight: 200; letter-spacing: .45em; margin: 18px 0 14px; padding-left: .45em; }
+#say { min-height: 3em; color: #c3bdd9; }
+.actions { display: flex; gap: 12px; justify-content: center; margin: 16px 0; }
+.btn, .scan-box button { border: 1px solid #3a3358; background: #17132a; color: inherit; border-radius: 999px; padding: 12px 22px; font: 600 15px system-ui, sans-serif; }
+.btn.primary { border: 0; background: linear-gradient(135deg, #8fb6ff, #b89cff); color: #0b0910; }
+[hidden] { display: none !important; }
+.link { background: none; border: 0; color: #b89cff; font: inherit; text-decoration: underline; }
+ul { text-align: left; color: #a7a1c2; padding-left: 20px; }
+input { width: 100%; margin: 10px 0; padding: 10px 12px; border-radius: 12px; border: 1px solid #3a3358; background: #0f0c1d; color: inherit; }
+.scan-box { border: 1px solid #2c2647; border-radius: 18px; padding: 12px; margin: 12px 0; }
+.scan-head { display: flex; justify-content: space-between; align-items: center; }
+.scan-video { width: 100%; border-radius: 12px; background: #000; }
+.scan-note { font-size: 13px; color: #a7a1c2; }
+.busy { height: 3px; width: 160px; margin: 0 auto 10px; border-radius: 3px; background: #1d1836; overflow: hidden; }
+.busy i { display: block; height: 100%; width: 40%; background: linear-gradient(90deg, #8fb6ff, #b89cff); border-radius: 3px; animation: slide 1.2s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .busy i { animation: none; width: 100%; opacity: .6; } }
+.ver { color: #6f6893; font-size: 12px; margin-top: 28px; margin-bottom: 4px; }
+.copy { color: #6f6893; font-size: 12px; margin: 0; }

@@ -2,6 +2,7 @@
    Over the same hotspot only: the phone sends the 12-letter code of ONE photo (POST /api/cast, core/MuseDoor.Cast.cs); the laptop's gallery asks every 1.5 seconds what was sent last
    (GET /api/cast) and shows it. The door accepts only a photo of the open folder (never a Contact Sheet one), keeps the code in memory for 10 minutes at most, and never tells a phone
    what another phone cast. The picture itself comes through the ordinary gallery routes, which already need the laptop's session or a paired phone. Switch: Settings -> Gallery -> Effects. */
+import { onPhone } from '../core/env.js';
 import { h, icon } from '../core/dom.js';
 import { get, post } from '../core/api.js';
 import { toast } from '../core/ui.js';
@@ -10,7 +11,7 @@ import { S, tierFor, display } from './lib.js';
 import { img } from './fx.js';
 import { onLeave } from '../core/router.js';
 
-const phone = () => location.protocol === 'https:';
+const phone = () => onPhone();
 export const castOn = () => featOn('cast');
 
 /** The viewer's button on a phone. getPhoto() = the photo on screen now. null when the switch is off or this is the laptop. */

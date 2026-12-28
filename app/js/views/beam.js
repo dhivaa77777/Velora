@@ -169,7 +169,7 @@ export function render() {
         r.el.dataset.state = f.state;
         r.el.firstChild.textContent = f.name + (f.dup && f.state !== 'done' ? ' (already there)' : '');
         const sb = r.el.children[1];
-        sb.textContent = f.state === 'done' ? (f.saved && f.saved !== f.name ? 'saved as ' + f.saved : B.size(f.size)) : f.state === 'held' ? 'held on the laptop - needs its owner’s OK'
+        sb.textContent = f.state === 'done' ? (f.saved && f.saved !== f.name ? 'saved as ' + f.saved : B.size(f.size)) + (f.folder ? ' · in ' + f.folder : '') : f.state === 'held' ? 'held on the laptop - needs its owner’s OK'
           : f.state === 'failed' ? (f.err || 'did not arrive') : f.state === 'skipped' ? 'skipped' : f.state === 'verifying' ? 'checking every byte…' : cur > 0 ? B.progress(cur, f.size) : B.size(f.size);
         const fb = r.el.lastChild; fb.hidden = !(f.state === 'sending' || f.state === 'pending') || f.size < 1; fb.firstChild.style.width = B.pct(cur, f.size) + '%';
       }

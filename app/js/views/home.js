@@ -13,6 +13,7 @@ import { ago, plural, time, autoLock } from '../core/format.js';
 import { folderCard } from './vault.js';
 import { go, onLeave } from '../core/router.js';
 import { setupCard } from '../core/install.js';
+import { noticesCard } from '../core/agents.js';
 
 export const live = true;
 
@@ -50,6 +51,7 @@ export function render() {
         h('div', h('div.kicker', 'Velora'), h('h1', title), h('p', line), actions)),
       needs ? h('section.card.dash-card.needs', { 'aria-label': 'Needs you' }, head('alert', 'Needs you'), alerts) : null,
       isPhone() ? h('div.wide', setupCard(false)) : null,
+      !isPhone() ? noticesCard() : null,                          // 7.3.0: only there when an agent has something to say
       list.length ? foldersCard(list, open) : null,
       !isPhone() ? phonesCard() : null,
       !isPhone() && state.status ? safetyCard(hs) : null,

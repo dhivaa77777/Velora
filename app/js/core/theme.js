@@ -8,12 +8,13 @@
      motion, text size                                        -> data-motion, --text-scale (as in 4.x)
      accent    5.1: Veil (default) / Jade / Red / Blue / Amber / Pink -> data-accent (absent = Veil), css/theme/accent.css
    Photos are never tinted, filtered or covered by any of this. Pages that draw on a canvas read colours from palette(). */
+import { onPhone } from './env.js';
 import * as Prefs from './prefs.js';
 import { budget, onChange as onBudget } from './resources.js';
 import { applyAnim } from './features.js';                                     // 6.0: data-anim (Animation level)
 
 const root = () => document.documentElement;
-const phone = () => location.protocol === 'https:';
+const phone = () => onPhone();
 const listeners = new Set();
 let lastSig = '';
 

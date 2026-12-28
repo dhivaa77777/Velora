@@ -292,8 +292,17 @@ namespace VeloraTests
             Call("UNLOCK", c, "phonepass321");
             SameBytes(c, printC, "every byte back after the lockout");
             Runner.Equal(0, Saved(c).Failures, "success clears the count");
-            log = LogText(Call("GETLOG", c, "phonepass321"));
+            string[] read = Call("GETLOG", c, "phonepass321");
+            log = LogText(read);
             Runner.True(log.Contains("typed on a phone"), "the wrong tries are logged as typed on a phone");
+            // 7.3.0: the Activity watcher - the ticket from a password-checked read gives only what is written afterwards
+            Runner.True(read[read.Length - 1].StartsWith("WATCH\t", StringComparison.Ordinal), "the read hands out a watch ticket");
+            string ticket = read[read.Length - 1].Substring(6);
+            Runner.Equal(0, Call("LOGTAIL", ticket).Length, "nothing new yet");
+            Call("LOGEVENT", c, "2 items added", "");
+            string more = LogText(Call("LOGTAIL", ticket));
+            Runner.True(more.Contains("2 items added") && !more.Contains("typed on a phone"), "only the new line");
+            Refused(() => Call("LOGTAIL", "0123456789abcdef"), "a made-up ticket");
             Call("REMOVE", c, "phonepass321");
             SameBytes(c, printC, "every byte after removing protection");
         }

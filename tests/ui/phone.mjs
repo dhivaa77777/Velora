@@ -284,7 +284,7 @@ export async function phoneTests(test, ok, BASE) {
     await p.eval(`location.hash = '#/settings/look'`); await sleep(1000);
     const lk = await p.eval(`({ sw: [...document.querySelectorAll('[role=switch]')].map(x => x.getAttribute('aria-label')), text: (document.querySelector('.glacier-row') || {}).innerText || '' })`);
     ok(lk.sw.includes('Glacier look') && lk.sw.includes('Neon look'), 'Glacier look (and Neon look) are offered on the phone: ' + lk.sw.join(','));
-    ok(/lighter version/.test(lk.text), 'the Glacier row explains the lighter phone version');
+    ok(/lighter on a phone/i.test(lk.text), 'the Glacier row explains the lighter phone version');
     await p.eval(`location.hash = '#/settings/gallery'`); await sleep(1000);
     const before = await p.eval(`document.querySelector('[role=switch][aria-label="Wall"]').getAttribute('aria-checked')`);
     await p.eval(`document.querySelector('[role=switch][aria-label="Wall"]').scrollIntoView({ block: 'center' })`); await sleep(300);
@@ -940,6 +940,7 @@ export async function phoneTests(test, ok, BASE) {
       const card = await lap.eval(`(document.querySelector('.public-net') || {}).textContent || ''`);
       ok(/Windows calls “Pixel 8a 57” a Public network/.test(card) && /Pixel 8a\)/.test(card), 'the card names the hotspot and the name that would be trusted (' + card.slice(0, 90) + ')');
       ok(await lap.eval(`document.querySelectorAll('.public-net button').length`) === 2, 'two buttons: once, or always');
+      await lap.eval(`(document.querySelector('details.dv-more') || {}).open = true`); await sleep(300);   // 7.2.0: they sit in "Checks and speed", folded
       ok(/Old Phone/.test(await lap.eval(`document.body.innerText`)) && await lap.eval(`!!document.querySelector('[data-untrust="Old Phone"]')`), 'trusted hotspots are listed with a way to stop');
       await lap.eval(`document.querySelector('[data-private-always]').click()`); await sleep(1200);
       const posts = await lap.eval(`window.__posts`);

@@ -117,6 +117,52 @@ namespace SecureFolder
             Http.JsonReply(s, r, 200, "{\"ok\":true}", keep); Changed();
         }
 
+        // ---------------- 7.2.0: the PC's own hotspot (laptop only; PhoneApi has already refused every phone) ----------------
+
+        private static string LaptopJson(PhoneAccess a)
+        {
+            LaptopHotspot h = a.Laptop;
+            bool capable = h != null && h.Capable, on = capable && h.On;
+            return "{\"capable\":" + (capable ? "true" : "false") + ",\"on\":" + (on ? "true" : "false") + ",\"running\":" + (on && h.Running ? "true" : "false")
+                + ",\"address\":" + Http.Json(on ? h.Address : "") + ",\"name\":" + Http.Json(on ? h.Name : "") + ",\"password\":" + Http.Json(on ? h.Password : "")
+                + ",\"why\":" + Http.Json(on ? h.Why : "") + "}";
+        }
+
+        private void LaptopSwitch(HttpReq r, Stream s, bool keep, PhoneAccess a, bool on)
+        {
+            LaptopHotspot h = a.Laptop;
+            if (h == null || (on && !h.Capable)) { Http.JsonReply(s, r, 409, "{\"error\":\"This PC has no Wi-Fi that can make a hotspot.\"}", keep); return; }
+            h.Turn(on);
+            if (a.RefreshNow != null) a.RefreshNow();
+            // wait (at most 8 s) until the door on the hotspot is open, so the page can show the codes at once
+            for (int i = 0; on && i < 80; i++)
+            {
+                string address = h.Address;
+                if (address.Length > 0 && a.Addresses != null && a.Addresses().Contains(address)) break;
+                Thread.Sleep(100);
+            }
+            try
+            {
+                host.Note(on ? "Laptop hotspot switched on" : "Laptop hotspot switched off",
+                    on ? "This PC makes its own Wi-Fi for phones (it shares no internet). Only paired phones can see anything in Velora. Switch it off in Devices."
+                       : "The PC's own hotspot was switched off in Devices.");
+            }
+            catch (System.Exception dx) { Diag.Note("Server.Phone", dx); }
+            string why = on && !h.Running ? h.Why : "";
+            if (why.Length > 0) { Http.JsonReply(s, r, 409, "{\"error\":" + Http.Json(why) + "}", keep); Changed(); return; }
+            Http.JsonReply(s, r, 200, "{\"ok\":true}", keep); Changed();
+        }
+
+        /// POST /api/v1/phone/bye - a paired phone says Velora is being closed on it: the folder locks now, not after the away time.
+        /// It can only ever lock sooner.
+        private void PhoneBye(HttpReq r, Stream s, bool keep)
+        {
+            if (!r.Remote || r.Device == null || !SameOrigin(r) || Http.Header(r, "X-Velora") != "1") { Http.JsonReply(s, r, 403, "{\"error\":\"Only a paired phone can do this.\"}", keep); return; }
+            MuseDoor d; lock (gate) d = gallery;
+            if (d != null) d.PhoneLeft();
+            Http.JsonReply(s, r, 200, "{\"ok\":true}", keep);
+        }
+
         private void PhoneApi(HttpReq r, Stream s, bool keep, string p)
         {
             if (r.Remote) { Http.JsonReply(s, r, 403, "{\"error\":\"Only on the laptop.\"}", keep); return; }
@@ -134,7 +180,8 @@ namespace SecureFolder
                 sb.Append("],\"nets\":[");
                 for (int i = 0; i < addrs.Count; i++) { if (i > 0) sb.Append(','); sb.Append("{\"address\":").Append(Http.Json(addrs[i])).Append(",\"name\":").Append(Http.Json(a.NetworkName != null ? (a.NetworkName(addrs[i]) ?? "") : "")).Append('}'); }
                 { HomeEngine he1 = HomeDoorEngine; string ha = he1 != null ? he1.Address : ""; if (ha.Length > 0) sb.Append(addrs.Count > 0 ? "," : "").Append("{\"address\":").Append(Http.Json(ha)).Append(",\"name\":\"Home Wi-Fi\",\"home\":true,\"port\":").Append(he1.Port).Append('}'); }       // 6.8.11: the home door is listed too (its own port)
-                sb.Append("],\"reconnect\":").Append(a.NeedsReconnect() ? "true" : "false");           // true: no remembered phone knows today's address
+                sb.Append("],\"laptop\":").Append(LaptopJson(a));
+                sb.Append(",\"reconnect\":").Append(a.NeedsReconnect() ? "true" : "false");           // true: no remembered phone knows today's address
                 sb.Append(",\"publicNets\":[");                                                         // connected hotspots Windows calls Public (4.5.3)
                 List<string> pn = a.PublicNets != null ? a.PublicNets() : new List<string>();
                 for (int i = 0; i < pn.Count; i++) { if (i > 0) sb.Append(','); sb.Append(Http.Json(pn[i])); }
@@ -154,17 +201,20 @@ namespace SecureFolder
                     if (done.Contains(nm)) continue;
                     done.Add(nm);
                     DateTime added = DateTime.MaxValue, seen = DateTime.MinValue; bool typing = false, hot = false, home = false; StringBuilder ids = new StringBuilder();
+                    bool app = false;
                     foreach (PhoneDevice g in list)
                     {
                         if ((g.Name ?? "").Trim().ToLowerInvariant() != nm) continue;
                         if (ids.Length > 0) ids.Append(','); ids.Append(Http.Json(g.Id));
                         if (g.Added < added) added = g.Added; if (g.LastSeen > seen) seen = g.LastSeen; typing |= g.CanType; if (g.Home) home = true; else hot = true;
+                        if (a.UsesApp(g.Id)) app = true;
                     }
                     List<string[]> pls = a.PlacesOf(list[i].Id);                                                  // 6.8.12: how this phone is connected now (the place it reached last) and that adapter's Wi-Fi label
                     string via = pls.Count > 0 ? pls[0][1] : (home && !hot ? "home" : "hotspot"), wifi = pls.Count > 0 ? BeamWifi.JsonFor(pls[0][0]) : "null";
+                    if (pls.Count > 0 && a.Laptop != null && pls[0][0] == a.Laptop.Address) via = "laptop";          // 7.2.0: through the PC's own hotspot
                     if (done.Count > 1) sb.Append(',');
                     sb.Append("{\"id\":").Append(Http.Json(list[i].Id)).Append(",\"ids\":[").Append(ids).Append("],\"name\":").Append(Http.Json(list[i].Name))
-                      .Append(",\"places\":[").Append(hot ? "\"hotspot\"" : "").Append(hot && home ? "," : "").Append(home ? "\"home\"" : "").Append("],\"via\":").Append(Http.Json(via)).Append(",\"wifi\":").Append(wifi).Append(",\"added\":").Append(Ms(added)).Append(",\"seen\":").Append(Ms(seen)).Append(",\"typing\":").Append(typing ? "true" : "false").Append('}');
+                      .Append(",\"app\":").Append(app ? "true" : "false").Append(",\"places\":[").Append(hot ? "\"hotspot\"" : "").Append(hot && home ? "," : "").Append(home ? "\"home\"" : "").Append("],\"via\":").Append(Http.Json(via)).Append(",\"wifi\":").Append(wifi).Append(",\"added\":").Append(Ms(added)).Append(",\"seen\":").Append(Ms(seen)).Append(",\"typing\":").Append(typing ? "true" : "false").Append('}');
                 }
                 Http.JsonReply(s, r, 200, sb.Append("]}").ToString(), keep);
                 return;
@@ -223,6 +273,7 @@ namespace SecureFolder
                 try { host.Note(on ? "Hotspot trusted" : "Hotspot no longer trusted", on ? "Velora marks the hotspot \"" + stored + "\" Private by itself whenever it appears." : "The hotspot \"" + stored + "\" is no longer marked Private by itself."); } catch (System.Exception dx) { Diag.Note("Server.Phone", dx); }
                 Http.JsonReply(s, r, 200, "{\"ok\":true}", keep); Changed(); return;
             }
+            if (p == "/phone/laptop") { LaptopSwitch(r, s, keep, a, Http.Arg(r, "on") == "1"); return; }
             if (p == "/phone/enable") { a.Enabled = Http.Arg(r, "on") == "1"; Http.JsonReply(s, r, 200, "{\"ok\":true}", keep); Changed(); return; }
             if (p == "/phone/removeall") { int n = a.RemoveAll(); Http.JsonReply(s, r, 200, "{\"ok\":true,\"n\":" + n + "}", keep); Changed(); return; }
             if (p == "/phone/remove") { bool ok = a.RemoveEverywhere(Http.Arg(r, "id")) > 0; Http.JsonReply(s, r, 200, "{\"ok\":" + (ok ? "true" : "false") + "}", keep); Changed(); return; }
@@ -241,7 +292,8 @@ namespace SecureFolder
                 if (want.Length > 0) { if (!addrs.Contains(want)) { Http.JsonReply(s, r, 400, "{\"error\":\"That is not an address this laptop is listening on.\"}", keep); return; } use = want; }
                 string hint = a.NetworkName != null ? a.NetworkName(use) : "";
                 bool useHome = homeAddr.Length > 0 && use == homeAddr;
-                if (useHome) { string same = a.DeviceName(Http.Arg(r, "as")); hint = same.Length > 0 ? same : ""; }          // 6.8.11: "this is the same phone as ..." - it offers the same name, so the home entry joins that phone in Devices
+                bool useLaptop = a.Laptop != null && use == a.Laptop.Address;             // 7.2.0: the PC's own hotspot: the network name is Velora's own, never the phone's
+                if (useHome || useLaptop) { string same = a.DeviceName(Http.Arg(r, "as")); hint = same.Length > 0 ? same : ""; }          // 6.8.11: "this is the same phone as ..." - it offers the same name, so the home entry joins that phone in Devices
                 if (string.IsNullOrWhiteSpace(hint)) hint = Http.Arg(r, "reconnect") == "1" && known.Count == 1 ? known[0].Name : null;
                 string url = useHome ? a.StartPairing(use, hePair.Port, hint, out match) : a.StartPairing(use, hint, out match);
                 Http.JsonReply(s, r, 200, "{\"name\":" + Http.Json(hint ?? "") + ",\"url\":" + Http.Json(url) + ",\"number\":\"" + match + "\",\"address\":" + Http.Json(use) + "}", keep);

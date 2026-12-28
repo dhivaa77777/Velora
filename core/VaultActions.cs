@@ -77,7 +77,7 @@ namespace SecureFolder
             try { lines = Helper.Call("GETLOG", f.FolderPath, pw); }
             catch (Exception ex) { return ActionResult.Error(ex.Message); }
             ActionResult r = ActionResult.Done();
-            r.Data = ActivityJson(lines);
+            r.Data = ActivityWatch.Start(lines, DateTime.UtcNow);
             return r;
         }
 
@@ -132,7 +132,9 @@ namespace SecureFolder
         {
             string u = s.ToUpperInvariant();
             if (u.StartsWith("WRONG") || u.Contains("WINDOWS LOCKED") || u.Contains("TAMPER") || u.Contains("SAFETY") || u.Contains("DAMAGED") || u.Contains("APP STOPPED") || u.Contains("REFUSED")) return "security";
-            if (u.Contains("PASTED IN") || u.StartsWith("PASTE REJECTED")) return "in";
+            if (u.StartsWith("BEAM")) return "beam";
+            if (u.Contains("PASTED IN") || u.StartsWith("PASTE REJECTED") || u.EndsWith(" ITEM ADDED") || u.EndsWith(" ITEMS ADDED")) return "in";
+            if (u.EndsWith(" ITEM COPIED") || u.EndsWith(" ITEMS COPIED") || u.EndsWith(" ITEM CUT") || u.EndsWith(" ITEMS CUT")) return "out";
             if (u.Contains("COPIED OUT") || u.Contains("CUT OUT") || u.Contains(" MOVED TO ") || u.Contains(" COPIED TO ") || u.Contains("COPY-OUT REJECTED") || u.Contains("MOVE-OUT REJECTED") || u.Contains("CUT REJECTED") || u.Contains("SAVED")) return "out";
             if (u.StartsWith("OPENED") || u.StartsWith("AUTO-LOCKED") || u.StartsWith("PANIC") || u.StartsWith("LOCKED ALL") || u.Contains("CLOSED")) return "access";
             return "settings";

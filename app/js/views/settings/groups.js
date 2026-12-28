@@ -5,11 +5,16 @@
 const GROUPS = [
   { id: 'appearance', title: 'Appearance', icon: 'sun', what: 'Theme, colours, text size and how this window behaves', tabs: [['look', 'Look'], ['device', 'This window']] },
   { id: 'gallery', title: 'Gallery', icon: 'gallery', what: 'Ways to look, which folders show, and the people table', tabs: [['gallery', 'Ways to look'], ['folders', 'Folders'], ['people', 'People info']] },
+  { id: 'atelier', title: 'Atelier', icon: 'atelier', what: 'Paint, drawing time, music and its three agents', tabs: [['atelier', 'Atelier']] },
   { id: 'music', title: 'Music', icon: 'music', what: 'Velora’s own music and your songs', tabs: [['music', 'Velora’s music'], ['songs', 'My songs']] },
   { id: 'connect', title: 'Phone & network', icon: 'wifi', what: 'Ways to connect, blocked networks, the home Wi-Fi, Beam', tabs: [['network', 'Network'], ['beam', 'Beam']] },
+  { id: 'agents', title: 'Agents', icon: 'activity', what: 'Small helpers with one job each: switch them on or off', tabs: [['agents', 'Agents']] },
   { id: 'security', title: 'Security', icon: 'shield', what: 'Panic key, master password, protection and the backup kit', tabs: [['security', 'Security & backup']] },
   { id: 'about', title: 'About', icon: 'check', what: 'Version, updates, help and the policy', tabs: [['about', 'About & updates'], ['policy', 'Policy']] }
 ];
+
+/** 7.1.1: an add-on puts its topic on a group's tabs. */
+export function addTab(groupId, id, label) { const g = GROUPS.find(x => x.id === groupId); if (g && !g.tabs.some(t => t[0] === id)) g.tabs.push([id, label]); }
 
 /** The groups for the topics this device has (list = topics(false)); a topic that is not in the list is simply left out, an empty group disappears. Any topic not named above is kept in a last group. */
 export function groupsFor(list) {

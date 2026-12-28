@@ -34,7 +34,7 @@ namespace VeloraTests
                 Phone = new PhoneAccess(PhoneDir); Phone.Enabled = true; Server.Phone = Phone;
                 Phone.Confirm = (name, number) => true;
                 string match; string link = Phone.StartPairing("127.0.0.1", out match);
-                string value = Phone.Claim(link.Substring(link.IndexOf("c=") + 2), "Test Pixel");
+                string value = Phone.Claim(link.Substring(link.IndexOf("c=") + 2).Split('&')[0], "Test Pixel");
                 Cookie = value; DeviceId = value.Split('.')[0];
                 LaptopCookie = ServerTests.WindowSession(Server);
             }
@@ -217,7 +217,7 @@ namespace VeloraTests
             PhoneAccess a = new PhoneAccess(dir);
             a.Confirm = (n, m) => true;
             string match; string link = a.StartPairing("127.0.0.1", out match);
-            string id = a.Claim(link.Substring(link.IndexOf("c=") + 2), "Phone A").Split('.')[0];
+            string id = a.Claim(link.Substring(link.IndexOf("c=") + 2).Split('&')[0], "Phone A").Split('.')[0];
             Runner.True(!a.CanType(id), "a newly paired phone cannot type");
             Runner.True(a.SetCanType(id, true), "switched on");
             Runner.True(new PhoneAccess(dir).CanType(id), "it is still on after a restart (the list is kept)");

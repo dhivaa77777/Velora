@@ -15,6 +15,18 @@ Velora is a free, open-source app for **Windows 10 and 11**. Everything stays on
 | Update or remove it | [Update and uninstall](#update-and-uninstall) |
 | Know what I may do with the code | [License](#license) |
 
+## New in 7.5
+* **Atelier (PC).** Pick a photo and watch it being drawn, pencil first, then paint: Natural, Oil, Watercolour, Pastel, Impressionist or Pencil only, with its own music, and save it as a video if you want. It needs a separate graphics card. It has its own place in Settings.
+* **It adapts to every picture.** An Adapting agent reads each photo (faces, scenery, detail, light, haze, colour) and a Colour agent mixes the colours as paint does. There is nothing to choose.
+* **Agents (PC).** Small helpers with one job each, each with its own switch: backup to a USB drive, phone connection, video queue, Beam mover, weekly health check, duplicate spotter, birthdays.
+* **Also:** Beam sorts received files into folders by kind, Activity updates by itself, and a **laptop hotspot** for routers that keep the phone and the PC apart.
+
+## New in 7.2
+* **A Velora app for Android.** The laptop hands it to your phone (Devices > Add a phone, then "Get the Velora app"). One app for home Wi-Fi and the phone's hotspot, no certificate to install, and it finds the laptop by itself. See [HOW-TO-USE.md](HOW-TO-USE.md). iPhone users keep using Safari.
+
+## New in 7.1
+* **Settings in six groups**, dates written dd-mm-yyyy in People info, **Terra shows photos only** (names are a switch) and **Sketch search** can look in one person's photos.
+
 ## New in 7.0
 * **Home Wi-Fi way.** Your paired phones can also reach the laptop through your **home router**, not only through a phone hotspot. It is **off until you switch it on**; it then opens one encrypted door (TLS 1.3 only) on a network you marked as your home, and nowhere else. A **conductor** picks the right way by itself (Automatic), and **Settings → Network** has a slider to move between the hotspot and the home Wi-Fi by hand.
 * **A master password for Velora itself.** Every folder keeps its **own** password; Velora also offers an optional **master password**, offered once at the first start (**Not now** is fine). It confirms changes to Velora itself - unblocking a Wi-Fi network, protecting another folder, the panic key - and it can **never open a folder**. The master password **or the password of any one folder** works, so forgetting one never locks you out.

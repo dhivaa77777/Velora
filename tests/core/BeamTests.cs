@@ -166,12 +166,12 @@ namespace VeloraTests
                 SendFrom(r, b, 0, a, 0);
                 // while the check runs the file is still a .part: it appears in the Inbox only after the check
                 WaitFile(b, 0, "done");
-                Runner.True(Same(Path.Combine(r.Inbox, "photo one.jpg"), a), "the file is in the Inbox, byte for byte");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_Images", "photo one.jpg"), a), "the file is in the Inbox, byte for byte");
                 Runner.Equal(ShaAll(a), b.Files[0].Sha, "the whole-file SHA-256 was worked out");
                 SendFrom(r, b, 1, z, 0);
                 WaitFile(b, 1, "done");
                 WaitBatch(b, "done");
-                Runner.True(Same(Path.Combine(r.Inbox, "tiny.txt"), z), "second file too");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_Text", "tiny.txt"), z), "second file too");
                 Runner.True(!Directory.Exists(Path.Combine(r.Inbox, BeamNames.PartFolder)) || Directory.GetFiles(Path.Combine(r.Inbox, BeamNames.PartFolder)).Length == 0, "no .part or state file is left behind");
                 Runner.True(r.E.HistoryJson().Contains("photo one.jpg") && r.E.HistoryJson().Contains("Test Pixel"), "the history list has it");
             }
@@ -270,7 +270,7 @@ namespace VeloraTests
                 Runner.Equal(200, r.E.Resume(b.Id, Dev).Code, "continue");
                 SendFrom(r, b, 0, a, Small * 2);
                 WaitFile(b, 0, "done");
-                Runner.True(Same(Path.Combine(r.Inbox, "movie.mp4"), a), "after the cut the file is complete and exact");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_Video", "movie.mp4"), a), "after the cut the file is complete and exact");
             }
         }
 
@@ -363,14 +363,15 @@ namespace VeloraTests
         {
             using (Rig r = new Rig(Small))
             {
-                File.WriteAllText(Path.Combine(r.Inbox, "a.txt"), "ORIGINAL OLD");
+                Directory.CreateDirectory(Path.Combine(r.Inbox, "Beam_Text"));
+                File.WriteAllText(Path.Combine(r.Inbox, "Beam_Text", "a.txt"), "ORIGINAL OLD");
                 byte[] a = Data(500, 11);
                 BeamBatch b = Begin(r, "", "a.txt", a);
                 Runner.True(!b.Files[0].Dup, "different size: a plain name clash, not 'the same file'");
                 SendFrom(r, b, 0, a, 0);
                 WaitFile(b, 0, "done");
-                Runner.Equal("ORIGINAL OLD", File.ReadAllText(Path.Combine(r.Inbox, "a.txt")), "the old file is untouched");
-                Runner.True(Same(Path.Combine(r.Inbox, "a (2).txt"), a), "the new one is 'a (2).txt'");
+                Runner.Equal("ORIGINAL OLD", File.ReadAllText(Path.Combine(r.Inbox, "Beam_Text", "a.txt")), "the old file is untouched");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_Text", "a (2).txt"), a), "the new one is 'a (2).txt'");
                 // the SAME file again (same name and size): it is marked, so the phone can Skip it or Keep both
                 BeamBatch c;
                 Runner.Equal(200, r.E.Prepare(Dev, "Pixel", Listing("a (2).txt", a), out c).Code, "prepare again");
@@ -385,7 +386,38 @@ namespace VeloraTests
                 r.E.Start(d.Id, Dev, "");
                 SendFrom(r, d, 0, a, 0);
                 WaitFile(d, 0, "done");
-                Runner.True(Same(Path.Combine(r.Inbox, "a (2) (2).txt"), a), "Keep both: it gets its own number");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_Text", "a (2) (2).txt"), a), "Keep both: it gets its own number");
+            }
+        }
+
+        public static void Test_ArrivingFiles_GoToAFolderOfTheirKind()
+        {
+            using (Rig r = new Rig(Small))
+            {
+                Directory.CreateDirectory(Path.Combine(r.Inbox, "Videos"));          // the owner already has one
+                Directory.CreateDirectory(Path.Combine(r.Inbox, "PDF"));             // ...and one that is a protected folder
+                File.WriteAllText(Path.Combine(r.Inbox, "Excel"), "a file, not a folder");
+                string keep = Path.Combine(r.Inbox, "PDF");
+                byte[][] data = { Data(900, 31), Data(901, 32), Data(902, 33), Data(903, 34), Data(904, 35), Data(905, 36) };
+                string[] names = { "clip.MKV", "notes.md", "report.pdf", "sheet.xlsx", "thing.xyz", "pack.zip" };
+                BeamBatch b = Begin(r, "", names[0], data[0], names[1], data[1], names[2], data[2], names[3], data[3], names[4], data[4], names[5], data[5]);
+                r.E.ProtectedPaths = () => new string[] { keep };
+                Runner.Equal(0, Directory.GetDirectories(r.Inbox, "Beam_*").Length, "no folder is made before a file has arrived");
+                for (int i = 0; i < names.Length; i++) { SendFrom(r, b, i, data[i], 0); WaitFile(b, i, "done"); }
+                Runner.True(Same(Path.Combine(r.Inbox, "Videos", "clip.MKV"), data[0]), "a video goes into the Videos folder that is there");
+                Runner.True(!Directory.Exists(Path.Combine(r.Inbox, "Beam_Video")), "...so no second one is made");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_Markdown", "notes.md"), data[1]), "no folder for Markdown: Beam_Markdown is made");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_PDF", "report.pdf"), data[2]) && Directory.GetFileSystemEntries(keep).Length == 0, "a protected folder is never written into");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_Excel", "sheet.xlsx"), data[3]), "a file with the folder's name is left alone");
+                Runner.True(Same(Path.Combine(r.Inbox, "thing.xyz"), data[4]), "an unknown kind stays in the Inbox itself");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_ZIP", "pack.zip"), data[5]), "a zip goes to Beam_ZIP");
+                Runner.Equal("Videos|Beam_Markdown|", b.Files[0].Folder + "|" + b.Files[1].Folder + "|" + b.Files[4].Folder, "the page is told where each went");
+                Runner.Equal(0, Directory.GetDirectories(r.Inbox, "Beam_Images").Length, "nothing is made for a kind that never came");
+                r.E.ProtectedPaths = null;                  // (an Inbox with a protected folder inside takes no new batch at all)
+                byte[] mp4 = Data(906, 37);
+                BeamBatch c = Begin(r, "", "second.mp4", mp4);
+                SendFrom(r, c, 0, mp4, 0); WaitFile(c, 0, "done");
+                Runner.True(Same(Path.Combine(r.Inbox, "Videos", "second.mp4"), mp4), "mp4 and mkv share the one video folder");
             }
         }
 
@@ -429,7 +461,7 @@ namespace VeloraTests
                 Runner.True(b.Files[3].Held, "a look-alike program is still a program");
                 for (int i = 0; i < 4; i++) SendFrom(r, b, i, a, 0);
                 for (int i = 0; i < 4; i++) WaitFile(b, i, "done", "held");
-                Runner.True(File.Exists(Path.Combine(r.Inbox, "evil.txt")) && File.Exists(Path.Combine(r.Inbox, "_nul")) && File.Exists(Path.Combine(r.Inbox, "photo.jpg_hidden")), "all landed inside the Inbox");
+                Runner.True(File.Exists(Path.Combine(r.Inbox, "Beam_Text", "evil.txt")) && File.Exists(Path.Combine(r.Inbox, "_nul")) && File.Exists(Path.Combine(r.Inbox, "photo.jpg_hidden")), "all landed inside the Inbox");
                 Runner.True(!File.Exists(Path.Combine(Path.GetDirectoryName(r.Inbox), "evil.txt")) && !File.Exists(Path.Combine(r.Inbox, "..", "Windows", "evil.txt")), "nothing escaped the Inbox");
             }
         }
@@ -441,7 +473,7 @@ namespace VeloraTests
                 byte[] empty = new byte[0], one = Data(1, 15);
                 BeamBatch b = Begin(r, "", "empty.txt", empty, "one.bin", one, "empty2.txt", empty);
                 WaitFile(b, 0, "done"); WaitFile(b, 2, "done");
-                Runner.Equal(0L, new FileInfo(Path.Combine(r.Inbox, "empty.txt")).Length, "an empty file arrives");
+                Runner.Equal(0L, new FileInfo(Path.Combine(r.Inbox, "Beam_Text", "empty.txt")).Length, "an empty file arrives");
                 SendFrom(r, b, 1, one, 0);
                 WaitBatch(b, "done");
                 Runner.True(Same(Path.Combine(r.Inbox, "one.bin"), one), "a one-byte file arrives");
@@ -536,7 +568,7 @@ namespace VeloraTests
                     BeamResult res = e2.WriteChunk(id, Dev, 0, off, len, Sha(a, off, len), last ? Chain(a, Small) : null, new MemoryStream(a, off, len));
                     Runner.Equal(200, res.Code, "chunk at " + off + ": " + res.Error);
                 }
-                string target = Path.Combine(inbox, "movie.mkv");
+                string target = Path.Combine(inbox, "Beam_Video", "movie.mkv");
                 for (int i = 0; i < 400 && !File.Exists(target); i++) Thread.Sleep(25);
                 Runner.True(Same(target, a), "complete and exact after a restart with torn bytes");
             }
@@ -801,7 +833,7 @@ namespace VeloraTests
                 Server.Beam = E;
                 Host.AnswerWith = "allowed";
             }
-            private string Pair(string name) { string m; string link = Phone.StartPairing("127.0.0.1", out m); return Phone.Claim(link.Substring(link.IndexOf("c=") + 2), name); }
+            private string Pair(string name) { string m; string link = Phone.StartPairing("127.0.0.1", out m); return Phone.Claim(link.Substring(link.IndexOf("c=") + 2).Split('&')[0], name); }
             public void TurnOn() { Runner.True(E.SetInbox(Inbox) == null && E.SetEnabled(true) == null, "Beam on"); }
             public void Dispose() { E.Dispose(); Server.Dispose(); }
         }

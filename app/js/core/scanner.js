@@ -22,7 +22,7 @@ export function verdictFor(text) {
 }
 
 /** Opens the box at the top of <into>. Returns { close() }. */
-export function openScanner(into, { onClose } = {}) {
+export function openScanner(into, { onClose, onLink } = {}) {          // 7.2.0: onLink(link, text) - the Android app takes the code itself
   let stream = null, timer = null, life = null, closed = false, busy = false, canvas = null, ctx = null, detector = null;
   const video = h('video.scan-video', { 'aria-label': 'Live camera view. Nothing is recorded or saved.' });
   video.setAttribute('playsinline', ''); video.setAttribute('muted', ''); video.muted = true;
@@ -71,6 +71,7 @@ export function openScanner(into, { onClose } = {}) {
     stopCamera();
     const v = verdictFor(text);
     box.dataset.scanState = v.velora ? 'velora' : 'other';
+    if (v.velora && onLink) { say.textContent = 'Code read.'; onLink(v.link, text); return; }
     if (v.velora) {
       say.replaceChildren('Connect to ', h('b.scan-host', { 'data-scan-host': '' }, v.link.host), '?');
       actions.replaceChildren(

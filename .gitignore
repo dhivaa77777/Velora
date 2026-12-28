@@ -19,3 +19,10 @@ node_modules/
 .vs/
 bin/
 obj/
+velora-install-problem.txt
+# the owner's own add-ons (never published)
+app/local/
+tests/local/
+android/build/
+dist/
+*.idsig

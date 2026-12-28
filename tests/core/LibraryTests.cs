@@ -430,6 +430,28 @@ namespace VeloraTests
             v.Dissolve();
         }
 
+        public static void Test_Library_APhoneThatStepsAwayIsNotAClosedPage()
+        {
+            MuseDoor d = new MuseDoor(Runner.NewFolder("away"), "away", Path.GetTempPath());
+            System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            Action<string, int> ago = (field, seconds) => typeof(MuseDoor).GetField(field, own).SetValue(d, DateTime.UtcNow.AddSeconds(-seconds).Ticks);
+            Action<bool> ask = fromPhone => typeof(MuseDoor).GetMethod("Touch", own, null, new[] { typeof(bool) }, null).Invoke(d, new object[] { fromPhone });
+            TimeSpan page = TimeSpan.FromSeconds(40), phone = TimeSpan.FromMinutes(5);
+            ask(false); ago("lastSeenTicks", 60);
+            Runner.True(d.Abandoned(page, phone), "a page on the PC that said nothing for a minute is gone");
+            ask(true); ago("lastSeenTicks", 60); ago("phoneSeenTicks", 60);
+            Runner.True(!d.Abandoned(page, phone), "a phone that stepped into another app for a minute is not");
+            ago("lastSeenTicks", 360); ago("phoneSeenTicks", 360);
+            Runner.True(d.Abandoned(page, phone), "a phone away longer than the auto-lock time is");
+            ask(true); d.PhoneLeft();
+            Runner.True(!d.Abandoned(page, phone), "a phone that says it is closing is waited for a few seconds (a page on the PC may be looking)");
+            ago("lastSeenTicks", 10); ago("phoneLeftTicks", 9);
+            Runner.True(d.Abandoned(page, phone), "nobody else asked: it is gone");
+            ask(false);
+            Runner.True(!d.Abandoned(page, phone), "a page on the PC that asks again keeps the folder");
+            d.Dispose();
+        }
+
         public static void Test_Store_WritesNowhereElse()
         {
             string f = Runner.NewFolder("store");

@@ -23,7 +23,11 @@ namespace SecureFolder
                 Http.JsonReply(s, r, 200, "{\"app\":\"Velora\",\"version\":" + Http.Json(version) + ",\"session\":" + Http.Json(kind)
                     + ",\"gallery\":" + Http.Json(kind != null && d != null ? galleryFolder : null)
                     // 5.1: what the installer found about this PC's graphics chip (GpuEngine.cs) - for the laptop's own window only
-                    + (kind != null && kind != "phone" ? ",\"gpu\":" + Http.Json(GpuEngine.InstallState) + ",\"gpuName\":" + Http.Json(GpuEngine.InstallName) : "") + "}", keep);
+                    + (kind != null && kind != "phone" ? ",\"gpu\":" + Http.Json(GpuEngine.InstallState) + ",\"gpuName\":" + Http.Json(GpuEngine.InstallName) : "")
+                    // 7.2.0: Atelier is there only with a graphics card of its own (AtelierEngine.cs), on the PC itself
+                    + (kind != null && kind != "phone" && !r.Remote && AtelierEngine.Available ? ",\"atelier\":true" : "")
+                    // 7.1.1: does this PC's copy carry the owner's own add-ons (app\local, never published)? Only then does the page look for them
+                    + (kind != null && kind != "phone" && File.Exists(Path.Combine(appDir, "local", "local.js")) ? ",\"local\":true" : "") + "}", keep);
                 return;
             }
             // asking to be let in is the only thing a page without a session may do
@@ -33,6 +37,15 @@ namespace SecureFolder
 
             // 5.1: the Velora policy (core/AppPolicy.cs) - its rules and the live checks, for Settings > Policy (nothing personal)
             if (V6Api(r, s, keep, kind, p)) return;                                      // 6.0: protect-options, doctor (Server.V6.cs)
+            // 7.3.0: the Activity watcher (ActivityWatch.cs): new lines for the page that read this log with its password; this PC's own window only
+            if (p == "/activity/live" && r.Method == "POST")
+            {
+                if (kind == "phone" || r.Remote) { Http.JsonReply(s, r, 403, "{\"error\":\"Do this on the laptop.\"}", keep); return; }
+                string fresh = ActivityWatch.Since(Http.Arg(r, "k"), DateTime.UtcNow);
+                if (fresh == null) Http.JsonReply(s, r, 410, "{\"error\":\"Read the activity again.\"}", keep); else Http.JsonReply(s, r, 200, fresh, keep);
+                return;
+            }
+            if (p == "/agents" || p.StartsWith("/agents/")) { AgentsApi(r, s, keep, kind, p); return; }               // 7.3.0 (Server.Agents.cs)
             if (p == "/policy" && r.Method != "POST") { Http.JsonReply(s, r, 200, AppPolicy.Json(kind != "phone"), keep); return; }
 
             // 5.1.1: Settings > Gallery folders (core/GalleryChoice.cs). The laptop's own window only: folder and subfolder
@@ -88,6 +101,7 @@ namespace SecureFolder
                 MusicApi(r, s, keep, p); return;
             }      // 4.5.5: My songs (a session or a paired phone)
             if (p == "/phone/unlock" && r.Method == "POST") { PhoneUnlock(r, s, keep); return; }
+            if (p == "/phone/bye" && r.Method == "POST") { PhoneBye(r, s, keep); return; }
             if (p == "/phone" || p.StartsWith("/phone/")) { PhoneApi(r, s, keep, p); return; }
             if (r.Method == "POST" && p == "/lock-all") { Result(s, r, keep, host.LockAll()); Changed(); return; }
             if (r.Method == "POST" && p.StartsWith("/folders/") && p.EndsWith("/lock"))

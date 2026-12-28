@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Velora</title>
+<link rel="stylesheet" href="/_velora/start.css">
+</head>
+<body>
+<main>
+  <img src="/_velora/logo.png" alt="" class="logo">
+  <h1 id="title">VELORA</h1>
+  <div id="busy" class="busy" aria-hidden="true" hidden><i></i></div>
+  <p id="say" role="status" aria-live="polite"></p>
+  <div id="scan"></div>
+  <div class="actions">
+    <button id="scanBtn" class="btn primary" type="button" hidden>Scan the laptop’s code</button>
+    <button id="retry" class="btn" type="button" hidden>Try again</button>
+    <button id="localBtn" class="btn primary" type="button" hidden>Allow local network</button>
+  </div>
+  <div id="help" hidden>
+    <ul>
+      <li>Is the laptop on, with Velora running?</li>
+      <li>At home: laptop and phone on the same Wi-Fi, and “Home Wi-Fi way” on (Settings → Network on the laptop).</li>
+      <li>Away: your phone’s hotspot on, and the laptop connected to it.</li>
+      <li>Same Wi-Fi and still not found? Some routers keep the phone and laptop apart. On the laptop: Velora → Devices → Laptop hotspot → Turn on, then join that Wi-Fi with this phone.</li>
+    </ul>
+    <p><button id="again" class="link" type="button">Scan a new code</button> · <button id="forget" class="link" type="button">Forget this laptop</button></p>
+    <details><summary>Type the code’s link instead</summary><input id="link" type="url" placeholder="https://…/pair?c=…" autocomplete="off"><button id="use" class="btn" type="button">Use it</button></details>
+  </div>
+  <p class="ver" id="ver"></p>
+  <p class="copy">© 2026 dhivaa77777 · Velora is open source under the MIT License</p>
+</main>
+<script type="module" src="/_velora/start.js"></script>
+</body>
+</html>

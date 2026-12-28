@@ -76,6 +76,22 @@ namespace SecureFolder
                 Send(s, r, 200, offer.ContentType, offer.Body(access), keep, offer.Headers);
                 return true;
             }
+            // 7.2.0: the Velora Android app itself, handed over by the laptop (same Wi-Fi or hotspot, no internet). It holds nothing secret; the
+            // home door gives it only after the pairing link, like the certificate files
+            if (p == "/velora.apk" && r.Method == "GET")
+            {
+                string apk = System.IO.Path.Combine(appDir, "apk", "velora.apk");
+                if (System.IO.File.Exists(apk)) Send(s, r, 200, "application/vnd.android.package-archive", System.IO.File.ReadAllBytes(apk), keep, new string[] { "Content-Disposition: attachment; filename=\"Velora.apk\"" });
+                else Send(s, r, 404, "text/plain", System.Text.Encoding.UTF8.GetBytes("This copy of Velora has no app file."), keep, new string[0]);
+                return true;
+            }
+            // 7.2.0: which app this laptop carries (its number), so an installed app can offer the newer one
+            if (p == "/velora-app.json" && r.Method == "GET")
+            {
+                string v = System.IO.Path.Combine(appDir, "apk", "velora.json");
+                JsonReply(s, r, 200, System.IO.File.Exists(v) ? System.IO.File.ReadAllText(v).Trim() : "{}", keep);
+                return true;
+            }
             if (p == "/api/phone/me" && r.Method == "GET")
             {
                 JsonReply(s, r, 200, "{\"paired\":" + (r.Device != null ? "true" : "false") + ",\"name\":" + Json(r.Device != null ? access.DeviceName(r.Device) : "") + ",\"remote\":true}", keep);

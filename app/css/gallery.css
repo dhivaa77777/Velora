@@ -344,7 +344,7 @@ button.g-tab { background: none; font: 600 var(--t-sm) var(--font-ui); cursor: p
   .spot { grid-template-columns: 1fr; padding: var(--s3); }
   .sp-name b { font-size: var(--t-2xl); }
   .m-hero { grid-template-columns: 1fr; gap: var(--s5); }
-  .m-stack { height: 260px; max-width: 240px; margin: 0 auto; }
+  .m-stack { height: 260px; width: 100%; max-width: 240px; margin: 0 auto; }
   .mgrid { grid-template-columns: repeat(2, 1fr); gap: var(--s3); }
   .masonry { columns: 2; column-gap: 6px; } .masonry[data-size="s"] { columns: 3; } .masonry[data-size="l"] { columns: 1; }
   .gm { margin-bottom: 6px; }
@@ -410,3 +410,7 @@ button.g-tab { background: none; font: 600 var(--t-sm) var(--font-ui); cursor: p
 :root[data-motion="off"] .sp-tile, :root[data-motion="off"] .sp-handle, :root[data-motion="off"] .sp-room { transition: none; }
 html[data-glacier="on"] .sp-hues { box-shadow: var(--shadow-1), var(--gl-hi); }
 @media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) .sp-tile, :root:not([data-motion="on"]) .sp-handle { transition: none; } }
+
+/* 7.2.0: the Android app's floating window shows the picture only */
+html.in-pip .tabbar, html.in-pip .dock, html.in-pip .topbar, html.in-pip .toast, html.in-pip .viewer .v-bottom, html.in-pip .viewer .v-info, html.in-pip .viewer .v-looks,
+html.in-pip .viewer .v-strip, html.in-pip .reel .r-bar, html.in-pip .vbtn { display: none !important; }

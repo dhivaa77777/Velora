@@ -1,12 +1,12 @@
 /* Velora - js/lib/veloralink.js (6.8.12): is this scanned text a Velora pairing link? Pure (tools.mjs checks it with made-up codes).
    The scanner accepts ONLY a link that looks exactly like what the laptop's QR code holds:
-       https://<private IPv4 address>:<port>/pair?c=<32 lowercase hex letters>[&n=<the phone's name, URL-encoded>]
+       https://<private IPv4 address>:<port>/pair?c=<32 lowercase hex letters>[&n=<the phone's name, URL-encoded>][&f=<mark of the laptop's certificate, 43 characters; 7.2.0, for the Android app>]
    A website, plain text, a payment code, a link with another path, extra parts (user name, fragment, more parameters), a name instead of a
    number, a public address or a port below 1024 is refused ("This is not a Velora code"). The address that is opened is built again from the
    checked parts, never taken from the scanned text as it is.
    parseVeloraLink(text) -> { ok: true, host, port, code, name, url } | { ok: false, why } */
 
-const RE = /^https:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{4,5})\/pair\?c=([0-9a-f]{32})(?:&n=([\w%.~!*'()-]{0,240}))?$/;
+const RE = /^https:\/\/(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3}):(\d{4,5})\/pair\?c=([0-9a-f]{32})(?:&n=([\w%.~!*'()-]{0,240}))?(?:&f=([A-Za-z0-9_-]{43}))?$/;
 
 export function privateV4(o) {
   return o.length === 4 && o.every(x => Number.isInteger(x) && x >= 0 && x <= 255) &&
@@ -30,5 +30,5 @@ export function parseVeloraLink(text) {
     if (name.length > 60 || /[\u0000-\u001f\u007f]/.test(name)) return { ok: false, why: 'name' };
   }
   const host = octets.join('.');
-  return { ok: true, host, port, code: m[6], name, url: 'https://' + host + ':' + port + '/pair?c=' + m[6] + (m[7] !== undefined && m[7] !== '' ? '&n=' + m[7] : '') };
+  return { ok: true, host, port, code: m[6], name, mark: m[8] || '', url: 'https://' + host + ':' + port + '/pair?c=' + m[6] + (m[7] !== undefined && m[7] !== '' ? '&n=' + m[7] : '') };
 }

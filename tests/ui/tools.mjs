@@ -409,5 +409,8 @@ ok(T.TOOLS.length === 5 && T.toolPages.get('dates') === 'datedet', 'five tools; 
   ok(M.nameKey('  Cé  Park!') === 'ce park' && M.nameKey('아이브 IVE') === M.nameKey('  아이브   ive ') && M.nameKey('아이브') !== M.nameKey('IVE'), 'names compare without case, accents or marks (Hangul stays)');
 }
 
+// the owner's own add-ons have their own tests (tests/local, never published): run when they are here
+{ const extra = await import('../local/map-tools.mjs').catch(e => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return null; }); if (extra) await extra.mapToolTests(ok); }
+
 console.log(pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

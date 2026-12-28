@@ -134,6 +134,7 @@ namespace SecureFolder
 
         private void StopGuard(Guarded g)
         {
+            StopArrivals(g);
             if (g.Paste != null) { g.Paste.Dispose(); g.Paste = null; }
             if (museFolder == g) CloseMuse("The folder is no longer protected.");
             foreach (Approval a in approvals) if (a.G == g && a.Done != null) a.Done(false);
@@ -184,7 +185,7 @@ namespace SecureFolder
             try
             {
                 ProcessStartInfo psi = new ProcessStartInfo("powershell.exe",
-                    "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"" + Path.Combine(Program.AppRoot, "uninstall.ps1") + "\"");
+                    "-NoProfile -ExecutionPolicy Bypass -File \"" + Path.Combine(Program.AppRoot, "uninstall.ps1") + "\"");
                 psi.Verb = "runas";
                 psi.UseShellExecute = true;
                 Process.Start(psi);

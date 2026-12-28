@@ -1,6 +1,7 @@
 /* Velora - js/core/firstrun.js (6.0, WP-33): the one-time question on a new device ("how lively should Velora be?") and the shortcut
    card (press ? in the viewer or the gallery). The answer is only the Animation level preference stored on this device; the card is
    plain text. Nothing is sent anywhere. */
+import { onPhone } from './env.js';
 import { choose } from './dialogs.js';
 import { show } from './dialogs.js';
 import { h } from './dom.js';
@@ -11,7 +12,7 @@ const KEY = 'velora.firstrun';
 export async function askOnce() {
   try { if (localStorage.getItem(KEY)) return; } catch { return; }
   if (document.querySelector('.scrim')) return;                         // never over a password box
-  const phone = location.protocol === 'https:';
+  const phone = onPhone();
   const v = await choose({ title: 'How lively should Velora be?', text: 'You can change this any time in Settings → Look.', cancel: 'Decide later', options: [
     { value: 'full', label: 'Full', hint: phone ? 'All effects (uses more battery)' : 'All effects' },
     { value: 'gentle', label: 'Gentle', hint: 'Fewer, softer effects' },

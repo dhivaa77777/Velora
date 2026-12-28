@@ -28,10 +28,10 @@ export function masterCard() {
       : h('button.btn.sm', { type: 'button', 'data-master-set': '', onclick: () => act('set', 'Set a master password', 'The master password is set.') }, icon('key'), 'Set a master password');
     box.replaceChildren(
       row('Velora master password', s.set
-        ? 'Set. It confirms changes to Velora itself - unblocking a Wi-Fi network, protecting another folder, the panic key and auto-lock. Either it or the Open password of ANY folder you protect works, so forgetting one never locks you out.'
-        : 'Not set (optional; Velora offers it once at its first start, and you can choose Not now). Changes to Velora itself are confirmed with the Open password of any folder you protect. A master password gives Velora a password of its own, different from every folder’s.', buttons, 'master'),
+        ? 'Set. It confirms changes to Velora itself. Either it or the Open password of ANY folder you protect works, so forgetting one never locks you out. It covers unblocking a Wi-Fi network, protecting another folder, the panic key and auto-lock.'
+        : 'Not set (optional). Changes to Velora are confirmed with the Open password of any folder you protect. A master password gives Velora one of its own.', buttons, 'master'),
       h('p.small.muted.ms-note', { style: { padding: '0 var(--s4) var(--s4)', margin: 0 } },
-        'Each folder keeps its own password - the only key to that folder’s files. The master password can never open a folder, and a folder cannot use it as its password. ' + plural(s.folders) +
+        'Every folder keeps its own password, and this one can never open a folder. ' + plural(s.folders) +
         (s.locked ? ' Velora’s own settings are locked for a while after wrong passwords.' : '') + (s.helper === false ? ' (The Velora helper is not available here.)' : '')));
   };
   draw();

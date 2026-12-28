@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Velora</string>
+    <style name="Velora" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/velora_night</item>
+        <item name="android:statusBarColor">#0b0910</item>
+        <item name="android:navigationBarColor">#0b0910</item>
+    </style>
+</resources>

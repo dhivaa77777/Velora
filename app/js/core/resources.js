@@ -12,12 +12,13 @@
    frames and back up only after ~10 s of smooth ones, so it never flickers. Device type alone decides nothing (plan 6.4):
    phone and PC only set the starting budgets. Calm also follows the Motion setting / the system's "reduce motion".
    Phone Assist (phone-assist.js) adds limits of its own through limit(). */
+import { onPhone } from './env.js';
 import { on, isHidden } from './lifecycle.js';
 import * as Prefs from './prefs.js';
 import { count } from './diagnostics.js';
 
 const LEVELS = ['full', 'lite', 'calm'];
-const phone = typeof location !== 'undefined' && location.protocol === 'https:';
+const phone = onPhone();
 const nav = typeof navigator !== 'undefined' ? navigator : {};
 const weak = (nav.deviceMemory && nav.deviceMemory <= 2) || (nav.hardwareConcurrency && nav.hardwareConcurrency <= 2);
 

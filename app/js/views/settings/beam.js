@@ -35,7 +35,7 @@ function card() {
     const wifis = s.wifis || [];
     box.replaceChildren(
       row('Beam', s.enabled ? 'On. Phones you paired can offer files to this laptop (you are asked every time), and you can send files to them.' : 'Off. Nothing can be sent or received.', toggle, 'beam'),
-      row('Inbox', s.inbox ? s.inbox + (s.ready ? '' : ' - this folder cannot be used right now. Choose another.') : 'The folder where files from phones are saved. Choose an ordinary folder - a protected folder is refused. Beam only switches on once it is chosen.', inbox, 'beaminbox'),
+      row('Inbox', s.inbox ? s.inbox + (s.ready ? '' : ' - this folder cannot be used right now. Choose another.') : 'Where files from phones are saved, each kind in its own folder. Choose an ordinary folder - a protected folder is refused. Beam only switches on once it is chosen.', inbox, 'beaminbox'),
       row('Gentle mode', 'Caps the speed so the hotspot stays usable for other things: Gentle 10 MB/s, Very gentle 4 MB/s. Off = as fast as the link allows.', gentle, 'beamgentle'),
       row('One transfer at a time', s.one !== false ? 'On (recommended). Only one batch of files moves at any moment, across all phones and both directions - the others wait in line, in the order you said Yes, and start by themselves. Two heavy transfers together can overload the laptop.' : 'Off. Several batches may move at the same time (the way Beam worked before 6.8). Heavy transfers together can slow or overload the laptop.', one, 'beamqueue'),
       row('This laptop’s Wi-Fi', wifis.length > 1 ? wifis.map(w => w.adapter + ': ' + B.bandText(w)).join(' · ') + (wifis.some(w => w.band === '2.4 GHz') ? '. 2.4 GHz is slow for big files - switch that phone’s hotspot to 5 GHz.' : '.') : s.wifi ? B.bandText(s.wifi) + (s.wifi.band === '2.4 GHz' ? '. 2.4 GHz is slow for big files - switch the phone’s hotspot to 5 GHz.' : '.') : 'Not connected to Wi-Fi right now.', null));
@@ -45,14 +45,14 @@ function card() {
 }
 
 function safetyCard() {
-  return h('section.card', h('h2', 'What Beam does to keep you safe'), h('ul.bm-safe',
+  return h('section.card', h('details.safe-fold', h('summary', 'What Beam does to keep you safe'), h('ul.bm-safe',
     h('li', 'Only phones you paired can use it, and only while it is on.'),
     h('li', 'Every batch of files from a phone is approved by you in a Velora window on this laptop - the page on the phone cannot approve itself.'),
     h('li', 'Files land in the Inbox only after every byte was checked (a checksum per part and for the whole file). Nothing is ever overwritten: a name that exists becomes “name (2)”.'),
     h('li', 'Programs and scripts (.exe, .bat, .ps1 …) are held aside in “Held by Velora” until you say OK.'),
     h('li', 'The Inbox can never be a protected folder or a Windows folder, and Beam can never send a file out of a protected folder.'),
     h('li', 'The activity log records only counts - never a file name. The history list on the Beam page stays on this laptop.'),
-    h('li', 'While data moves, Windows is asked not to go to sleep. If the laptop restarts or the hotspot drops, the transfer continues from the last good part.')));
+    h('li', 'While data moves, Windows is asked not to go to sleep. If the laptop restarts or the hotspot drops, the transfer continues from the last good part.'))));
 }
 
 export const beam = {

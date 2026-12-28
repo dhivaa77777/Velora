@@ -38,6 +38,7 @@ namespace SecureFolder
         public List<string> Chunks = new List<string>();   // SHA-256 (hex) of each chunk stored so far
         public bool Dup, Held;
         public string Saved = "";                      // the name it got in the Inbox (or the Held folder)
+        public string Folder = "";                     // 7.3: the folder of its kind inside the Inbox ("" = the Inbox itself)
         public volatile bool Busy;                     // a chunk is being written or the file is being checked
         public long Inflight;                          // bytes of the chunk arriving right now (counted live, not yet stored)
         public long Checked;                           // bytes already read back by the check
@@ -126,6 +127,8 @@ namespace SecureFolder
         public Action Changed;
         /// <summary>Writes one line (counts only, never a file name) into the sealed activity logs.</summary>
         public Action<string, string> Note;
+        /// <summary>7.3.0: the files a phone has just delivered (full paths), for the Beam mover agent.</summary>
+        public Action<List<string>> Received;
 
         public BeamEngine(string configDir) : this(configDir, ChunkSize) { }
 
@@ -370,10 +373,14 @@ namespace SecureFolder
         {
             try
             {
-                string p = Path.Combine(inbox, f.Name);
-                if (File.Exists(p) && new FileInfo(p).Length == f.Size) return true;
-                p = Path.Combine(Path.Combine(inbox, BeamNames.HeldFolder), f.Name);
-                return File.Exists(p) && new FileInfo(p).Length == f.Size;
+                List<string> folders = BeamSort.Names(f.Name);       // the Inbox, the Held folder and the folders of its kind
+                folders.Add(""); folders.Add(BeamNames.HeldFolder);
+                foreach (string d in folders)
+                {
+                    string p = Path.Combine(Path.Combine(inbox, d), f.Name);
+                    if (File.Exists(p) && new FileInfo(p).Length == f.Size) return true;
+                }
+                return false;
             }
             catch { return false; }
         }
@@ -392,7 +399,7 @@ namespace SecureFolder
             t.Append("\"").Append(b.DeviceName.Length > 0 ? b.DeviceName : "A paired phone").Append("\" wants to send you ").Append(n == 1 ? "1 file" : n + " files").Append(" (").Append(Mb(total)).Append(") over the hotspot.");
             t.Append(names);
             if (n > 5) t.Append("\n  ... and ").Append(n - 5).Append(" more");
-            t.Append("\n\nThey are saved in your Beam Inbox:\n").Append(b.Inbox);
+            t.Append("\n\nThey are saved in your Beam Inbox, each kind in its own folder:\n").Append(b.Inbox);
             if (prog > 0) t.Append("\n\n").Append(prog == 1 ? "1 program file is" : prog + " program files are").Append(" kept aside in \"").Append(BeamNames.HeldFolder).Append("\" until you OK ").Append(prog == 1 ? "it" : "them").Append(" in Velora.");
             return t.ToString();
         }
@@ -536,6 +543,7 @@ namespace SecureFolder
             }
             Cleanup(b);
             History(b, null, "cancelled");
+            FinishNote(b);                     // 7.3.0: files that had already arrived still show in History and Activity
             UpdateAwake(); Fire();
             return BeamResult.Ok("{\"ok\":true}");
         }
@@ -603,10 +611,18 @@ namespace SecureFolder
             lock (sync) { if (b.Counted) return; b.Counted = true; }
             int n = 0; long bytes = 0;
             foreach (BeamFile f in b.Files) if (f.State == "done" || f.State == "held") { n++; bytes += f.Size; History(b, f, f.State); }
+            Action<List<string>> received = Received;          // 7.3.0: the Beam mover agent
+            if (received != null && n > 0 && b.Dir == "up")
+            {
+                List<string> saved = new List<string>();
+                foreach (BeamFile f in b.Files) if (f.State == "done" && f.Saved.Length > 0) saved.Add(Path.Combine(Path.Combine(b.Inbox, f.Folder), f.Saved));
+                try { if (saved.Count > 0) received(saved); }
+                catch (System.Exception dx) { Diag.Note("Beam", dx); }
+            }
             Action<string, string> note = Note;
             if (note != null && n > 0)
             {
-                try { note("Beam: " + (b.Dir == "up" ? "received" : "sent") + " " + n + (n == 1 ? " file" : " files"), (b.Dir == "up" ? "Received " : "Sent ") + n + (n == 1 ? " file (" : " files (") + Mb(bytes) + ") " + (b.Dir == "up" ? "from" : "to") + " the paired phone \"" + b.DeviceName + "\" over the hotspot with Beam. File names are not recorded here."); }
+                try { note("Beam: " + (b.Dir == "up" ? "received" : "sent") + " " + n + (n == 1 ? " file" : " files"), (b.Dir == "up" ? "Received " : "Sent ") + n + (n == 1 ? " file (" : " files (") + Mb(bytes) + ") " + (b.Dir == "up" ? "from" : "to") + " the paired phone \"" + b.DeviceName + "\" with Beam. File names are not recorded here."); }
                 catch (System.Exception dx) { Diag.Note("Beam", dx); }
             }
         }

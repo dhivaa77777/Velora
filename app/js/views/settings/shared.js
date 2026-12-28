@@ -13,7 +13,26 @@ import { featOn, featKey, serverSide } from '../../core/features.js';
 import { post } from '../../core/api.js';                 // 6.0 WP-80: the switch registry
 
 export function row(title, text, control, find) {
-  return h('div.setting', find ? { 'data-find': find } : null, h('div.what', h('b', title), h('span', text)), control || null);
+  return h('div.setting', find ? { 'data-find': find } : null, h('div.what', h('b', title), h('span', brief(text))), control || null);
+}
+
+/** 7.3.0 (owner: "everything is too much wordy"): a long line shows its first sentence; "More" opens the rest - nothing is lost. */
+export function brief(text) {
+  if (typeof text !== 'string' || text.length <= 90) return text;
+  const end = /[.!?][”"’)]?(?=\s+[A-Z“‘(])/g;
+  let m;
+  while ((m = end.exec(text))) {
+    const cut = m.index + m[0].length;
+    if (cut < 20) continue;                                             // ("Off." alone says too little)
+    if (text.length - cut < 30) break;
+    const rest = h('span', { hidden: true }, text.slice(cut));
+    const more = h('button.more', { type: 'button', 'aria-expanded': 'false', onclick: ev => {
+      ev.stopPropagation(); rest.hidden = !rest.hidden;
+      more.textContent = rest.hidden ? 'More' : 'Less'; more.setAttribute('aria-expanded', String(!rest.hidden));
+    } }, 'More');
+    return [text.slice(0, cut), rest, ' ', more];
+  }
+  return text;
 }
 
 export function refreshView() { dispatchEvent(new HashChangeEvent('hashchange')); }

@@ -73,12 +73,12 @@ function card() {
 }
 
 function safetyCard() {
-  return h('section.card', h('h2', 'How My songs keeps you safe'), h('ul.bm-safe',
+  return h('section.card', h('details.safe-fold', h('summary', 'How My songs keeps you safe'), h('ul.bm-safe',
     h('li', 'Only this PC can choose, add or take off a folder, in a Velora window - a phone and this page can only ask.'),
     h('li', 'A protected folder, a Windows folder or a network folder is refused, and music never reads inside a protected folder.'),
     h('li', 'Songs are reached by a private number, never by a path, and only audio files of the chosen folders (two levels down at most; links are skipped).'),
     h('li', 'Velora only reads your songs. It never copies, changes or deletes one - “Take off” only removes the folder from Velora’s list.'),
-    h('li', 'The analyser keeps a few numbers per song, next to the list of folders. Nothing leaves this PC. A song that changes is listened to again.')));
+    h('li', 'The analyser keeps a few numbers per song, next to the list of folders. Nothing leaves this PC. A song that changes is listened to again.'))));
 }
 
 export const songs = {

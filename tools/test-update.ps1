@@ -109,13 +109,13 @@ $cases['own data backup (6.0)'] = {
     Check (Test-Path "$own\own-data.sha256") 'the own-data fingerprint list exists'
     Check ((Get-Content "$d\ProgramData\SecureFolder\settings.txt") -eq 'made-up settings') 'the original data file is untouched'
     Check ((Test-Path "$d\Program Files\SecureFolder\files.sha256") -and ((Get-Content "$d\Program Files\SecureFolder\files.sha256" -First 1) -match '^[0-9A-Fa-f]{64}  ')) 'the installed-files list (files.sha256) was written'
-    Check ($r.Out -match '1b' -and $r.Out -match '2b') 'both new steps are logged'
+    Check ($r.Out -match "Velora's own data" -and $r.Out -match 'files.sha256 written') 'both new steps are logged'
 }
 $cases['go back (6.0)'] = {
     $d = New-Dry 'goback'; $dst = "$d\Program Files\SecureFolder"; $ca = Hash "$d\phone\ca.dat"
     $old = @(Get-Sums $dst); $oldVer = Get-Content "$dst\VERSION" -First 1
     $r = Invoke-Update $d
-    Check ($r.Code -eq 0 -and $r.Out -match '2c') 'the update finishes and says how to go back'
+    Check ($r.Code -eq 0 -and $r.Out -match 'to go back to') 'the update finishes and says how to go back'
     Check ((Test-Path "$d\ProgramData\VeloraRollback\go-back.ps1") -and (Test-Path "$dst\go-back.ps1")) 'go-back.ps1 is installed and kept beside the saved versions'
     Check ((Hash "$dst\go-back.ps1") -eq (Hash (Join-Path $here 'scripts\go-back.ps1'))) 'the new files are installed'
     $ls = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$d\ProgramData\VeloraRollback\go-back.ps1" -List -DryRun $d 2>&1 | Out-String

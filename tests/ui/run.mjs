@@ -13,6 +13,8 @@ import { imagesTests } from './images.mjs';
 import { v6Tests } from './v6.mjs';
 import { v62Tests } from './v62.mjs';
 import { beamTests } from './beam.mjs';
+import { atelierTests } from './atelier.mjs';
+import { agentTests } from './agents.mjs';
 
 const BASE = process.argv[2] || 'http://127.0.0.1:8790';
 let pass = 0, fail = 0, skipped = 0;
@@ -33,7 +35,7 @@ async function test(name, fn) {
   results.push(line); console.log(line);
 }
 const ok = (c, what) => { if (!c) throw new Error(what); };
-const errorsExceptPhone = b => b.errors().filter(e => !/api\/v1\/phone|503/.test(e) && !/401.*\/api\/ping/.test(e) && !/404.*api\/v1\/music\/file\/\.\./.test(e) && !/ERR_FILE_NOT_FOUND blob:/.test(e) && !/api\/cast\?key=/.test(e) && !/(404|403).*api\/people\/(nothing|cells)/.test(e))        // 6.2: the Cast test sends refused requests on purpose;   // 5.0: the Image Hub test opens revoked blob: addresses on purpose   // the 404 is the My songs test's deliberate path request   // a 401 ping = the gallery noticing a lock (by design)
+const errorsExceptPhone = b => b.errors().filter(e => !/api\/v1\/phone|503/.test(e) && !/401.*\/api\/ping/.test(e) && !/404.*api\/v1\/music\/file\/\.\./.test(e) && !/ERR_FILE_NOT_FOUND blob:/.test(e) && !/api\/cast(\?key=|$)/.test(e) && !/(404|403).*api\/people\/(nothing|cells)/.test(e))        // 6.2: the Cast test sends refused requests on purpose;   // 5.0: the Image Hub test opens revoked blob: addresses on purpose   // the 404 is the My songs test's deliberate path request   // a 401 ping = the gallery noticing a lock (by design)
 
 async function signedIn(opts) {
   const b = await launch(opts);
@@ -113,11 +115,19 @@ await test('Activity: password-gated, filter, search, details', async () => {
   await b.eval(`[...document.querySelectorAll('.seg button')].find(x => x.textContent === 'Security').click()`); await sleep(150);
   const sec = await b.eval(`document.querySelectorAll('.event').length`);
   ok(sec > 0 && sec < all, 'security filter narrows (' + sec + ')');
+  for (const [chip, words] of [['Added', /12 items added/], ['Beam', /Beam: received 3 files/]]) {
+    await b.eval(`[...document.querySelectorAll('.seg button')].find(x => x.textContent === '${chip}').click()`); await sleep(150);
+    ok(words.test(await b.eval(`document.querySelector('.card').textContent`)), chip + ' filter shows its line');
+  }
+  await b.eval(`[...document.querySelectorAll('.seg button')].find(x => x.textContent === 'All').click()`);
+  for (let i = 0; i < 30; i++) { await sleep(300); if (/2 items copied/.test(await b.eval(`document.querySelector('.card').textContent`))) break; }
+  ok(/2 items copied/.test(await b.eval(`document.querySelector('.card').textContent`)), 'the watcher adds a new line by itself');
+  ok(/Live/.test(await b.eval(`document.querySelector('.live-note').textContent`)), 'and the page says it is live');
   await b.eval(`[...document.querySelectorAll('.seg button')].find(x => x.textContent === 'All').click()`);
   await b.eval(`(() => { const i = document.querySelector('.filters input'); i.value = 'pasted'; i.dispatchEvent(new Event('input')); })()`); await sleep(150);
-  ok(await b.eval(`document.querySelectorAll('.event').length`) === 1, 'search finds one');
+  ok(await b.eval(`document.querySelectorAll('.event').length`) === 1, 'search finds one (pasted)');
   await b.eval(`(() => { const i = document.querySelector('.filters input'); i.value = 'copied'; i.dispatchEvent(new Event('input')); })()`); await sleep(150);
-  await b.eval(`document.querySelector('.event').click()`); await sleep(100);
+  await b.eval(`document.querySelector('.event pre').closest('.event').click()`); await sleep(100);
   ok(await b.eval(`!document.querySelector('.event pre').hidden`), 'details open');
 });
 
@@ -221,6 +231,8 @@ await galleryTests(b, test, ok, BASE, errorsExceptPhone);
 await imagesTests(b, test, ok, BASE, errorsExceptPhone);
 await v6Tests(b, test, ok, BASE);
 await v62Tests(b, test, ok, BASE);
+await atelierTests(b, test, ok, BASE);
+await agentTests(b, test, ok, BASE);
 await foundationTests(b, test, ok, BASE, errorsExceptPhone);
 await lookTests(b, test, ok, BASE, errorsExceptPhone);
 await settingsTests(b, test, ok, BASE, errorsExceptPhone);

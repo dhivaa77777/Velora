@@ -25,6 +25,7 @@ namespace SecureFolder
             public FolderInfo Info;
             public Vault Vault;
             public PasteGuard Paste;
+            public ArrivalLog Arrivals;                          // 7.1.1: listens while the folder is open, for Activity
             private bool authorized;
             public DateTime AuthorizedAt;                        // when it was last opened by you (stale status replies are ignored)
             public bool Authorized
@@ -138,6 +139,7 @@ namespace SecureFolder
         private readonly List<Guarded> guarded = new List<Guarded>();
         private readonly ExplorerMonitor monitor;
         private readonly ClipboardGuard clip;
+        private readonly ClipboardGuard copyWatch;                // 7.3.0: only reads, so Activity can say what was copied out of an open folder
         private readonly DropGuard drops;
         private readonly NotifyIcon tray;
         private readonly Control ui;
@@ -181,6 +183,7 @@ namespace SecureFolder
             // clipboard listener woke the agent on every copy anywhere in Windows - for guards that report to nobody.
             // Now they exist only if the old machinery is ever switched back on (OneLock.CopyPasteGuards).
             if (OneLock.CopyPasteGuards) { clip = new ClipboardGuard(); drops = new DropGuard(); }
+            else copyWatch = new ClipboardGuard();
             panic = new PanicKey();
             panic.Pressed += () => Post(PanicLock);
 
@@ -197,6 +200,7 @@ namespace SecureFolder
             // more: the clipboard, drag-out and paste-in guards are not connected, so nothing is ever held, questioned
             // or deleted. (A rejected paste used to be DELETED - that is how the owner's folder was lost.)
             if (OneLock.CopyPasteGuards) { clip.Changed += OnClipboard; drops.Arrived += path => Post(() => OnArrived(path)); }
+            else copyWatch.Changed += NoteCopy;          // reads names only; nothing is ever held, asked about or cleared
 
             heartbeat = new System.Windows.Forms.Timer();
             heartbeat.Interval = 2000;

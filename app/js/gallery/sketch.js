@@ -12,6 +12,7 @@ import { featOn } from '../core/features.js';
 import { count, img } from './fx.js';
 import { toast } from '../core/ui.js';
 import * as A from './analyse.js';
+import { museOrder, isSheet, display } from './lib.js';
 
 const COLOURS = [['sky', '#6fb4ee'], ['deep blue', '#1f4f9c'], ['grass', '#5cb85c'], ['forest', '#1f6b3a'], ['sun', '#ffd23f'], ['orange', '#f08a24'], ['red', '#d6322b'], ['pink', '#f08ab8'],
   ['purple', '#7a4bc0'], ['brown', '#8a5a36'], ['skin', '#e2b394'], ['white', '#f4f4f4'], ['grey', '#8a8a8a'], ['black', '#161616']];
@@ -27,7 +28,7 @@ const PRESETS = [
   ['Forest', mix(rows(0, 2, '#6fb4ee'), rows(2, 8, '#1f6b3a'))],
   ['Indoors', mix(rows(0, 6, '#8a5a36'), rows(6, 8, '#8a8a8a'))]
 ];
-let kept = null, keptMin = 50;                                     // the sketch (and how close a match must be) stay while you move around the gallery (memory only)
+let kept = null, keptMin = 50, keptWho = '';   // 7.1.0: whose photos the sketch searches (''= everyone, the start);                                     // the sketch (and how close a match must be) stay while you move around the gallery (memory only)
 
 export function page(root, _arg, ctx) {
   let cells = kept ? kept.slice() : new Array(64).fill(null), brush = COLOURS[0][1], size = 1, down = false, erase = false, cur = 0, timer = 0, stop = false, shown = 48, minPct = keptMin;
@@ -83,13 +84,19 @@ export function page(root, _arg, ctx) {
   const clearBtn = h('button.btn.sm.ghost', { type: 'button', onclick: () => { snap(); cells = new Array(64).fill(null); commit(); draw(); } }, 'Clear');
   const presets = h('div.sk-presets', PRESETS.map(([n, l]) => h('button.btn.sm.ghost', { type: 'button', onclick: () => load(l) }, n)));
   const showSel = h('select', { 'aria-label': 'How many results', onchange: e => { shown = +e.target.value; search(); } }, [24, 48, 96].map(n => h('option', { value: String(n), selected: n === shown || null }, n + ' results')));
+  // 7.1.0 (owner): like the Spectrum - search everyone's photos (the start), or only one person's / one folder's. The colours of every photo are learned once; the choice only narrows who is compared.
+  const muses = museOrder().filter(m => !isSheet(m) && m.photos.length);
+  if (keptWho && !muses.some(m => m.name === keptWho)) keptWho = '';
+  const who = h('select.select', { 'aria-label': 'Whose photos', 'data-sk-who': '', title: 'Search everyone, or only one person (one folder)', onchange: e => { keptWho = e.target.value; search(); } },
+    h('option', { value: '' }, 'Everyone'), muses.map(m => h('option', { value: m.name, selected: m.name === keptWho || null }, display(m.name))));
+  const poolNow = () => { if (!keptWho) return A.pool(); const m = muses.find(x => x.name === keptWho); return m ? m.photos : A.pool(); };
   const strict = h('select', { 'aria-label': 'How close a photo must be', title: 'A photo is listed only when it matches the sketch at least this much', onchange: e => { minPct = +e.target.value; keptMin = minPct; search(); } },
     [[40, 'Wide - 40% or more'], [50, 'Normal - 50% or more'], [65, 'Strict - 65% or more']].map(([v, t]) => h('option', { value: String(v), selected: v === minPct || null }, t)));
 
   /* ---------- results ---------- */
   const bar = h('progress.sk-learn', { max: 1, value: 0 }), status = h('p.muted.small', 'Learning the colours of your photos…'), results = h('div.sk-results', { 'aria-live': 'polite' });
   const toBoard = h('button.btn.sm', { type: 'button', hidden: !featOn('boards'), onclick: async () => { const { addDialog } = await import('./boards.js'); if (ctx.list.length) await addDialog(ctx.list); } }, icon('basket'), 'Make a board from these');
-  root.append(h('header.g-head', h('div', h('div.kicker', 'Photo tools'), h('h1', 'Sketch search'), h('p.muted', 'Paint rough blocks of colour where you remember them. Velora finds photos that look like it - only the cells you paint count.'))),
+  root.append(h('header.g-head', h('div', h('div.kicker', 'Photo tools'), h('h1', 'Sketch search'), h('p.muted', 'Paint rough blocks of colour where you remember them. Velora finds photos that look like it - only the cells you paint count.')), who),
     h('section.card.sk-card', h('div.sk-left', board, h('p.small.muted#sk-help', 'Click or drag to paint. Right-click rubs out. Keys: arrows, Space, Delete.')),
       h('div.sk-side', h('div.sk-previewrow', h('div.sk-preview', prev), h('div.sk-tools', h('b.small', 'Searching for'), h('span.small.muted', 'This soft picture is what Velora looks for.'), h('div.row', undoBtn, redoBtn, clearBtn))),
         chips, sizes, h('b.small', 'Start from'), presets)),
@@ -106,7 +113,7 @@ export function page(root, _arg, ctx) {
        filled the page with photos that were 20-35 % alike (every photo shares some colour with every sketch). Now a photo must reach the
        chosen strength (Wide 40 / Normal 50 / Strict 65); when none does, the page says so and offers the next step. */
     const scored = [];
-    for (const p of A.pool()) { const m = A.known(p); if (m) scored.push([A.sketchFit(m.grid, want, mask), p]); }
+    for (const p of poolNow()) { const m = A.known(p); if (m) scored.push([A.sketchFit(m.grid, want, mask), p]); }
     scored.sort((a, b) => b[0] - a[0]);
     const learned = scored.length, real = scored.filter(x => x[0] >= minPct), top = real.slice(0, shown); ctx.list = top.map(x => x[1]); toBoard.disabled = !top.length;
     if (!learned) { results.append(h('p.muted', 'Still learning - the first matches appear in a moment.')); return; }
@@ -125,7 +132,7 @@ export function page(root, _arg, ctx) {
         h('span.sk-pct', { title: 'How closely the colours sit where you painted' }, pct + '%'),
         h('button.sk-like', { type: 'button', title: 'Sketch from this photo: use its colours as the new sketch', 'aria-label': 'Sketch from this photo', onclick: () => { const m = A.known(p); if (!m) return; load(Array.from({ length: 64 }, (_, k) => toHex(m.grid[k * 3], m.grid[k * 3 + 1], m.grid[k * 3 + 2]))); toast('The sketch now follows that photo. Rub out what does not matter and search again.'); } }, icon('sparkle'))));
     });
-    results.append(h('p.small.muted', 'Best matches first - ' + count(real.length) + (real.length === 1 ? ' photo matches' : ' photos match') + (real.length > top.length ? ' (showing ' + count(top.length) + ')' : '') + ' at ' + minPct + '% or more, out of ' + count(learned) + ' learned so far.'), grid);
+    results.append(h('p.small.muted', 'Best matches first - ' + count(real.length) + (real.length === 1 ? ' photo matches' : ' photos match') + (real.length > top.length ? ' (showing ' + count(top.length) + ')' : '') + ' at ' + minPct + '% or more, out of ' + count(learned) + ' learned so far' + (keptWho ? ' in ' + display(keptWho) : '') + '.'), grid);
   }
   function later() { clearTimeout(timer); timer = setTimeout(search, 160); }
 

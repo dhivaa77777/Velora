@@ -49,6 +49,8 @@ namespace SecureFolder
             d = new MuseDoor(g.Root, g.Info.Name, Path.GetTempPath(), paths => MuseAskSave(g, d, paths));
             d.ChoiceId = Http.FolderId(g.Root);
             d.Phone = phone;
+            d.OpenFolder = id => OnUi(() => { Guarded x = ById(id); return x != null && x.Authorized && !x.Missing && !x.Info.Missing ? x.Root : null; });   // 7.5.0: saving an Atelier video into another open folder
+            d.Note = (title, detail) => LogEvent(g.Root, title, detail);
             d.MarkActiveNow();                 // the idle clock starts now: a folder opened from a phone while the PC has been idle for hours
                                                 // must not be auto-locked at the next heartbeat (the PC's keyboard and mouse say "idle")
             try { d.StartMounted(srv.Port); }

@@ -41,6 +41,13 @@
 .setting .what { flex: 1; min-width: 0; }
 .setting .what b { display: block; font-weight: 600; }
 .setting .what span { color: var(--text-2); font-size: var(--t-sm); }
+.more { border: 0; background: none; padding: 2px 4px; font: inherit; font-size: var(--t-sm); font-weight: 600; color: var(--acc); cursor: pointer; }
+.more:hover { text-decoration: underline; }
+/* switches side by side where there is room */
+.sw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); column-gap: var(--s5); }
+.sw-grid > .setting { border-top: 0; border-bottom: 1px solid var(--line); }
+.safe-fold > summary { cursor: pointer; font-weight: 600; }
+.safe-fold[open] > summary { margin-bottom: var(--s3); }
 .danger-zone { border-color: color-mix(in srgb, var(--danger) 35%, transparent); }
 
 /* ---------- activity ---------- */
@@ -48,13 +55,14 @@
 .integrity.ok { color: var(--ok); }
 .integrity.bad { color: var(--danger); }
 .filters { display: flex; gap: var(--s3); flex-wrap: wrap; align-items: center; margin: var(--s4) 0; }
+.filters .seg { flex-wrap: wrap; } .filters .seg button { white-space: nowrap; padding: 0 var(--s3); }
 .day { margin-top: var(--s5); }
 .day h3 { font-size: var(--t-sm); color: var(--text-3); font-weight: 600; margin-bottom: var(--s2); }
 .event { display: grid; grid-template-columns: 76px 12px 1fr; gap: var(--s3); align-items: start; padding: var(--s3) var(--s2); border-radius: var(--r-md); cursor: pointer; }
 .event:hover { background: var(--surface-2); }
 .event time { color: var(--text-3); font-size: var(--t-sm); font-variant-numeric: tabular-nums; padding-top: 1px; }
 .event .dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 7px; background: var(--text-3); }
-.event .dot.security { background: var(--danger); } .event .dot.access { background: var(--lilac); } .event .dot.in { background: var(--sky); } .event .dot.out { background: var(--blush); } .event .dot.settings { background: var(--text-3); }
+.event .dot.security { background: var(--danger); } .event .dot.access { background: var(--lilac); } .event .dot.in { background: var(--sky); } .event .dot.out { background: var(--blush); } .event .dot.settings { background: var(--text-3); } .event .dot.beam { background: var(--lilac-deep); }
 .event pre { grid-column: 3; margin: var(--s2) 0 0; white-space: pre-wrap; font: var(--t-sm)/1.5 var(--font-mono); color: var(--text-2); background: var(--surface-2); padding: var(--s3); border-radius: var(--r-sm); }
 
 /* ---------- devices ---------- */
@@ -147,8 +155,14 @@
 html[data-glacier="on"] .set-nav { background: var(--gl-sheen), linear-gradient(160deg, var(--gl-fill), var(--gl-fill-b)); backdrop-filter: var(--gl-blur); -webkit-backdrop-filter: var(--gl-blur); border-color: var(--gl-edge); box-shadow: var(--shadow-1), var(--gl-hi); }
 html[data-neon="on"] .set-nav { border-color: var(--ne-edge); box-shadow: var(--shadow-1), var(--ne-glow); }
 html[data-neon="on"] .set-nav a[aria-current] { box-shadow: inset 0 0 0 1px var(--ne-edge), var(--ne-glow-s); }
-/* a narrow window: the topics become one row of chips above the settings (still in view while scrolling) */
-@media (max-width: 1080px) {
+/* 7.2.0 (owner): on the PC the menu stays on the LEFT at any window size - it only gets narrower. (It used to move to the top below 1080 px.) */
+@media (min-width: 761px) and (max-width: 1080px) {
+  .set-layout { grid-template-columns: 186px minmax(0, 1fr); gap: var(--s4); }
+  .set-nav a { grid-template-columns: 18px minmax(0, 1fr); gap: 10px; padding: 9px 10px; }
+  .set-nav a:has(.set-badge:not([hidden])) { grid-template-columns: 18px minmax(0, 1fr) auto; }
+}
+/* a window too small for two panes (the app's own bottom tabs show there): one row of chips above the settings */
+@media (max-width: 760px) {
   .set-layout { grid-template-columns: minmax(0, 1fr); gap: var(--s4); }
   .set-nav { top: 0; z-index: 2; grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; scrollbar-width: none; }
   .set-nav a { grid-template-columns: 18px auto; padding: 8px 12px; }
@@ -225,3 +239,28 @@ html[data-neon="on"] .set-ico { color: var(--ne-a); box-shadow: inset 0 0 0 1px 
 .set-nav a[aria-current="page"] { background: color-mix(in srgb, var(--acc) 16%, var(--surface-2)); color: var(--text); box-shadow: inset 3px 0 0 var(--acc); }
 .set-nav a[aria-current="page"] .ico { color: var(--acc); }
 .set-back { color: var(--acc); }
+
+/* 7.2.0: the Devices page - lines of "icon, text, button" that wrap instead of running into each other */
+.dv-gap { margin-top: var(--s4); }
+.dv-line, .dv-way { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding: var(--s3) 0; }
+.dv-line > .ico { flex: none; width: 24px; height: 24px; color: var(--text-2); }
+.dv-text { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.dv-ways { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: var(--s2) 0 var(--s3); }
+.dv-way + .dv-way { border-top: 1px solid var(--line); }
+.dv-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--text-3); }
+.dv-way.ok .dv-dot { background: var(--ok, #4fd6a0); }
+.dv-add { display: flex; flex-wrap: wrap; gap: var(--s3); align-items: center; margin-top: var(--s3); }
+/* 7.2.0: joining this PC's own hotspot */
+.dv-join { display: flex; flex-wrap: wrap; gap: var(--s4, 16px); align-items: flex-start; margin-bottom: var(--s3); }
+.dv-join .qr { padding: var(--s3); background: #fff; border-radius: var(--r-md); line-height: 0; }
+.dv-join .dv-text { flex: 1 1 240px; min-width: 0; }
+.dv-join p { margin: var(--s2) 0 var(--s3); }
+.dv-kinds { margin-top: var(--s4); padding-top: var(--s3); border-top: 1px solid var(--line); display: block; }
+.dv-kinds p { margin: 0 0 4px; }
+.dv-name { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dv-tag { font-size: var(--t-2xs); font-weight: 700; letter-spacing: .04em; text-transform: uppercase; border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; color: var(--text-2); }
+.dv-tag.on { color: var(--ok, #4fd6a0); border-color: currentColor; }
+.phone-block + .phone-block { border-top: 1px solid var(--line); }
+.dv-more { margin-top: var(--s5); }
+.dv-more > summary { cursor: pointer; padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface-1); }
+.dv-more[open] > summary { margin-bottom: var(--s2); }

@@ -117,12 +117,14 @@ namespace SecureFolder
             {
                 // only the Muse page itself may ask for a change: its own origin + a header other sites cannot send without asking first
                 if (!SameOrigin(r) || (Header(r, "X-Muse") != "1" && Header(r, "X-Velora") != "1") || !Authorized(r)) { Send(s, r, 403, "application/json", Encoding.UTF8.GetBytes("{\"error\":\"refused\"}"), false, null); return; }
-                Touch();
+                Touch(r.Remote);
                 if (PhoneAdmin(r, s, keep)) return;                      // the laptop's phone settings (MuseDoor.Phone.cs)
                 if (r.Path == "/api/save") { Save(s, r, keep); return; }
                 if (r.Path == "/api/favs") { Fav(s, r, keep); return; }
                 if (r.Path == "/api/marks") { Marks(s, r, keep); return; }
                 if (r.Path == "/api/add") { AddPhoto(s, r, keep); return; }
+                if (r.Path == "/api/atelier") { AtelierSave(s, r, keep); return; }                 // 7.2.0 (MuseDoor.Atelier.cs) - the laptop only
+                if (r.Path == "/api/atelier/faces") { AtelierFaces(s, r, keep); return; }         // 7.5.0 (the picture reader) - the laptop only
                 if (r.Path == "/api/people/columns" || r.Path == "/api/people/cells") { PeopleChange(s, r, keep); return; }   // 7.0.0 (People info; MuseDoor.People.cs) - the laptop only
                 if (r.Path == "/api/cast") { CastSend(s, r, keep); return; }                    // 6.2 (Cast to laptop; MuseDoor.Cast.cs)
                 Send(s, r, 404, "application/json", Encoding.UTF8.GetBytes("{\"error\":\"unknown\"}"), keep, null);
@@ -149,7 +151,7 @@ namespace SecureFolder
                 else Send(s, r, 401, "text/html; charset=utf-8", Page("Muse is locked", "Open it from Velora: choose the folder, then Gallery."), keep, null);
                 return;
             }
-            Touch();
+            Touch(r.Remote);
             if (PhoneAdmin(r, s, keep)) return;
 
             if (r.Path == "/api/ping")

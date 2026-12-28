@@ -20,7 +20,7 @@ import { want } from '../core/images.js';
 import { reduced, tint } from './fx.js';
 import * as Gpu from '../core/gpu.js';
 import { watchFrames } from '../core/resources.js';
-import { lookPicker, lookNow } from './terralook.js';
+import { lookPicker, lookNow, namesOn } from './terralook.js';
 import { SIZES, SIZE_IDS, LOOKS, CAM, build, rotation, turn, turnBack, rotateTo, near, rayHit, hitTile } from '../lib/terramath.js';
 
 const GRID = 6;                                         // each photo is a patch of 6 x 6 squares, so it really bends with the ball
@@ -308,7 +308,7 @@ export function page(root, arg, ctx) {
     if (!n) { empty.hidden = false; return; }
     empty.hidden = true;
     start(forced === 'css' ? 'css' : 'gl');
-    if (!person) for (const p of g.patches) {
+    if (!person && namesOn()) for (const p of g.patches) {
       const el = h('a.tr-name', { href: '#/gallery/muse/' + ref(g.people[p.who].m.name), tabindex: '-1' }, display(g.people[p.who].m.name), h('small', String(p.n)));
       names.append(el); labels.push({ el, c: p.c });
     }
@@ -366,7 +366,7 @@ export function page(root, arg, ctx) {
   drawPill();
   const head = h('div.bar-tools.tr-bar',
     h('h1', person ? display(person.name) : 'Terra'),
-    h('p.muted.small', 'Drag to turn · scroll or pinch to zoom · click a photo' + (person ? '' : ' or a name')),
+    h('p.muted.small', 'Drag to turn · scroll or pinch to zoom · click a photo' + (person || !namesOn() ? '' : ' or a name')),
     h('span.spacer'),
     person ? h('a.btn.sm.ghost', { href: '#/gallery/muse/' + ref(person.name) }, icon('gallery'), 'Her photos') : goto,
     looks, pill,

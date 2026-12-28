@@ -8,7 +8,7 @@
 import { h, icon } from '../../core/dom.js';
 import { toast } from '../../core/ui.js';
 import { show, confirm } from '../../core/dialogs.js';
-import { row } from './shared.js';
+import { row, brief } from './shared.js';
 import * as P from '../../gallery/people.js';
 import { TYPES, typeName, parseTSV, normalise, showDash, planBlock, planSheet, finishSheet, toTSV } from '../../lib/peoplemath.js';
 
@@ -267,7 +267,7 @@ function card() {
       statusLine,
       people.length ? h('div.pi-wrap', { tabindex: '0', 'aria-label': 'People info table' }, grid)
         : h('p.muted', { style: { padding: '14px' } }, 'The gallery shows nobody from this folder yet.'),
-      h('p.small.muted.pi-note', nPeople(people.length) + ' listed - the people the gallery shows from this folder. Left out a folder or subfolder in Settings → Gallery folders? Its rows disappear here and on the pages while it is left out; what you wrote is kept and comes back when you tick it again. Untick a row’s On box to give it no details card.'));
+      h('p.small.muted.pi-note', brief(nPeople(people.length) + ' listed - the people the gallery shows from this folder. Left out a folder or subfolder in Settings → Gallery folders? Its rows disappear here and on the pages while it is left out; what you wrote is kept and comes back when you tick it again. Untick a row’s On box to give it no details card.')));
   };
 
   box.replaceChildren(row('People info', 'Reading the people of the open folder…', h('span.muted', '…'), 'people'));

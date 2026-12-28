@@ -3,6 +3,7 @@
    card for 3 to 5 seconds while the game keeps flying. A missed shot costs nothing. It never ends: "Finish" shows what you found.
    Everything is drawn here, on one canvas, from the library already on screen - nothing is sent anywhere and no photo is changed. The photos in the
    targets are never the Contact Sheet ones (live.js pool). The flying itself (launch / advance / hit / deal / fitBox) is plain maths, exported so tests can use it. */
+import { onPhone } from '../core/env.js';
 import { h, icon } from '../core/dom.js';
 import { onLeave } from '../core/router.js';
 import { isFav, display, tierFor } from './lib.js';
@@ -195,7 +196,7 @@ const store = { get: (k, d) => { try { const v = localStorage.getItem(KEY + k); 
 export function page(root, _arg, ctx) {
   const all = pool();
   if (all.length < 6) { root.append(h('div.card.empty', h('h2', 'Not enough photos yet'), h('p', 'Photo Shoot needs at least a handful of photos in the open folder.'))); ctx.list = []; return; }
-  const phone = location.protocol === 'https:', fine = matchMedia('(pointer: fine)').matches;
+  const phone = onPhone(), fine = matchMedia('(pointer: fine)').matches;
   let level = LEVELS[store.get('level', 'normal')] ? store.get('level', 'normal') : 'normal';
   let secs = Math.max(3, Math.min(5, +store.get('secs', 4) || 4)), src = store.get('src', 'all');
   const sound = makeSound(); sound.on = store.get('sound', '1') !== '0';

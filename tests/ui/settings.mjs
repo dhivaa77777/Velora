@@ -7,15 +7,15 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     for (let i = 0; i < 30 && !await b.eval(`!!document.querySelector('.set-nav')`); i++) await sleep(200);
     // 7.0.0: SIX groups (it was twelve topics, taller than the window); a group with several topics shows them as tabs
     const groups = await b.eval(`[...document.querySelectorAll('.set-nav a')].map(a => ({ id: a.dataset.topic, t: a.querySelector('b').textContent }))`);
-    ok(groups.map(x => x.t).join('|') === 'Appearance|Gallery|Music|Phone & network|Security|About', 'the six groups, in order: ' + groups.map(x => x.t).join('|'));
+    ok(groups.map(x => x.t).join('|') === 'Appearance|Gallery|Music|Phone & network|Agents|Security|About', 'the seven groups, in order: ' + groups.map(x => x.t).join('|'));
     const first = await b.eval(`({ h1: document.querySelector('main h1').textContent, n: document.querySelectorAll('.set-pane .set-topic').length, cur: document.querySelector('.set-nav a[aria-current]')?.dataset.topic,
       sticky: getComputedStyle(document.querySelector('.set-nav')).position, wide: document.documentElement.scrollWidth <= innerWidth + 1,
       fits: (() => { const n = document.querySelector('.set-nav'); return n.scrollHeight <= n.clientHeight + 1; })(), tabs: [...document.querySelectorAll('.set-tabs a')].map(a => a.childNodes[0].textContent) })`);
     ok(first.h1 === 'Appearance' && first.n === 1 && first.cur === 'appearance' && first.tabs.join('|') === 'Look|This window', 'Settings opens on its first group, one topic alone: ' + JSON.stringify(first));
     ok(first.sticky === 'sticky' && first.wide, 'the list stays in view, nothing wider than the window');
-    ok(first.fits, 'all six groups fit in the list without scrolling it');
+    ok(first.fits, 'all seven groups fit in the list without scrolling it');
     const rows = [], sw = [];
-    const tabsOf = { appearance: ['look', 'device'], gallery: ['gallery', 'folders', 'people'], music: ['music', 'songs'], connect: ['network', 'beam'], security: ['security'], about: ['about', 'policy'] };
+    const tabsOf = { appearance: ['look', 'device'], gallery: ['gallery', 'folders', 'people'], music: ['music', 'songs'], connect: ['network', 'beam'], agents: ['agents'], security: ['security'], about: ['about', 'policy'] };
     for (const g of groups) {
       await b.eval(`document.querySelector('.set-nav a[data-topic="${g.id}"]').click()`); await sleep(800);
       for (const id of tabsOf[g.id]) {
@@ -98,13 +98,34 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     ok(errs.length === 0, 'console errors: ' + errs.join(' | '));
   });
 
+  // the owner's own add-ons have their own tests (tests/local, never published): run when they are here
+  { const extra = await import('../local/map-ui.mjs').catch(e => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return null; }); if (extra) await extra.mapUiTests(b, test, ok, BASE, errorsExceptPhone); }
+
+  await test('7.1.1 Settings > Network: a way that needs the home door offers to switch it on, and a closed-both-ways setting says so', async () => {
+    const api = () => b.eval(`fetch('/api/v1/phone/network', { headers: { 'X-Velora': '1' } }).then(r => r.json())`);
+    const send = (path, p) => b.eval(`import('/app/js/core/api.js').then(a => a.post('/api/v1/phone/network/${path}', ${JSON.stringify(p)}))`);
+    const open = async () => { await b.eval(`location.hash = '#/devices'`); await sleep(300); await b.eval(`location.hash = '#/settings/network'`); for (let i = 0; i < 40 && !await b.eval(`!!document.querySelector('[data-way-mode]')`); i++) await sleep(200); await sleep(300); };
+    const answer = async yes => { for (let i = 0; i < 20 && !await b.eval(`!!document.querySelector('.dialog')`); i++) await sleep(150); const t = await b.eval(`document.querySelector('.dialog').textContent`); await b.eval(`[...document.querySelectorAll('.dialog .btn')].find(x => ${yes ? "/Turn it on/.test(x.textContent)" : "/Cancel/.test(x.textContent)"}).click()`); await sleep(1200); return t; };
+    await send('door', { on: '0' }); await send('mode', { m: 'Automatic' }); await open();
+    await b.eval(`document.querySelector('[data-way-mode="HomeOnly"]').click()`);
+    ok(/needs the Home Wi-Fi way/.test(await answer(false)), 'choosing Home only with the home way off asks first');
+    let s = await api(); ok(s.mode === 'Automatic' && !s.door, 'Cancel changes nothing: ' + s.mode + ' ' + s.door);
+    await b.eval(`document.querySelector('[data-way-mode="HomeOnly"]').click()`); await answer(true);
+    s = await api(); ok(s.mode === 'HomeOnly' && s.door, 'accepting turns the home way on and chooses Home only: ' + s.mode + ' ' + s.door);
+    await send('door', { on: '0' }); await open();
+    ok(await b.eval(`/No phone can connect/.test((document.querySelector('[data-way-stuck]') || {}).textContent || '')`), '“Home only” with the home way off is said in words');
+    await b.eval(`document.querySelector('[data-way-fix]').click()`); await answer(true);
+    s = await api(); ok(s.mode === 'Automatic' && s.door, 'one button fixes it: ' + s.mode + ' ' + s.door);
+    await send('door', { on: '0' });
+  });
+
   await test('6.8.6 Settings > Network: the Wi-Fi rejector - block by word, Unblock (native window), the marked-only switch, nothing on the phone', async () => {
     const api = path => b.eval(`fetch('${path}', { headers: { 'X-Velora': '1' } }).then(r => r.json())`);
     await b.eval(`location.hash = '#/settings/network'`); await sleep(600);
     for (let i = 0; i < 40 && !await b.eval(`!!document.querySelector('[data-rejector-word]')`); i++) await sleep(200);
     ok(await b.eval(`document.querySelector('main h1').textContent === 'Phone & network' && !!document.getElementById('set-network') && !!document.querySelector('[data-rejector-only]')`), 'the Network topic is there with the rejector');
     ok(await b.eval(`document.querySelector('[data-rejector-only]').getAttribute('aria-checked') === 'false'`), 'Only my marked networks is OFF by default');
-    ok(await b.eval(`/Never use Velora/.test(document.querySelector('.nw-card').textContent)`), 'the plain rule is written on the page');
+    ok(await b.eval(`/Never use Velora/.test(document.querySelector('.nw-card:not(.hn-card)').textContent)`), 'the plain rule is written on the page');
     // block by a word: refused when too short, kept when fine
     await b.eval(`(() => { const i = document.querySelector('[data-rejector-word]'); i.value = 'ab'; document.querySelector('[data-rejector-add]').click(); })()`); await sleep(500);
     ok((await api('/api/v1/phone/rejector')).entries.length === 0, 'two letters are refused (nothing was added)');
@@ -230,8 +251,8 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     for (let i = 0; i < 60; i++) { net = await api('/api/v1/phone/network'); if (net.home && net.home.listening) break; await sleep(250); }
     ok(net.home && net.home.listening && /^127\./.test(net.home.address) && net.home.tls === 'TLS 1.3 only' && net.home.port !== 0, 'Home only: the home door is open on ONE address, TLS 1.3 only: ' + JSON.stringify(net.home));
     ok(net.ways.find(w => w.id === 'home').state === 'active' && net.ways.find(w => w.id === 'hotspot').state === 'resting', 'the home way is Active and the hotspot way Resting');
-    for (let i = 0; i < 40 && !await b.eval(`document.querySelector('[data-way="home"]').dataset.wayState === 'active'`); i++) await sleep(250);
-    ok(await b.eval(`document.querySelector('[data-way="home"]').dataset.wayState === 'active' && document.querySelector('[data-way="hotspot"]').dataset.wayState === 'resting' && /Resting/.test(document.querySelector('[data-way="hotspot"]').textContent)`), 'the page shows Active / Resting');
+    for (let i = 0; i < 40 && !await b.eval(`document.querySelector('[data-way="home"]')?.dataset.wayState === 'active'`); i++) await sleep(250);
+    ok(await b.eval(`document.querySelector('[data-way="home"]')?.dataset.wayState === 'active' && document.querySelector('[data-way="hotspot"]')?.dataset.wayState === 'resting' && /Resting/.test(document.querySelector('[data-way="hotspot"]')?.textContent)`), 'the page shows Active / Resting');
     ok(await b.eval(`document.querySelector('[data-home-test]').disabled === false`), 'the Wi-Fi test button is ready now');
     // the self-test starts only on the button; with no phone it just waits (and can be cancelled)
     ok((await api('/api/v1/phone/network')).selftest.state === 'idle', 'no test runs by itself');
@@ -265,7 +286,7 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     for (let i = 0; i < 40 && !await b.eval(`!!document.querySelector('[data-engine-slider]')`); i++) await sleep(200);
     ok(await b.eval(`!!document.querySelector('[data-engine-slider]') && document.querySelector('.wy-engine').textContent.includes('Phone hotspot') && document.querySelector('.wy-engine').textContent.includes('Home Wi-Fi')`), 'the slider is there: Phone hotspot on the left, Home Wi-Fi on the right');
     ok(await b.eval(`document.querySelector('[data-engine-slider]').value === '0' && document.querySelector('.wy-engine').dataset.engine === 'hotspot'`), 'Automatic with no home network: the slider shows the hotspot engine');
-    ok(await b.eval(`/Automatic is moving this slider/.test(document.querySelector('[data-engine-slider]').closest('.setting').textContent)`), 'it says Automatic is moving it');
+    ok(await b.eval(`/Automatic is moving this slider/.test(document.querySelector('[data-engine-slider]')?.closest('.setting').textContent)`), 'it says Automatic is moving it');
     // a manual move asks first; Cancel puts the slider back and changes nothing
     await slide(1); await sleep(400);
     ok(await b.eval(`!!document.querySelector('.dialog') && /Doing this changes/.test(document.querySelector('.dialog').textContent) && /Automatic to Home only/.test(document.querySelector('.dialog').textContent) && /Do you accept/.test(document.querySelector('.dialog').textContent)`), 'a dialog says what changes (Automatic to Home only) and asks if you accept');
@@ -277,8 +298,8 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     await b.eval(`document.querySelector('.dialog .btn.primary').click()`);
     for (let i = 0; i < 40 && (await api('/api/v1/phone/network')).mode !== 'HomeOnly'; i++) await sleep(200);
     ok((await api('/api/v1/phone/network')).mode === 'HomeOnly', 'accepted: the laptop keeps Home only');
-    for (let i = 0; i < 40 && !await b.eval(`/set this by hand/.test(document.querySelector('[data-engine-slider]').closest('.setting').textContent)`); i++) await sleep(200);
-    ok(await b.eval(`document.querySelector('[data-engine-slider]').value === '1' && /set this by hand/.test(document.querySelector('[data-engine-slider]').closest('.setting').textContent)`), 'the slider sits on Home Wi-Fi and says it was set by hand: ' + await b.eval(`(() => { const i = document.querySelector('[data-engine-slider]'); return i.value + ' / ' + i.closest('.setting').textContent; })()`));
+    for (let i = 0; i < 40 && !await b.eval(`/set this by hand/.test(document.querySelector('[data-engine-slider]')?.closest('.setting').textContent)`); i++) await sleep(200);
+    ok(await b.eval(`document.querySelector('[data-engine-slider]').value === '1' && /set this by hand/.test(document.querySelector('[data-engine-slider]')?.closest('.setting').textContent)`), 'the slider sits on Home Wi-Fi and says it was set by hand: ' + await b.eval(`(() => { const i = document.querySelector('[data-engine-slider]'); return i.value + ' / ' + i.closest('.setting').textContent; })()`));
     // back by hand to the hotspot engine: again a dialog (Home only to Hotspot only)
     await slide(0); await sleep(400);
     ok(await b.eval(`/Home only to Hotspot only/.test(document.querySelector('.dialog').textContent)`), 'moving back also asks (Home only to Hotspot only)');
@@ -287,8 +308,8 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     ok((await api('/api/v1/phone/network')).mode === 'HotspotOnly', 'accepted: Hotspot only');
     // the conductor takes over again: the slider follows by itself (no click on the slider)
     await post('/api/v1/phone/network/mode?m=Automatic');
-    for (let i = 0; i < 50 && !await b.eval(`/Automatic is moving this slider/.test(document.querySelector('[data-engine-slider]').closest('.setting').textContent)`); i++) await sleep(250);
-    ok(await b.eval(`/Automatic is moving this slider/.test(document.querySelector('[data-engine-slider]').closest('.setting').textContent) && document.querySelector('[data-engine-slider]').value === '0'`), 'Automatic again: the page notices by itself and the slider follows');
+    for (let i = 0; i < 50 && !await b.eval(`/Automatic is moving this slider/.test(document.querySelector('[data-engine-slider]')?.closest('.setting').textContent)`); i++) await sleep(250);
+    ok(await b.eval(`/Automatic is moving this slider/.test(document.querySelector('[data-engine-slider]')?.closest('.setting').textContent) && document.querySelector('[data-engine-slider]').value === '0'`), 'Automatic again: the page notices by itself and the slider follows');
     // Both: nothing to slide
     await post('/api/v1/phone/network/mode?m=Both');
     for (let i = 0; i < 50 && !await b.eval(`document.querySelector('[data-engine-slider]').disabled`); i++) await sleep(250);

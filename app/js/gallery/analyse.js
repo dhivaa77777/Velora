@@ -5,6 +5,7 @@
    The numbers live in memory only (a Map) and are forgotten when the folder locks or another one opens; nothing is written, nothing is sent.
    The small copy comes through the Image Hub like every other picture (lane 'later': it never slows the pages you are looking at).
    Contact Sheet photos are never measured. The maths is plain functions (exported, tested in tests/ui/tools.mjs) so a phone page can use it later. */
+import { onPhone } from '../core/env.js';
 import { want } from '../core/images.js';
 import { on } from '../core/lifecycle.js';
 import { isSheet, S } from './lib.js';
@@ -133,7 +134,6 @@ export const pool = () => S.muses.filter(m => !isSheet(m)).flatMap(m => m.photos
 
 /* 6.1 (phone): over the hotspot every small copy is a download, so a phone learns the first PHONE_MAX photos only (the laptop learns all of them) */
 export const PHONE_MAX = 800;
-const onPhone = () => typeof location !== 'undefined' && location.protocol === 'https:';
 /** The photos to learn: all of them on the laptop; on a phone the first PHONE_MAX. */
 export const work = () => { const a = pool(); return onPhone() && a.length > PHONE_MAX ? a.slice(0, PHONE_MAX) : a; };
 /** True when a phone is leaving some photos out (the page says so). */

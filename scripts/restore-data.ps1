@@ -9,9 +9,11 @@
 param([string]$From, [switch]$List, [string]$DryRun)
 $ErrorActionPreference = 'Stop'
 $dry = [bool]$DryRun
-$pd = if ($dry) { Join-Path $DryRun 'ProgramData' } else { $env:ProgramData }
+$places = Join-Path $PSScriptRoot 'places.ps1'; if (Test-Path $places) { . $places }      # 7.3.0: Windows' own folders, asked in several ways
+$asks = [bool](Get-Command Get-VeloraProgramData -ErrorAction SilentlyContinue)
+$pd = if ($dry) { Join-Path $DryRun 'ProgramData' } elseif ($asks) { Get-VeloraProgramData } else { $env:ProgramData }
 $roots = if ($dry) { @{ 'programdata' = (Join-Path $pd 'SecureFolder'); 'local-secure' = (Join-Path $DryRun 'local\SecureFolder'); 'local-velora' = (Join-Path $DryRun 'local\Velora') } }
-         else { @{ 'programdata' = (Join-Path $env:ProgramData 'SecureFolder'); 'local-secure' = (Join-Path $env:LOCALAPPDATA 'SecureFolder'); 'local-velora' = (Join-Path $env:LOCALAPPDATA 'Velora') } }
+         else { @{ 'programdata' = (Join-Path $pd 'SecureFolder'); 'local-secure' = (Join-Path $env:LOCALAPPDATA 'SecureFolder'); 'local-velora' = (Join-Path $env:LOCALAPPDATA 'Velora') } }
 if (-not $dry -and -not $List) {
     $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     if (-not $isAdmin) {

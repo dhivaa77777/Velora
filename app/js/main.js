@@ -11,6 +11,7 @@ import { applyRail, railButton, fullButton, startKeys } from './core/keys.js';
 import { migrate } from './core/prefs.js';
 import './core/tasks.js';                                              // 5.0: stops owned work on lock / session end
 import { platform, deviceName } from './core/platform.js';
+import { inApp } from './core/env.js';                                  // 7.2.0: the Velora Android app shows these pages too
 // 6.7: ONE phone engine, one adapter per kind of phone (core/platform.js). The adapter's classes go on <html>: css/ios.css hangs its few
 // rules on "ios", so Android and the PC are never touched
 document.documentElement.classList.add(...platform().classes);
@@ -36,7 +37,7 @@ try {
 }
 const root = document.getElementById('app');
 
-const NAV = [['home', 'Home', '#/home'], ['gallery', 'Gallery', '#/gallery'], ['vault', 'Vault', '#/vault'], ['beam', 'Beam', '#/beam'], ['activity', 'Activity', '#/activity'], ['devices', 'Devices', '#/devices'], ['settings', 'Settings', '#/settings']];
+const NAV = [['home', 'Home', '#/home'], ['gallery', 'Gallery', '#/gallery'], ['atelier', 'Atelier', '#/atelier'], ['vault', 'Vault', '#/vault'], ['beam', 'Beam', '#/beam'], ['activity', 'Activity', '#/activity'], ['devices', 'Devices', '#/devices'], ['settings', 'Settings', '#/settings']];
 const NAVBY = Object.fromEntries(NAV.map(n => [n[0], n]));
 
 async function boot() {
@@ -56,17 +57,21 @@ async function boot() {
   const pairCode = /^#pair=([\w-]+)(?:&n=([^&]*))?$/.exec(location.hash);
   if (isPhone() && pairCode) return pair(pairCode[1], pairCode[2] ? safeDecode(pairCode[2]) : '');
   if (!hi.session) return door();
+  // 7.1.1: this PC's own add-ons (app/local, not part of the published app). The laptop says whether it has any; a copy without them asks for nothing.
+  if (!isPhone() && hi.local) await import('../local/local.js').then(m => m.start()).catch(e => console.warn('add-ons: ' + e.message));
   shell();
 }
 
 function shell() {
   const main = h('main.main#main', { tabindex: '-1' });
+  // 7.2.0: Atelier sits below Gallery only on a PC the laptop says has a graphics card of its own for it (never on a phone)
+  const atelier = !isPhone() && !!(state.hello && state.hello.atelier), has = key => key !== 'atelier' || atelier;
   const navLink = ([key, label, href], cls) => h('a' + (cls || ''), { href, 'data-section': key }, icon(key), h('span', label));
   root.replaceChildren(h('div.shell',
     h('a.sr', { href: '#main', onclick: e => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
     h('aside.rail', { 'aria-label': 'Velora' },
       h('div.rail-top', h('a.brand', { href: '#/home' }, mark('open', 'mark'), h('b', 'Velora')), railButton()),
-      h('nav.nav', { 'aria-label': 'Sections' }, NAV.map(n => navLink(n))),
+      h('nav.nav', { 'aria-label': 'Sections' }, NAV.filter(n => has(n[0])).map(n => navLink(n))),
       h('div.foot', isPhone() ? null : railHealth(),
         h('div.row', { style: { gap: '6px' } }, h('button.btn.sm', { type: 'button', onclick: lockAll, style: { flex: 1 } }, icon('lock'), 'Lock all'), fullButton())),
       h('p.keys-hint', 'Press ? for keys')),
@@ -81,11 +86,13 @@ function shell() {
     // (5.0: Settings added between them - Gallery and Lock keep their places at the edges, under the thumbs)
     isPhone() ? h('nav.tabbar.phone-tabs', { 'aria-label': 'Sections' }, navLink(NAVBY.gallery), navLink(NAVBY.beam), navLink(NAVBY.settings),
       h('button.tab-lock', { type: 'button', onclick: lockOpen }, icon('lock'), h('span', 'Lock')))
-      : h('nav.tabbar', { 'aria-label': 'Sections' }, ['home', 'gallery', 'vault', 'beam', 'devices'].map(k => navLink(NAVBY[k])))));
+      : h('nav.tabbar', { 'aria-label': 'Sections' }, ['home', 'gallery', 'atelier', 'vault', 'beam', 'devices'].filter(has).map(k => navLink(NAVBY[k])))));
   // 6.3 (Beam): the "file transfer running" bar (with Pause transfer) under the top bar of every page, and the Beam tab only while Beam is on
   import('./core/beam-banner.js').then(m => m.mount(main.parentNode, main)).catch(() => { /* the app works without it */ });
   start(main);
   live();
+  if (inApp()) import('./core/appfloat.js').then(m => m.start()).catch(() => { /* the app works without it */ });
+  if (inApp()) import('./core/appupdate.js').then(m => m.offerUpdate(main.parentNode)).catch(() => { /* the app works without it */ });
   if (isPhone()) import('./core/phone-assist.js').then(m => m.start()).catch(() => { /* the app works without it */ });
   if (isPhone()) import('./core/places.js').then(m => m.remember()).catch(() => { /* the places are only a help for the "Not connected" screen */ });
   // 5.1: the laptop's window - draw with the graphics chip when the installer and this window both find a usable one
@@ -143,6 +150,7 @@ function door() {
     // 6.7: a phone kind whose Home Screen icon has its own memory (an iPhone) says so here; the words come from its adapter (null on Android)
     phone && platform().iconNote && (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches)
       ? h('p.small.muted', { style: { maxWidth: '340px', margin: '0 auto' } }, platform().iconNote) : null,
+    phone && inApp() ? scanAgain() : null,
     phone ? null : btn)));
   if (!phone) btn.focus();
 
@@ -160,7 +168,7 @@ function safeDecode(s) { try { return decodeURIComponent(s); } catch { return ''
 async function pair(code, nameHint) {
   let info;
   try { info = await get('/api/pair/info?c=' + encodeURIComponent(code)); }
-  catch (e) { return message('Pairing code expired', e.message || 'Make a new code on the laptop: Velora → Devices → Add a phone.'); }
+  catch (e) { return message('Pairing code expired', e.message || 'Make a new code on the laptop: Velora → Devices → Add a phone.', inApp() ? scanAgain() : null); }
   // a phone coming back from the laptop's Reconnect code brings the name it had, so the laptop recognises it and replaces the old entry
   const name = h('input', { type: 'text', value: (nameHint || guessName()).slice(0, 60), maxlength: '60', 'aria-label': 'Name for this phone' });
   // Chrome on Android hides the phone model from the page ("K"): ask for it (works on https), unless a name was given or typed
@@ -177,7 +185,11 @@ async function pair(code, nameHint) {
     mark('locked', 'emblem'), h('h1', 'Pair'),
     h('p', 'Check that the laptop shows the same number:'), h('div.number', { style: { font: '300 2.6rem var(--font-display)', letterSpacing: '.3em', margin: '8px 0 20px' } }, info.number),
     named, field, btn,
-    h('p.small.muted', { style: { marginTop: '18px', maxWidth: '340px', marginInline: 'auto' } }, 'After pairing, Velora shows two one-time steps: trust its certificate (no more warnings) and install it as an app - then it opens from its own icon, straight in.'))));
+    // 7.2.0: an Android phone can use the Velora app instead: it finds the laptop by itself and needs no certificate in the phone's settings
+    platform().id === 'android' && !inApp() ? h('p.small', { 'data-get-app': '', style: { marginTop: '18px', maxWidth: '340px', marginInline: 'auto' } },
+      h('a.btn.sm', { href: '/velora.apk', download: 'Velora.apk' }, icon('download'), 'Get the Velora app'),
+      h('br'), 'Install it, open it and scan this same code from inside the app.') : null,
+    inApp() ? null : h('p.small.muted', { style: { marginTop: '18px', maxWidth: '340px', marginInline: 'auto' } }, 'After pairing, Velora shows two one-time steps: trust its certificate (no more warnings) and install it as an app - then it opens from its own icon, straight in.'))));
 
   async function claim() {
     btn.disabled = true; btn.textContent = 'Answer on the laptop…';
@@ -213,6 +225,9 @@ function guessName() {
   return deviceName();                                                  // the model on Android, "iPhone" / "iPad" on iOS, else "Phone" (core/platform.js)
 }
 
+// 7.2.0: in the Android app a phone that is not (or no longer) paired needs a way back to the app's own camera screen
+function scanAgain() { return h('p', { style: { marginTop: '18px' } }, h('a.btn.primary', { href: '/_velora/start?scan', 'data-scan-again': '' }, 'Scan the laptop’s code')); }
+
 function message(title, text, extra) {
   root.replaceChildren(h('main.enter', h('div', mark('locked', 'emblem'), h('h1', { style: { fontSize: '2rem', letterSpacing: '.12em' } }, title), h('p', text), extra || null)));
 }
@@ -221,6 +236,7 @@ let retry = 0, misses = 0, visWait = null;
 /** 6.8.12: the phone is not connected: the Connect screen (views/connect.js) and slow, polite tries - 5 s, then 15 s, then every 60 s, never while the screen is off. */
 function offline() {
   clearTimeout(retry);
+  if (inApp()) { location.replace('/_velora/start'); return; }        // 7.2.0: the Android app finds the laptop again itself
   if (isPhone()) {
     const delay = [5, 15, 60][Math.min(misses, 2)]; misses++;
     connectScreen(delay);
@@ -254,7 +270,7 @@ async function connectScreen(delay) {
   }
 }
 
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost'))
+if ('serviceWorker' in navigator && !inApp() && (location.protocol === 'https:' || location.hostname === '127.0.0.1' || location.hostname === 'localhost'))
   navigator.serviceWorker.register('/sw.js').catch(() => { /* the app works without it */ });
 
 boot();

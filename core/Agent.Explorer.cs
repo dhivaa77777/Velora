@@ -136,6 +136,7 @@ namespace SecureFolder
         private void TryLock(Guarded g)
         {
             if (g.Missing) return;
+            StopArrivals(g);                                   // 7.1.1: write down what arrived while the files are still there
             CloseBrowser(g);                                   // a locked folder cannot stay open in the browser
             g.BrowseWanted = false;
             if (museFolder == g) CloseMuse("The folder was locked (left, Lock now, auto-lock, Win+L, sleep or the panic key).");   // ...nor in Muse

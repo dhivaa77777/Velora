@@ -5,6 +5,8 @@ import { h } from '../core/dom.js';
 import { prefs, setPref } from '../core/ui.js';
 import { LOOKS, LOOK_IDS } from '../lib/terramath.js';
 
+/** 7.1.0 (owner): the globe shows photos alone; the names that used to sit on top of them are a switch (Settings > Gallery > Terra globe), off by default. */
+export const namesOn = () => prefs().terra_names === 'on';
 export const lookNow = () => { const v = prefs().terra_look; return LOOKS[v] ? v : LOOK_IDS[0]; };
 
 /** A row of round swatches, one for each look (a radio group). onPick(id) is told after the choice is saved. */

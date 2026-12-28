@@ -202,6 +202,13 @@ export async function v6Tests(b, test, ok, BASE) {
     ok(n > 0, 'photos were found: ' + n);
     ok(await b.eval(`[...document.querySelectorAll('.sk-pct')].every(x => /^[0-9]+%$/.test(x.textContent))`), 'every result shows a match strength');
     ok(await b.eval(`document.querySelectorAll('.sk-cell.on').length`) === 48, 'the sketch has 48 painted cells');
+    // 7.1.0 (owner): like the Spectrum - Everyone is the start; the picker narrows the search to one person (one folder)
+    ok(await b.eval(`document.querySelector('[data-sk-who]').value === '' && document.querySelector('[data-sk-who]').options[0].textContent === 'Everyone' && document.querySelector('[data-sk-who]').options.length > 2`), 'a "Whose photos" picker starts on Everyone and lists the people');
+    await b.eval(`(() => { const s = document.querySelector('[data-sk-who]'); s.value = 'Karina'; s.dispatchEvent(new Event('change')); })()`); await sleep(700);
+    const one = await b.eval(`({ n: document.querySelectorAll('.sk-hit').length, line: [...document.querySelectorAll('.sk-results p.small')].map(x => x.textContent).join(' ') })`);
+    ok(one.n > 0 && one.n <= n && /in Karina/.test(one.line), 'choosing a person searches only her photos: ' + JSON.stringify(one));
+    await b.eval(`(() => { const s = document.querySelector('[data-sk-who]'); s.value = ''; s.dispatchEvent(new Event('change')); })()`); await sleep(600);
+    ok(await b.eval(`document.querySelectorAll('.sk-hit').length`) >= one.n, 'back on Everyone the whole folder is searched again');
     await b.eval(`[...document.querySelectorAll('.sk-tools button')].find(x => x.textContent.includes('Clear')).click()`); await sleep(500);
     ok(await b.eval(`document.querySelectorAll('.sk-cell.on').length`) === 0 && await b.eval(`!!document.querySelector('.sk-empty')`), 'Clear empties the board');
     await b.eval(`[...document.querySelectorAll('.sk-tools button')].find(x => x.textContent.includes('Undo')).click()`); await sleep(500);
