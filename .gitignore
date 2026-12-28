@@ -5,6 +5,8 @@ HANDOFF.md
 docs/*
 !docs/PRIVACY.md
 !docs/DEV.md
+!docs/VELORA-POLICY.md
+!docs/INTERNET-AUDIT.md
 
 # this PC's private settings (blocked network names) - copied by install.ps1 / update.ps1 when present
 private/

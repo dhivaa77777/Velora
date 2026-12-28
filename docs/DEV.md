@@ -21,3 +21,4 @@ Nothing here installs or changes the installed SecureFolder, and nothing ever to
 * `core\` is compiled in memory by the built-in C# 5 compiler (Smart App Control blocks unsigned exe/dll files).
 * `lib\webview2\` holds Microsoft-signed WebView2 files (from the WebView2 SDK shipped with Visual Studio).
 * `legacy\muse-app\` (the old Muse page, kept for the gallery rebuild) was moved to the Recycle Bin on 5 Dec 2026 (5.0.3 review clean-up): nothing used it.
+* Anything deleted while building goes to the Recycle Bin, after asking (policy T3).

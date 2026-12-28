@@ -39,7 +39,7 @@ Velora locks chosen folders on your Windows PC and shows their photos as a priva
 2. Open the unzipped folder and double-click **`Install Velora.cmd`**.
    * If Windows says the file came from the internet, choose **Run** (or **More info → Run anyway**).
    * When Windows asks "Do you want to allow this app to make changes?", choose **Yes**.
-3. A window shows each step ("Step 1 of 5", and so on). When it says **"Velora is installed."**, press **Enter** to close it. Velora opens by itself.
+3. A window shows each step ("Step 1 of 5", and so on). When it says **"Velora is installed."**, press **Enter** to close it. Velora starts by the clock and asks whether to set a master password (**Not now** is fine), then lets you protect your first folder. To open the Velora window, choose **Velora** in the Start menu.
    * Unpack the ZIP first. Double-clicked inside the ZIP, the file only tells you to do that.
    * If Velora is already on the PC, the same file updates it and keeps your folders and phones.
 

@@ -56,7 +56,7 @@ Velora is a free, open-source app for **Windows 10 and 11**. Everything stays on
 ## Install in 3 steps
 1. Choose **Code → Download ZIP** on this page and unzip it (right-click → **Extract All**).
 2. Double-click **`Install Velora.cmd`**. When Windows asks for administrator approval, choose **Yes**.
-3. Velora opens and **offers once to set a master password** (choose one, or **Not now**). From now on it is in the Start menu as **Velora** and starts when you sign in.
+3. Velora starts and **offers once to set a master password** (choose one, or **Not now**), then lets you protect your first folder. Open its window any time with **Velora** in the Start menu; it starts when you sign in.
 
 Then read **[HOW-TO-USE.md](HOW-TO-USE.md)** to protect your first folder.
 

@@ -1,7 +1,7 @@
 # Velora and your iPhone
 
 > **Status (Velora 6.7): built from Apple's own documentation, not yet tested on a real iPhone.**
-> Everything here follows how iOS is documented to work, and the parts that Velora controls are tested on a PC. The parts that only a real iPhone can show (the trust switch, Safari's downloads) are listed in [the test checklist](#the-test-checklist-for-a-friend-with-an-iphone) below. If something differs on your iPhone, please say so: it is a bug in this guide, not in you.
+> Everything here follows how iOS is documented to work, and the parts that Velora controls are tested on a PC. The parts that only a real iPhone can show (the trust switch, Safari's downloads) are listed in [the test checklist](#6-the-test-checklist-for-a-friend-with-an-iphone) below. If something differs on your iPhone, please say so: it is a bug in this guide, not in you.
 
 Velora itself runs **only on Windows** (10 or 11, 64-bit). The iPhone is the *phone side*: it opens Velora's pages in **Safari** over your hotspot, exactly like an Android phone opens them in Chrome. Nothing is installed on the iPhone, there is no App Store app, and nothing leaves your PC except straight to your own paired phone.
 
