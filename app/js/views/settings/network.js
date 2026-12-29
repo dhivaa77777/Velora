@@ -217,7 +217,8 @@ function waysCard() {
   }, 3000);
   const load = async () => {
     clearTimeout(timer);
-    let s;
+    let s, p = null;
+    try { p = await get('/api/v1/phone'); } catch { /* the hotspot's row is then left out */ }
     try { s = await get('/api/v1/phone/network'); } catch { box.replaceChildren(row('Ways to connect', 'Velora could not read this just now.', h('span.muted', ''))); return; }
     if (!box.isConnected && box.dataset.drawn) return;
     box.dataset.drawn = '1';
@@ -239,6 +240,14 @@ function waysCard() {
       if (!s.door && !await confirm({ title: 'Turn on the home Wi-Fi way?', text: 'Velora will open ONE encrypted door (TLS 1.3 only) on your home Wi-Fi, but only while this PC is on a network you marked as your home, and only for phones you paired. Everyone else gets no answer at all. Windows Firewall gets one rule for it (made by Velora’s helper, only while the door is open). You can turn it off here at any time.', ok: 'Turn it on' })) return;
       run('door', { on: s.door ? '0' : '1' }, s.door ? 'The home Wi-Fi way is off. Nothing listens on your home Wi-Fi.' : 'The home Wi-Fi way is on.');
     } });
+
+    // 7.6.2 (owner): the PC's own hotspot, switched on and off here too (Devices shows the codes to join it)
+    const lap = p && p.laptop && p.laptop.capable ? p.laptop : null;
+    const lapSwitch = lap ? h('button.toggle', { type: 'button', role: 'switch', 'aria-checked': String(!!lap.on), 'aria-label': 'Laptop hotspot', 'data-set-laptop-hotspot': '', disabled: !p.enabled && !lap.on, onclick: async e => {
+      e.currentTarget.disabled = true;                               // Windows takes some seconds to start it
+      try { await post('/api/v1/phone/laptop', { on: lap.on ? '0' : '1' }); toast(lap.on ? 'This PC’s hotspot is off.' : 'This PC’s hotspot is on.'); } catch (x) { toast(x.message, true); }
+      again();
+    } }) : null;
 
     const ways = (s.ways || []).map(w => h('div.wy-way', { 'data-way': w.id, 'data-way-state': w.state },
       h('div.hn-top', h('span.nw-name', h('b', w.label), h('span.muted', ' · ' + (w.present ? 'its network is here' : 'its network is not here') + (w.busy ? ' · a transfer is moving' : ''))), h('span.nw-tag' + (w.state === 'active' ? '.ok' : ''), STATE_WORD[w.state] || w.state)),
@@ -286,6 +295,9 @@ function waysCard() {
       row('Home Wi-Fi way', s.door
         ? 'On. It opens only on a network you marked as your home (below) and only for paired phones, encrypted (TLS 1.3).'
         : 'Off (the default). Nothing listens on your home Wi-Fi, whatever the home network below says. Phones keep using your phone’s hotspot as before.', door, 'homedoor'),
+      ...(lap ? [row('Laptop hotspot', !lap.on
+        ? (p.enabled ? 'Off. For routers that keep the phone and this PC apart: this PC stays on its Wi-Fi and makes a small one of its own for the phone, with no internet in it.' : 'Phones are switched off (Devices).')
+        : lap.why || 'On. Your phone joins the Wi-Fi “' + lap.name + '”. The codes to join it are in Devices.', lapSwitch, 'laptophotspot')] : []),
       advanced,
       row('Test the home Wi-Fi', open ? 'Checks that a paired phone reaches this laptop through your router, and how fast. No internet is used. If it fails it says why.' : 'Available while the home door is open: ' + ((s.home && s.home.why) || 'turn the home Wi-Fi way on and be on your marked home network.'), testControl, 'hometest'),
       ...(testBody ? [testBody] : []));                      // 7.0.0: no result yet = nothing (a bare null was drawn as the word "null")

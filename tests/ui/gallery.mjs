@@ -22,6 +22,26 @@ export async function galleryTests(b, test, ok, BASE, errorsExceptPhone) {
     ok(errs.length === 0, 'console errors: ' + errs.join(' | '));
   });
 
+  // 7.6.2 (owner): scrolling a person's page "flickered and reloaded" - every new batch of 40 moved photos already on screen
+  await test('A person page: photos already shown stay where they are when more are added (7.6.2)', async () => {
+    await b.eval(`location.hash = '#/gallery'`); await sleep(900);
+    const r = await b.eval(`(async () => {
+      const { columns } = await import('/app/js/gallery/columns.js');
+      const box = columns(Object.assign(document.createElement('section'), { className: 'masonry' }));
+      document.querySelector('main').append(box);
+      const add = n => { for (let i = 0; i < n; i++) { const t = document.createElement('button'); t.type = 'button'; t.className = 'gm'; t.style.aspectRatio = ['2 / 3', '3 / 2', '1 / 1', '4 / 5', '9 / 16'][(box.children.length * 7) % 5]; box.append(t); } };
+      const places = () => [...box.children].map(t => { const q = t.getBoundingClientRect(), o = box.getBoundingClientRect(); return [Math.round(q.left - o.left), Math.round(q.top - o.top), Math.round(q.bottom - o.top)]; });
+      const frame = () => new Promise(go => requestAnimationFrame(() => requestAnimationFrame(go)));
+      add(40); await frame(); const first = places(); add(40); await frame(); const then = places(); add(40); await frame(); const all = places();
+      const moved = first.filter((p, i) => Math.abs(p[0] - all[i][0]) > 1 || Math.abs(p[1] - all[i][1]) > 1).length + then.filter((p, i) => Math.abs(p[0] - all[i][0]) > 1 || Math.abs(p[1] - all[i][1]) > 1).length;
+      let over = 0; for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) if (all[i][0] === all[j][0] && all[i][1] < all[j][2] - 1 && all[j][1] < all[i][2] - 1) over++;
+      const cols = new Set(all.map(p => p[0])).size; box.remove();
+      return { moved, over, cols };
+    })()`);
+    ok(r.moved === 0, 'no photo moved when more were added: ' + JSON.stringify(r));
+    ok(r.over === 0 && r.cols > 1, 'side by side in columns, none on top of another: ' + JSON.stringify(r));
+  });
+
   await test('Orbit is a setting (off by default); the Canvas takes its place in the menu (4.5)', async () => {
     await b.eval(`location.hash = '#/gallery'`); await sleep(900);
     const tabs = () => b.eval(`[...document.querySelectorAll('.g-tab')].map(a => a.textContent.trim()).join(',')`);

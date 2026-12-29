@@ -14,8 +14,8 @@ export const has = key => waiting.some(x => x.key === key);
 export const add = item => { if (!has(item.key)) waiting.push(item); };
 export const drop = key => { const i = waiting.findIndex(x => x.key === key); if (i >= 0) waiting.splice(i, 1); };
 export const empty = () => { waiting.length = 0; };
-export const ready = [];                                       // made, not saved unless asked: { who, style, blob, saved }
-export const unsaved = () => ready.filter(v => !v.saved).length;
+export const ready = [];                                       // made, not saved unless asked: { who, style, blob, still, saved, sent }
+export const unsaved = () => ready.filter(v => !v.saved && !v.sent).length;
 
 subscribe(() => {
   const host = state.status && state.status.host;              // a made video goes when the folder its photo is in is no longer open

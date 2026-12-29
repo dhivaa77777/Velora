@@ -5,7 +5,7 @@
      the painter's wheel    (red, yellow, blue) finds the shadow colour that answers this picture's light
      four portrait paints   (white, ochre, red, black) a guide that keeps skin from taking a strange colour
      light to dark          the grey steps of Pencil only
-   It shows the colours it chose as dots under the drawing. */
+   The paints a painting is made with show as dots under the drawing. */
 
 const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
 const lin = v => v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4);
@@ -86,7 +86,7 @@ export function colourAgent(style, mood = null) {
     const key = (col[0] * 63 | 0) << 12 | (col[1] * 63 | 0) << 6 | (col[2] * 63 | 0);
     let d = seen.get(key);
     if (!d) { const c = col.map(v => (Math.floor(v * 63) + .5) / 63), t = tune(c, style, m, shadow); d = [t[0] - c[0], t[1] - c[1], t[2] - c[2]]; seen.set(key, d); }
-    const much = 1 - .72 * clamp(face);                                     // skin stays near the photo
+    const much = 1 - .25 * clamp(face);                                     // 7.6.2: nearly as the rest, or the face stood apart from the neck
     const out = [clamp(col[0] + d[0] * much), clamp(col[1] + d[1] * much), clamp(col[2] + d[2] * much)];
     if (face <= .5 || m.mono) return out;
     const [L, a, b] = toLab(out), [a2, b2] = withinPots(a, b, L);          // on a face: only what skin paints can make

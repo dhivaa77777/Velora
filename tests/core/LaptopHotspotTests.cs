@@ -20,6 +20,21 @@ namespace VeloraTests
             public override string Address { get { return Up ? At : ""; } }
         }
 
+        // 7.6.2: Windows drops a phone after two minutes unless the connection is taken up. No hotspot is made here: only that
+        // Velora can hear Windows asking, and can answer it (a made-up phone is refused by Windows, not by our own code).
+        public static void Test_LaptopHotspot_WindowsIsHeardAndAnswered()
+        {
+            WindowsHotspotRadio radio = new WindowsHotspotRadio();
+            if (!radio.Capable) return;                                        // a PC without such Wi-Fi has nothing to hear
+            Runner.True(radio.Listen(), "Velora listens for a phone asking to join");
+            string why = radio.Accept("not-a-phone");
+            Runner.True(why != null && why.IndexOf("Object reference", StringComparison.Ordinal) < 0 && why.IndexOf("Method", StringComparison.Ordinal) < 0, "a made-up phone: Windows' own answer, not a broken call: " + why);
+            System.Console.WriteLine("  (Windows said: " + why + ")");
+            radio.Stop();
+            Runner.True(radio.Listen(), "and again after a stop");
+            radio.Stop();
+        }
+
         public static void Test_LaptopHotspot_RunsOnlyWhenEverythingAllowsIt()
         {
             string dir = Runner.NewFolder("laptop-hotspot-rules");

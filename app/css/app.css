@@ -184,6 +184,24 @@ html[data-rail="hidden"] .page, html.is-full .page { max-width: 1480px; }
   .facts dd { margin-bottom: var(--s2); }
 }
 
+/* 7.6.1: a phone is a phone sideways too. Wider than 760 it was given the laptop's side bar (with pages a phone cannot open) and no
+   bottom bar. */
+html.on-phone .shell { grid-template-columns: 1fr; }
+html.on-phone .rail, html.on-phone .rail-reveal { display: none; }
+html.on-phone .topbar { display: flex; align-items: center; gap: var(--s3); position: sticky; top: 0; z-index: var(--z-bar); padding: calc(env(safe-area-inset-top) + var(--s2)) var(--s4) var(--s2); background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: blur(18px); border-bottom: 1px solid var(--line); }
+html.on-phone .topbar .brand { padding: 0; }
+html.on-phone .main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+html.on-phone .tabbar {
+  display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: var(--z-bar);
+  padding: var(--s1) var(--s2) calc(env(safe-area-inset-bottom) + var(--s1)); background: color-mix(in srgb, var(--surface-1) 88%, transparent);
+  backdrop-filter: blur(18px); border-top: 1px solid var(--line);
+}
+html.on-phone .tabbar a { display: grid; justify-items: center; gap: 2px; padding: var(--s2) 0; font-size: var(--t-2xs); font-weight: 600; color: var(--text-3); text-decoration: none; min-height: 52px; }
+html.on-phone .tabbar a[aria-current="page"] { color: var(--text); }
+html.on-phone .tabbar a[aria-current="page"] .ico { color: var(--acc); }
+html.on-phone .music-dock { bottom: calc(66px + env(safe-area-inset-bottom)); }
+html.on-phone .shell:has(.music-dock) .main { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+
 @media (prefers-reduced-motion: reduce) { :root:not([data-motion="on"]) * { animation-duration: 1ms !important; animation-iteration-count: 1 !important; } }
 :root[data-motion="off"] * { animation-duration: 1ms !important; animation-iteration-count: 1 !important; transition-duration: 1ms !important; }
 

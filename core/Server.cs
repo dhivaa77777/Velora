@@ -46,6 +46,7 @@ namespace SecureFolder
         public const string CookieName = "velora";
         private const int MaxBody = 80 * 1024 * 1024;
         private const long MaxStream = 64L * 1024 * 1024;                            // 6.3 (Beam): the biggest streamed body (a chunk is 8 MB; a speed check up to 64 MB)
+        private const int MaxUnknownDeviceBody = 16 * 1024;                          // every phone-door route reachable before a device is known (pairing, device keys) carries its data in the address, not the body
 
         private sealed class Session { public string Token, Kind; public DateTime Created, LastSeen; }
         internal static readonly TimeSpan BrowserIdle = TimeSpan.FromHours(8);
@@ -181,11 +182,22 @@ namespace SecureFolder
                 HttpReq r = Http.Read(s);
                 if (r == null) return;
                 if (admit != null) { bool ok; try { ok = admit(r); } catch (System.Exception dx) { Diag.Note("Server.Home", dx); ok = false; } if (!ok) return; }
-                if (r.Method == "POST" && (Streamed(r) ? !Http.OpenStream(s, r, MaxStream) : !Http.ReadBody(s, r, MaxBody))) return;
                 r.Remote = true; r.Self = self;
                 string cookieDevice;
-                r.Device = access.DeviceFromRequest(Http.Header(r, "Cookie"), out cookieDevice);       // 6.8.9: a phone that has a device key also needs its proof cookie
+                r.Device = access.DeviceFromRequest(Http.Header(r, "Cookie"), out cookieDevice);       // 6.8.9: a phone that has a device key also needs its proof cookie (read from the headers, so this is known before any POST body is read)
                 r.CookieDevice = cookieDevice;
+                // Every pairing/device-key route (claim, key, challenge, prove, rekey) carries its data in the address, not the body - a
+                // device Velora does not yet recognise never has a real reason to send more than a few bytes. So before the full-size
+                // read, a device that is not yet known is held to a small cap instead: the large-allocation risk is gone, and nothing a
+                // real phone does (pairing, or anything once it is known) needs more than this. The body is left unread on refusal, so
+                // the connection is always closed rather than reused.
+                if (r.Method == "POST" && r.Device == null)
+                {
+                    long declared;
+                    if (long.TryParse(Http.Header(r, "Content-Length"), out declared) && declared > MaxUnknownDeviceBody)
+                    { Http.Send(s, r, 413, "text/plain", Encoding.UTF8.GetBytes("Too large"), false, null); return; }
+                }
+                if (r.Method == "POST" && (Streamed(r) ? !Http.OpenStream(s, r, r.Device == null ? MaxUnknownDeviceBody : MaxStream) : !Http.ReadBody(s, r, r.Device == null ? MaxUnknownDeviceBody : MaxBody))) return;
                 if (r.Device != null) { access.NoteGood(); NoteDoor(r.Device, r.HomeDoor); }       // 6.1 (WP-17); 6.8.11: which way this phone is using now (Beam's "busy" is told per way)
                 if (r.Device != null && access.NoteContact(r.Device, self)) Changed();   // 4.5.3: a paired phone has reached this address (it need not be re-paired here)
                 if (r.Device != null) access.NoteClient(r.Device, Http.Header(r, "User-Agent"));   // 7.2.0: the app or a browser (Devices shows it)

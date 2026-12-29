@@ -51,7 +51,7 @@ async function show(focus) {
   let name = 'home', params = [];
   for (const [re, n] of routes) { const m = re.exec(hash); if (m) { name = n; params = m.slice(1); break; } }
   // a phone shows only the gallery (and its own appearance settings); everything else stays on the laptop
-  if (onPhone() && name !== 'gallery' && name !== 'settings' && name !== 'beam') { location.replace('#/gallery'); return; }
+  if (onPhone() && name !== 'gallery' && name !== 'settings' && name !== 'beam' && name !== 'atelier') { location.replace('#/gallery'); return; }
   if (name === 'gallery' && held()) name = 'beamhold';
   const mod = await import('../views/' + name + '.js');
   // 7.2.0 (owner): picking another Settings item only changes what is on the right - the page does not fade out and in again as if it reloaded

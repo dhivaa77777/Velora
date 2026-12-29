@@ -37,7 +37,7 @@ namespace VeloraDev
             void MountSample(F f)
             {
                 if (Server.GalleryFolder == f.Id || !GalleryChoice.Shows(f.Id)) return;   // 5.1.1: a folder kept out of the gallery never mounts
-                MuseDoor d = new MuseDoor(SampleGallery(), f.Name, Path.GetTempPath());   // sample photos only
+                MuseDoor d = new MuseDoor(SampleGallery(), f.Name, Path.GetTempPath(), paths => true);   // sample photos only; saving one asks nothing, as in the app
                 d.ChoiceId = f.Id;
                 d.OpenFolder = id => { lock (folders) return folders.Exists(x => x.Id == id && x.State == "open") ? SampleGallery() : null; };
                 d.StartMounted(Server.Port);

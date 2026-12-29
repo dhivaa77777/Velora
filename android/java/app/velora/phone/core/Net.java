@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -97,6 +98,31 @@ public final class Net {
         List<String> r = new ArrayList<String>();
         for (String l : head.split("\r\n")) if (l.length() > 0) r.add(l);
         return r;
+    }
+
+    /** The name a file from the laptop is saved under (app 1.5). Read from the laptop's own reply: Android's name guesser does not
+     *  understand it and saved every file as "get.bin". */
+    public static String fileName(String disposition, String url) {
+        String name = null;
+        if (disposition != null) {
+            Matcher m = Pattern.compile("(?i)filename\\*\\s*=\\s*UTF-8''([^;]*)").matcher(disposition);    // the full name, any language
+            if (m.find()) {
+                try { name = URLDecoder.decode(m.group(1).trim().replace("+", "%2B"), "UTF-8"); }
+                catch (Exception e) { name = null; }                                              // a broken code: the plain name below
+            }
+            if (name == null) {
+                m = Pattern.compile("(?i)filename\\s*=\\s*(?:\"([^\"]*)\"|([^;]*))").matcher(disposition);
+                if (m.find()) name = m.group(1) != null ? m.group(1) : m.group(2);
+            }
+        }
+        if (name == null || name.trim().length() == 0) {
+            int q = url.indexOf('?');
+            String path = q < 0 ? url : url.substring(0, q);
+            name = path.substring(path.lastIndexOf('/') + 1);
+        }
+        name = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_").trim();                               // only a name, never a path
+        while (name.startsWith(".")) name = name.substring(1);
+        return name.length() > 0 ? name : "Velora file";
     }
 
     static String header(List<String> lines, String name) {

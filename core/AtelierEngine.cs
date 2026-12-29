@@ -96,10 +96,18 @@ namespace SecureFolder
             return Put(Path.GetFullPath(CleanPath(dir)), who, style, ext, video);
         }
 
-        private static string Put(string dir, string who, string style, string ext, byte[] video)
+        private static string Stem(string who, string style)
         {
             if (who.Length > 60) who = who.Substring(0, 60);
-            string stem = who + StyleWord(style) + " - " + DateTime.Now.ToString("dd-MM-yyyy HH.mm", CultureInfo.InvariantCulture), name = stem + "." + ext;
+            return who + StyleWord(style) + " - " + DateTime.Now.ToString("dd-MM-yyyy HH.mm", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>7.6.0: what a video sent to a phone is called there (the same words as on this PC).</summary>
+        public static string Name(string who, string style, string ext) { return Stem(who, style) + "." + ext; }
+
+        private static string Put(string dir, string who, string style, string ext, byte[] video)
+        {
+            string stem = Stem(who, style), name = stem + "." + ext;
             for (int n = 2; File.Exists(Path.Combine(dir, name)) || Directory.Exists(Path.Combine(dir, name)); n++) name = stem + " (" + n + ")." + ext;
             using (FileStream fs = new FileStream(Path.Combine(dir, name), FileMode.CreateNew, FileAccess.Write, FileShare.None)) fs.Write(video, 0, video.Length);
             return name;

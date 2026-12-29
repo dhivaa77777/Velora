@@ -32,12 +32,20 @@ namespace SecureFolder
         /// <summary>The page question waiting for the Open password that is being asked right now (open prompts).</summary>
         private VeloraPrompt pendingPrompt;
 
+        /// <summary>Where Velora's own web app files are installed - the one real folder every door (the always-on frame AND any
+        /// per-folder gallery) must read its page files, the update-check reply and the APK from. Never a stand-in like the Temp folder.</summary>
+        public static string AppFolder()
+        {
+            string app = Path.Combine(Program.AppRoot, "app");
+            if (!File.Exists(Path.Combine(app, "index.html"))) app = Path.Combine(Program.AppRoot, "muse");   // until the new app is installed
+            return app;
+        }
+
         /// <summary>Called every 2 s (Heartbeat): keeps the server up.</summary>
         private void EnsureServer()
         {
             if (server != null || exiting || Resting || DateTime.UtcNow < serverRetry) return;   // 5.1: never while resting (BatteryRest B1)
-            string app = Path.Combine(Program.AppRoot, "app");
-            if (!File.Exists(Path.Combine(app, "index.html"))) app = Path.Combine(Program.AppRoot, "muse");   // until the new app is installed
+            string app = AppFolder();
             if (!File.Exists(Path.Combine(app, "index.html"))) { serverRetry = DateTime.UtcNow.AddMinutes(1); return; }
             VeloraServer s = new VeloraServer(this, app, Version, Ports.App);
             // 4.5.5: music never reads inside a protected folder. 5.0.1: read from the dashboard's snapshot (a list that is replaced,

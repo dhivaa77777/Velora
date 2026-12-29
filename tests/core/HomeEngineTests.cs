@@ -564,11 +564,11 @@ namespace VeloraTests
                     Runner.True(r.Fw[r.Fw.Count - 1].StartsWith("on ") && log.Contains("Home Wi-Fi took over"), "the home rule is on; one plain line says who took over");
                     Resp hello = Home(r, "GET", "/api/v1/hello", "sfphone=" + cookie);
                     Runner.True(hello.Code == 200, "the phone paired at home works through the awake door");
-                    // the home network goes away: after 20 s the hotspot wakes, home rests (no listener, no rule)
+                    // the home network goes away: after 3 s the hotspot wakes (7.6.1; it used to take 20), home rests (no listener, no rule)
                     r.Facts.Clear(); r.Home.Refresh(); c.Tick(At(30));
-                    Runner.True(!r.Home.NetworkPresent && !r.Home.Resting, "10 s after the home network is gone nothing has moved");
-                    c.Tick(At(49)); Runner.True(!r.Home.Resting, "still holding at 19 s (the wait runs from 30)");
-                    c.Tick(At(50));
+                    Runner.True(!r.Home.NetworkPresent && !r.Home.Resting, "nothing moves at once");
+                    c.Tick(At(32)); Runner.True(!r.Home.Resting, "still holding at 2 s (the wait runs from 30)");
+                    c.Tick(At(33));
                     Runner.True(r.Home.Resting && r.Refused() && r.Fw[r.Fw.Count - 1] == "off", "home lost: the home door is closed and its rule is gone");
                     Runner.True(!hot.Resting && !PortRefused("127.0.0.1", PhoneAccess.Port) && log.Contains("Phone hotspot took over"), "and the hotspot door is open again");
                     // the home network comes back: the SAME paired phone and the SAME authority come back with the door

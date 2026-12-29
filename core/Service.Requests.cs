@@ -94,7 +94,7 @@ namespace SecureFolder
                 case "CHECKVAULT": Need(a, 2); break;                               // 6.0 WP-04: verify only (Service.Check.cs)
             }
             // 4.5.3: mark one connected Public network Private (the phone door opens only on Private ones). Touches no folder, so no folder lock is taken.
-            if (cmd == "NETPRIVATE") return NetPrivate(a);
+            if (cmd == "NETPRIVATE") { OnlyVeloraAccount(); return NetPrivate(a); }
             // 6.8.11: the home Wi-Fi door's firewall rule (this program + the home port + the home range + Private only). Touches no folder. The helper checks every argument itself.
             if (cmd == "FWHOME") { string why = HomeFirewall.Make(a, HomeFirewall.RunNetsh); if (why != null) { Log("FWHOME refused: " + why); throw new HelperError(why); } return new List<string>(); }
             if (cmd == "FWHOMEOFF") { HomeFirewall.Remove(HomeFirewall.RunNetsh); return new List<string>(); }
@@ -105,7 +105,7 @@ namespace SecureFolder
             {
                 switch (cmd)
                 {
-                    case "LIST": return List();
+                    case "LIST": OnlyVeloraAccount(); return List();
                     case "MASTERSTATE": case "MASTEROFFERED": case "APPVERIFY": case "MASTERSET": case "MASTERCLEAR": return MasterCommand(cmd, a);
                     case "VERIFY": { FolderConfig f = Find(a[0]); Check(f, Kind(a[1]), a[2]); return new List<string>(); }
                     case "LOCK": return LockOne(Find(a[0]));
@@ -220,7 +220,8 @@ namespace SecureFolder
                     case "LOGTAIL": return TailLog(a[0]);
                     case "LOGEVENT":
                         {
-                            // Reported by the app in your session (paste/copy decisions, panic key, idle lock).
+                            // Reported by the app in your session (paste/copy decisions, panic key, idle lock) - never another account's.
+                            OnlyVeloraAccount();
                             FolderConfig f = null;
                             foreach (FolderConfig x in cfg.Folders) if (x.FolderPath.Equals(a[0], StringComparison.OrdinalIgnoreCase)) f = x;
                             string text = a[1].Length > 120 ? a[1].Substring(0, 120) : a[1];

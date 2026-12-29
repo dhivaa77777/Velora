@@ -763,6 +763,49 @@ namespace VeloraTests
             }
         }
 
+        // 7.6.1: the Android app asks twice for every file (its screen first, then the app, which saves it). A small file goes out in
+        // full to the first, so the second found the transfer "over" and the file was never saved on the phone.
+        public static void Test_Offer_TheAppsSecondRequestIsServed_ForASmallFileToo()
+        {
+            using (Rig r = new Rig(Small))
+            {
+                string d = Runner.NewFolder("beamsend");
+                string p = Path.Combine(d, "note.pdf"); File.WriteAllBytes(p, Data(5000, 9));
+                BeamBatch b; r.E.Offer(new List<string> { p }, out b);
+                r.E.Accept(b.Id, Dev, "iQOO");
+                BeamFile f, g; BeamBatch bb;
+                Runner.True(r.E.CheckServe(b.Id, Dev, 0, out bb, out f) == null, "the screen's request");
+                r.E.ServeEnd(b, f, 0, f.Size, 0, true);
+                Runner.Equal("done", b.State, "every byte went out");
+                DateTime finished = b.Finished;
+                BeamResult second = r.E.CheckServe(b.Id, Dev, 0, out bb, out g);
+                Runner.True(second == null, "the app's own request is served: " + (second == null ? "" : second.Code + " " + second.Error));
+                Runner.True(r.E.Sent(b, g, 100, 100, System.Diagnostics.Stopwatch.StartNew()), "and it is not cut after its first piece");
+                r.E.ServeEnd(b, g, 0, g.Size, 100, true);
+                Runner.True(b.State == "done" && b.Finished == finished, "the transfer is not counted a second time");
+                Runner.Equal(404, r.E.CheckServe(b.Id, "dev-bbbb", 0, out bb, out g).Code, "another phone still gets nothing");
+                b.Finished = DateTime.UtcNow - BeamEngine.FetchAgainFor - TimeSpan.FromSeconds(1);
+                Runner.Equal(410, r.E.CheckServe(b.Id, Dev, 0, out bb, out g).Code, "later the offer is gone");
+            }
+        }
+
+        public static void Test_Offer_TwoRequestsAtOnce_TheSecondIsNotCutWhenTheFirstFinishes()
+        {
+            using (Rig r = new Rig(Small))
+            {
+                string d = Runner.NewFolder("beamsend");
+                string p = Path.Combine(d, "clip.mp4"); File.WriteAllBytes(p, Data(5000, 10));
+                BeamBatch b; r.E.Offer(new List<string> { p }, out b); r.E.Accept(b.Id, Dev, "iQOO");
+                BeamFile f, g; BeamBatch bb;
+                r.E.CheckServe(b.Id, Dev, 0, out bb, out f); r.E.CheckServe(b.Id, Dev, 0, out bb, out g);      // both are on the way
+                r.E.ServeEnd(b, f, 0, f.Size, 0, true);                                                       // the first happens to end first
+                Runner.True(r.E.Sent(b, g, 100, 100, System.Diagnostics.Stopwatch.StartNew()), "the second carries on");
+                b.State = "cancelled";
+                Runner.True(!r.E.Sent(b, g, 100, 200, System.Diagnostics.Stopwatch.StartNew()), "a cancel still stops it");
+                Runner.Equal(410, r.E.CheckServe(b.Id, Dev, 0, out bb, out g).Code, "and a cancelled transfer is never served again");
+            }
+        }
+
         public static void Test_Offer_AcceptedByOnePhoneOnly_AndAFileThatChangedIsRefused()
         {
             using (Rig r = new Rig(Small))
@@ -1022,6 +1065,7 @@ namespace VeloraTests
                 Runner.True(joined.Length == movie.Length && Same2(joined, movie), "the two pieces make the exact file");
                 for (int i = 0; i < 100 && c.State != "done"; i++) Thread.Sleep(30);
                 Runner.Equal("done", c.State, "done after the resume");
+                b.Finished = DateTime.UtcNow.AddMinutes(-3);                       // the short time for the app's second request is over
                 Runner.Equal(410, Remote(rig, "GET", "/api/v1/beam/get?b=" + b.Id + "&f=0", rig.Cookie, null, extra: "Range: bytes=999999999-\r\n").Code, "once finished the offer is gone: 410");
             }
         }

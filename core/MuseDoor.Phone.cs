@@ -60,6 +60,9 @@ namespace SecureFolder
         private bool PhoneRoute(HttpReq r, Stream s, bool keep, PhoneAccess access)
         {
             string p = r.Path;
+            // 7.6.0: a phone keeps an Atelier video only in a folder that is shared with phones (MuseDoor.Atelier.cs does the rest)
+            if (p == "/api/atelier" && r.Method == "POST" && r.Device != null && Arg(r, "folder").Length > 0 && !access.IsShared(Arg(r, "folder")))
+            { JsonReply(s, r, 403, "{\"error\":\"This folder is not shared with phones.\"}", keep); return true; }
             if (p == "/pair" && r.Method == "GET")
             {
                 string hint = Arg(r, "n");                                  // a phone coming back: the name it had (see PhoneAccess.StartPairing)

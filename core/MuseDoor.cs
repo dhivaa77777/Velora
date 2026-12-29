@@ -49,7 +49,7 @@ namespace SecureFolder
         /// <summary>Asks the agent for this folder's Copy-out password (shows the usual window); true = allowed. Null = saving is off.</summary>
         private readonly Func<List<string>, bool> askSave;
         private int saveBusy;                                            // one Copy-out question at a time
-        private sealed class Ticket { public string Path, Name; public DateTime Until; }
+        private sealed class Ticket { public string Path, Name; public DateTime Until; public bool Shown; }
         private readonly Dictionary<string, Ticket> tickets = new Dictionary<string, Ticket>();   // one-use download keys
         private sealed class Arrival { public string Path, Muse, Name; public DateTime At, Changed; public string State = "sent"; public int Id = -1; }
         // states: sent (written) -> waiting (the paste guard set it aside: the Paste-in question is open) -> in (allowed: back in the folder)
@@ -192,7 +192,7 @@ namespace SecureFolder
             try { if (arrivalTimer != null) arrivalTimer.Dispose(); } catch (System.Exception dx) { Diag.Note("MuseDoor", dx); }
             try { if (watcher != null) { watcher.EnableRaisingEvents = false; watcher.Dispose(); } } catch (System.Exception dx) { Diag.Note("MuseDoor", dx); }
             lock (cacheLock) { cache.Clear(); cacheOrder.Clear(); cacheBytes = 0; }
-            lock (scanLock) { photos = new List<Photo>(); libraryJson = null; tickets.Clear(); arrivals.Clear(); byPath.Clear(); byKey.Clear(); }
+            lock (scanLock) { photos = new List<Photo>(); libraryJson = null; tickets.Clear(); arrivals.Clear(); byPath.Clear(); byKey.Clear(); DropAtelier(); }
             try { if (store != null) { store.Flush(); store.Close(); } } catch (System.Exception dx) { Diag.Note("MuseDoor", dx); }
             lock (touchLock) touched.Clear();
         }

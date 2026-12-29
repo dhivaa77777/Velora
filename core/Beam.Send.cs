@@ -65,6 +65,11 @@ namespace SecureFolder
         }
 
         // ---------------- serving one file ----------------
+        /// <summary>The Android app asks for each file twice: its screen first (which only hands the address over), then the app itself, which
+        /// saves it. A small file goes out in full to the first, so the transfer is already "done" when the second comes: for this long
+        /// after that the same phone may still fetch it. Nothing about the transfer changes.</summary>
+        internal static readonly TimeSpan FetchAgainFor = TimeSpan.FromMinutes(2);
+
         /// <summary>Checks a download request. Null result = go ahead (b and f are set). The file must be unchanged since it was offered.</summary>
         public BeamResult CheckServe(string id, string device, int index, out BeamBatch b, out BeamFile f)
         {
@@ -74,11 +79,12 @@ namespace SecureFolder
             if (b == null || b.Dir != "down" || b.Device != device) return BeamResult.Fail(404, "No such file.");
             if (index < 0 || index >= b.Files.Count) return BeamResult.Fail(404, "No such file.");
             f = b.Files[index];
-            bool pump = false;
+            bool pump = false, again = false;
             lock (sync)
             {
                 if (b.State == "paused") return BeamResult.Fail(409, "The transfer is paused.");
-                if (b.State == "cancelled" || b.State == "done" || b.State == "refused" || b.State == "failed") return BeamResult.Fail(410, "This transfer is over.");
+                again = b.State == "done" && f.State == "done" && DateTime.UtcNow - b.Finished < FetchAgainFor;
+                if (b.State == "cancelled" || (b.State == "done" && !again) || b.State == "refused" || b.State == "failed") return BeamResult.Fail(410, "This transfer is over.");
                 if (b.State == "offered") return BeamResult.Fail(409, "Accept the offer first.");
                 if (f.State == "failed") return BeamResult.Fail(409, f.Error.Length > 0 ? f.Error : "This file cannot be sent.");
                 if (oneAtATime && (b.State == "ready" || b.State == "interrupted")) { Enter(b, false); pump = true; }      // 6.8: a phone that comes back asks for its data again: it waits in line like anyone
@@ -98,6 +104,7 @@ namespace SecureFolder
                 if (prot != null) { lock (sync) { f.State = "failed"; f.Error = "That file is now inside a protected folder."; } return BeamResult.Fail(403, f.Error); }
             }
             catch (System.Exception ex) { return BeamResult.Fail(404, "The file cannot be read: " + ex.Message); }
+            if (again) return null;                                                                                   // already counted: no turn to take, no state to change
             lock (sync)
             {
                 if (oneAtATime) { if (b.State != "running") return NotYourTurn(b); }                      // 6.8: only the Pump gives the lane
@@ -118,7 +125,7 @@ namespace SecureFolder
                 double ahead = sentSoFar / (double)limit - watch.Elapsed.TotalSeconds;
                 if (ahead > 0.02) Thread.Sleep((int)Math.Min(1000, ahead * 1000));
             }
-            return b.State == "running";
+            return b.State == "running" || b.State == "done";          // "done" while bytes still go out: the app's second copy must not be cut short
         }
 
         /// <summary>A download response ended: <paramref name="sent"/> bytes of [from, ...) went out. Whole ranges add up; when the file is covered it is done.</summary>

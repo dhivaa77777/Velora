@@ -8,6 +8,7 @@ import { viewOn } from './modes.js';
 import { featOn } from '../core/features.js';
 import { foldStacks, stackOf } from './stacks.js';
 import { img, reveal, countUp, tint, burst, count } from './fx.js';
+import { columns } from './columns.js';
 import { addPhotos, dropInto } from './saveadd.js';
 import { peekable, pinchGrid } from './touch.js';
 import { setDensity, densityNow } from '../core/effects.js';
@@ -30,7 +31,7 @@ export function page(root, name, ctx) {
   const stacksOn = featOn('stacks') && !isSheet(m);                 // 6.0: bursts and look-alikes folded into one tile (view only)
   let found = 0;
   const filtered = () => { const l = ps.filter(p => mode === 'all' || (mode === 'fav' ? isFav(p) : mode === 'tall' ? p.h >= p.w : p.w > p.h)); found = l.length; return stacksOn ? foldStacks(l) : l; };
-  const gal = h('section.masonry'), sentinel = h('div.sentinel'), info = h('p.muted.small');
+  const gal = columns(h('section.masonry')), sentinel = h('div.sentinel'), info = h('p.muted.small');
   function more() {
     for (const [i, p] of ids.slice(shown, shown + 40).entries()) {
       const k = shown + i;
@@ -40,7 +41,8 @@ export function page(root, name, ctx) {
       gal.append(tile);
     }
     shown += 40; reveal(gal);
-    if (shown >= ids.length && io) io.unobserve(sentinel);
+    // still near the end (small tiles, a tall screen): look again, or nothing more would come until you scrolled away and back
+    if (io) { io.unobserve(sentinel); if (shown < ids.length) io.observe(sentinel); }
   }
   function redraw() {
     ids = filtered(); ctx.list = ids; shown = 0; gal.replaceChildren(); gal.dataset.size = size; more(); if (io) io.observe(sentinel);

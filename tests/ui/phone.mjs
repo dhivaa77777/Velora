@@ -113,7 +113,7 @@ export async function phoneTests(test, ok, BASE) {
   await test('Phone: layout - Gallery, Settings, Lock (5.0), no side bar, full-screen button, title "Velora"', async () => {
     await p.eval(`location.hash = '#/vault'`); await sleep(800);
     ok(await p.eval('location.hash') === '#/gallery', 'other pages lead to the gallery on a phone');
-    ok(await p.eval(`[...document.querySelectorAll('.tabbar a, .tabbar button')].map(e => e.textContent.trim()).join(',')`) === 'Gallery,Beam,Settings,Lock', 'tab bar: Gallery + Beam + Settings + Lock (6.3: Beam is always there so it can be found; Gallery and Lock stay at the edges)');
+    ok(await p.eval(`[...document.querySelectorAll('.tabbar a, .tabbar button')].map(e => e.textContent.trim()).join(',')`) === 'Gallery,Atelier,Beam,Settings,Lock', 'tab bar: Gallery + Atelier + Beam + Settings + Lock (6.3: Beam is always there so it can be found; 7.6: Atelier; Gallery and Lock stay at the edges)');
     ok(await p.eval(`getComputedStyle(document.querySelector('.tabbar')).display`) !== 'none', 'tab bar');
     ok(await p.eval(`getComputedStyle(document.querySelector('.rail')).display`) === 'none', 'no side bar');
     ok(await p.eval(`getComputedStyle(document.querySelector('.rail-reveal')).display`) === 'none', 'no desktop side-bar button');
@@ -170,6 +170,132 @@ export async function phoneTests(test, ok, BASE) {
     ok(await p.eval(`document.querySelectorAll('.mgrid .muse').length`) >= 3, 'muses shown');
     ok(await p.eval(`[...document.querySelectorAll('.mgrid .muse img')].some(i => i.complete && i.naturalWidth > 0)`), 'photos load over https');
     ok(await p.eval(`[...document.querySelectorAll('.mgrid .muse')].every(a => /^#\\/gallery\\/muse\\/m[0-9a-f]{8}$/.test(a.getAttribute('href')))`), 'addresses carry codes, not names');
+  });
+
+  await test('Phone: Atelier - the phone paints a laptop photo itself; a video goes to the phone or into the protected folder', async () => {
+    const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+    const until = async (js, what, n = 120) => { for (let i = 0; i < n; i++) { if (await p.eval(js)) return; await sleep(250); } ok(false, what + ' - ' + await p.eval(`[...document.querySelectorAll('.at-where, .at-note, .at-progress, .toast')].map(e => e.className + ': ' + e.textContent).join(' | ') || (document.querySelector('.atelier') || document.body).innerText.slice(0, 500)`) + ' ' + p.errors().slice(-3).join(' ; ')); };
+    const downloads = fs.mkdtempSync(path.join(os.tmpdir(), 'velora-at-dl-'));
+    await p.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+    try {
+      await p.eval(`location.hash = '#/atelier'`);
+      await until(`!!document.querySelector('.atelier .mgrid a.muse')`, 'the people are listed on the phone');
+      await p.eval(`document.querySelector('.atelier .mgrid a.muse').click()`);
+      await until(`!!document.querySelector('.atelier a.at-pick')`, 'their photos');
+      await p.eval(`document.querySelector('.atelier a.at-pick').click()`);
+      await until(`!!document.querySelector('.at-canvas') && !!document.querySelector('.at-canvas').atelier`, 'the drawing starts on the phone');
+      const said = await p.eval(`({ chip: document.querySelector('.at-chip').textContent, reader: document.querySelector('.at-reader').textContent, wide: document.documentElement.scrollWidth <= innerWidth + 1,
+        canvas: Math.round(document.querySelector('.at-canvas').getBoundingClientRect().width), iw: innerWidth })`);
+      ok(/^Painting on this phone/.test(said.chip) && /^Picture reader: (no face found|one face|\d+ faces|a crowd)/.test(said.reader), 'it says where it paints and what it saw: ' + JSON.stringify(said));
+      ok(said.wide && said.canvas > said.iw * .4, 'nothing runs off the side and the painting is large: ' + JSON.stringify(said));
+      await p.eval(`window.atelierVideoSeconds = 5; document.querySelector('[data-at="skip"]').click()`); await sleep(600); 
+      // to the phone
+      await p.eval(`document.querySelector('[data-at="save"]').click()`);
+      await until(`!!document.querySelector('.at-where')`, 'it asks where');
+      ok(await p.eval(`document.querySelector('.at-where').innerText.includes('On this phone') && !document.querySelector('.at-where input[type=text]')`), 'on this phone or in a protected folder - a phone types no path on the laptop');
+      await p.eval(`document.querySelector('.at-where [data-at="here"]').click()`);
+      // a browser does not say whether it kept the file, so the page does not claim "Saved"
+      await until(`/Sent to this phone.*Check it is there/.test(document.querySelector('.at-note').textContent)`, 'the video is sent to the phone', 160);
+      for (let i = 0; i < 40 && !fs.readdirSync(downloads).some(f => /\.(mp4|webm)$/.test(f)); i++) await sleep(250);
+      const got = fs.readdirSync(downloads).filter(f => /\.(mp4|webm)$/.test(f));
+      ok(got.length === 1 && fs.statSync(path.join(downloads, got[0])).size > 20000, 'the video arrives in the phone\u2019s downloads: ' + fs.readdirSync(downloads).join(', '));
+      // into the protected folder
+      await p.eval(`document.querySelector('[data-at="save"]').click()`);
+      await until(`!!document.querySelector('.at-where')`, 'it asks again');
+      await p.eval(`document.querySelectorAll('.at-where input[name="at-where"]')[1].click(); document.querySelector('.at-where [data-at="here"]').click()`);
+      await until(`/in \u201cAtelier videos\u201d/.test(document.querySelector('.at-note').textContent)`, 'kept in the protected folder', 120);
+      // what a phone may never do (these refusals are meant: they are taken out of the console again, for the tests after this one)
+      const mark = p.events.length;
+      const no = await p.eval(`(async () => { const post = (u, body) => fetch(u, { method: 'POST', headers: { 'X-Velora': '1' }, body: body || '' }).then(r => r.status);
+        return [await post('/api/atelier?check=1&to=C%3A%5CUsers'), await post('/api/atelier?muse=x&style=oil&ext=mp4&to=C%3A%5CUsers', 'x'), await post('/api/atelier/send?permit=made-up&muse=x&ext=mp4', new Uint8Array([0,0,0,0,102,116,121,112,0,0,0,0,0])),
+          await post('/api/atelier?muse=x&style=oil&ext=mp4&folder=0123456789abcdef', 'x'), await fetch('/api/atelier/take/made-up').then(r => r.status)]; })()`);
+      await sleep(400); p.events.splice(mark);
+      ok(no.join() === '403,403,403,403,404', 'a phone cannot name a place on the laptop, send without a yes, use an unshared folder or guess a video: ' + no.join());
+    } finally {
+      await p.send('Browser.setDownloadBehavior', { behavior: 'deny' }).catch(() => { });
+      await p.eval(`delete window.atelierVideoSeconds; location.hash = '#/gallery'`).catch(() => { });
+      fs.rmSync(downloads, { recursive: true, force: true });
+    }
+  });
+
+  const atelierDrawing = async () => {
+    const until = async (js, what, n = 100) => { for (let i = 0; i < n; i++) { if (await p.eval(js)) return; await sleep(250); } ok(false, what + ' - ' + await p.eval(`location.hash + ' ' + [...document.querySelectorAll('.at-where, .at-note, .at-progress, .toast')].map(e => e.className + ': ' + e.textContent).join(' | ')`)); };
+    await p.eval(`location.hash = '#/atelier'`);
+    await until(`!!document.querySelector('.atelier .mgrid a.muse')`, 'the people');
+    await p.eval(`document.querySelector('.atelier .mgrid a.muse').click()`);
+    await until(`!!document.querySelector('.atelier a.at-pick')`, 'their photos');
+    await p.eval(`document.querySelector('.atelier a.at-pick').click()`);
+    await until(`!!document.querySelector('.at-canvas') && !!document.querySelector('.at-canvas').atelier`, 'the drawing');
+    return until;
+  };
+  const size = (width, height) => p.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: true });
+
+  await test('Phone: Atelier - sideways and narrow screens keep the phone layout, painting and styles in sight (7.6.1)', async () => {
+    try {
+      await atelierDrawing();
+      await size(915, 412); await sleep(900);
+      const side = await p.eval(`({ rail: getComputedStyle(document.querySelector('.rail')).display, bar: getComputedStyle(document.querySelector('.tabbar')).display, tall: Math.round(document.querySelector('.at-canvas').getBoundingClientRect().height), h: innerHeight })`);
+      ok(side.rail === 'none' && side.bar !== 'none', 'sideways: the phone\u2019s bottom bar, not the laptop\u2019s side bar: ' + JSON.stringify(side));
+      ok(side.tall <= side.h - 100, 'sideways: the whole painting fits: ' + JSON.stringify(side));
+      await size(360, 760); await sleep(700);
+      const hidden = await p.eval(`[...document.querySelectorAll('.at-styles button')].filter(b => { const r = b.getBoundingClientRect(); return r.width < 1 || r.left < 0 || r.right > innerWidth + 1; }).map(b => b.textContent)`);
+      ok(hidden.length === 0, 'narrow: every paint style is in sight, none off the side: ' + hidden.join(', '));
+    } finally {
+      await size(390, 844).catch(() => { });
+      await p.eval(`location.hash = '#/gallery'`).catch(() => { });
+      await sleep(600);
+    }
+  });
+
+  await test('Phone: Atelier - "Saved" only when the app saved it, and a failed save can be tried again (7.6.1)', async () => {
+    try {
+      const until = await atelierDrawing();
+      // inside the app (stood in for here): the app says how the save ended, and the page says only that
+      await p.eval(`window.atelierVideoSeconds = 5; window.VeloraApp = { tellsSaves: () => true, keepOn: () => { } };
+        window.__f = window.fetch; window.fetch = async (u, o) => { const r = await window.__f(u, o); if (String(u).includes('/api/atelier/send')) window.__sent = (await r.clone().json()).file; return r; };
+        document.querySelector('[data-at="skip"]').click()`); await sleep(600);
+      const save = async () => {
+        await p.eval(`window.__sent = ''; document.querySelector('[data-at="save"]').click()`);
+        await until(`!!document.querySelector('.at-where [data-at="here"]')`, 'it asks where', 40);
+        // "On this phone" (the dialog starts where the last video went)
+        await p.eval(`document.querySelector('.at-where input[name="at-where"][value="phone"]').click(); document.querySelector('.at-where [data-at="here"]').click()`);
+        await until(`!!window.__sent`, 'sent', 100); await sleep(500);
+      };
+      const answer = (done, error) => p.eval(`window.dispatchEvent(new CustomEvent('velora-saved', { detail: { path: window.__sent, ok: ${done}, error: '${error}', name: 'clip.mp4' } }))`);
+      const note = () => p.eval(`document.querySelector('.at-note').textContent`);
+      await save();
+      ok(!/Saved as/.test(await note()), 'nothing is claimed before the app answers: ' + await note());
+      await answer(false, 'no room'); await sleep(400);
+      ok(/could not save it \(no room\)/.test(await note()) && !await p.eval(`document.querySelector('[data-at="save"]').disabled`), 'a failed save is said, and Save can be pressed again: ' + await note());
+      await save();
+      await answer(true, ''); await sleep(400);
+      ok(/Saved as .clip\.mp4. to this phone/.test(await note()), 'saved, once the app says so: ' + await note());
+    } finally {
+      await p.eval(`if (window.__f) window.fetch = window.__f; delete window.VeloraApp; delete window.atelierVideoSeconds; location.hash = '#/gallery'`).catch(() => { });
+    }
+  });
+
+  await test('Phone app: its "looking for your laptop" screen looks again by itself (7.6.1)', async () => {
+    const http = await import('node:http');
+    // the app's own screen with a made-up app behind it: the laptop is "not found" until a second search is asked for
+    let searches = 0, state = 'notfound';
+    const file = u => u.startsWith('/_velora/web/') ? '../../app/js/' + u.slice('/_velora/web/'.length) : '../../android/assets/' + u.slice('/_velora/'.length);
+    const srv = http.createServer((q, a) => {
+      const u = q.url.split('?')[0];
+      if (u.startsWith('/_velora/api/')) { if (u.endsWith('/search')) { searches++; state = 'searching'; } a.setHeader('Content-Type', 'application/json'); return a.end(JSON.stringify({ paired: true, state, at: null, next: '/#/home', message: '', networks: 1, round: state === 'searching' ? 1 : 0 })); }
+      try { const body = readFileSync(new URL(file(u === '/_velora/start' ? '/_velora/start.html' : u), import.meta.url)); a.setHeader('Content-Type', u.endsWith('.js') ? 'text/javascript' : u.endsWith('.css') ? 'text/css' : u.endsWith('.png') ? 'image/png' : 'text/html; charset=utf-8'); a.end(body); }
+      catch { a.statusCode = 404; a.end(); }
+    });
+    await new Promise(go => srv.listen(0, '127.0.0.1', go));
+    const s = await launch({ width: 390, height: 844, mobile: true });
+    try {
+      await s.go('http://127.0.0.1:' + srv.address().port + '/_velora/start', 1500);
+      ok(await s.eval(`!document.getElementById('retry').hidden`), 'not found: Try again is there');
+      for (let i = 0; i < 40 && !searches; i++) await sleep(250);
+      ok(searches >= 1, 'and it looked again without a tap');
+      await sleep(900);
+      ok(await s.eval(`/Still looking/.test(document.getElementById('say').textContent) && !document.getElementById('retry').hidden && !document.getElementById('busy').hidden`), 'it says it is still looking, and the button stays');
+    } finally { await s.close(); srv.close(); }
   });
 
   await test('Phone: every page fits the screen (portrait), no errors', async () => {

@@ -5,6 +5,7 @@ import { onLeave, redraw } from '../core/router.js';
 import { favPhotos, display, on } from './lib.js';
 import { img, reveal, countUp, tint } from './fx.js';
 import { peekable } from './touch.js';
+import { columns } from './columns.js';
 
 export function page(root, _arg, ctx) {
   const list = favPhotos();
@@ -19,12 +20,12 @@ export function page(root, _arg, ctx) {
       h('p', { style: { marginTop: '16px' } }, h('a.btn.primary', { href: '#/gallery' }, 'Browse the muses'))));
     return;
   }
-  const gal = h('section.masonry', { 'data-size': 'm' }, list.map((p, i) => {
+  const gal = columns(h('section.masonry', { 'data-size': 'm' }, list.map((p, i) => {
     const tile = h('button.gm.fav-tile.rv', { type: 'button', 'data-key': p.key, style: { '--i': i % 10, aspectRatio: p.w + ' / ' + p.h, background: p.c || '' }, 'aria-label': display(p.muse) + ', favourite ' + (i + 1),
       onclick: () => ctx.open(list, i, tile) }, img('g', p), h('span.fav-name', display(p.muse)));
     peekable(tile, () => p, () => ctx.open(list, i, tile));
     return tile;
-  }));
+  })));
   root.append(head, h('div.row', { style: { margin: '6px 0 22px' } }, h('a.btn.primary', { href: '#/gallery/reel/' + encodeURIComponent('♥') }, icon('playFill'), 'Play favourites'), h('a.btn', { href: '#/gallery/deck/' + encodeURIComponent('♥') }, icon('layers'), 'Swipe through them')), gal);
   tint(list[0]); reveal(gal);
 }

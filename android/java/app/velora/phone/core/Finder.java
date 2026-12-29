@@ -51,15 +51,18 @@ public final class Finder {
     }
 
     /** "ip:port" of the paired laptop, or null. */
-    public static String find(Pin pin, List<String> known, List<String> mine) {
+    public static String find(Pin pin, List<String> known, List<String> mine) { return find(pin, known, mine, 900); }
+
+    public static String find(Pin pin, List<String> known, List<String> mine, int waitMs) {
         Set<Integer> ports = new LinkedHashSet<Integer>();
         for (String k : known) ports.add(Integer.parseInt(k.substring(k.indexOf(':') + 1)));
         for (int p : DOORS) ports.add(p);
         String found = first(pin, known, 2500, Math.max(1, known.size()));
         if (found != null) return found;
         List<String> all = new ArrayList<String>();
-        for (String ip : neighbours(mine)) for (int p : ports) all.add(ip + ":" + p);
-        return first(pin, all, 900, 96);
+        List<String> near = neighbours(mine);
+        for (int p : ports) for (String ip : near) all.add(ip + ":" + p);       // every address on the usual door first: found sooner
+        return first(pin, all, waitMs, 96);
     }
 
     private static String first(final Pin pin, List<String> places, final int connectMs, int threads) {

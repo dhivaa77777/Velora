@@ -25,7 +25,7 @@ export const STAGES = [
   { id: 'wash', label: 'First colour', kind: 'paint', share: .12 },
   { id: 'detail', label: 'Detail colour', kind: 'paint', share: .18 },
   { id: 'finish', label: 'Finishing', kind: 'paint', share: .2 },
-  { id: 'likeness', label: 'The face', kind: 'paint', share: .09, look: { bristle: 0, soft: 0, tooth: .08 } },
+  { id: 'likeness', label: 'The face', kind: 'paint', share: .09 },
   { id: 'polish', label: 'Finishing', kind: 'pencil', share: .24 }
 ];
 export const STRIDE = 12;                         // x0 y0 x1 y1 · w0 w1 seed caps · r g b a   (pencil: r = how soft the stroke is)
@@ -491,6 +491,13 @@ function paletteOf(rgb, n, rand, count = 22) {
   }
   return centres;
 }
+/** The eight main paints a painting is made with: each stroke of colour counts by its length. */
+function paintsOf(stages, rand) {
+  const list = stages.filter(s => s.kind === 'paint'), all = list.reduce((a, s) => a + s.data.length / STRIDE, 0), step = Math.max(1, all / 6000 | 0);
+  const got = [[], [], []];
+  for (const s of list) for (let i = 0; i < s.data.length; i += STRIDE * step) for (let c = 0; c < 3; c++) got[c].push(s.data[i + 8 + c]);
+  return got[0].length ? paletteOf(got, got[0].length, rand, 8) : [];
+}
 /** A neighbouring colour of the same picture: the closest palette colour that is visibly different, or none when all are far off. */
 function neighbour(palette, col) {
   let best = null, d = .09;                                        // further than this is another thing's colour, not a shade of this one
@@ -523,7 +530,8 @@ function colour(P, rgb, w, h, u, imp, face, size, busy, flow, canvas, palette, l
       const there = imp[at(wx, wy)];
       if (L.person && there < MAIN) continue;
       // a loose style leaves the paper white towards the edges, unevenly, as a painter does
-      if (style.bare && there < .5 && Math.min(wx, wy, w - 1 - wx) < Math.max(w, h) * style.bare * (.55 + .45 * Math.sin((wx + wy) / (41 * u)) + .35 * (rand() - .5))) continue;
+      // 7.6.2: the first wash goes nearly to the edge, so the background is painted and not left as white patches
+      if (style.bare && there < .5 && Math.min(wx, wy, w - 1 - wx) < Math.max(w, h) * style.bare * (L.th < 0 ? .3 : 1) * (.55 + .45 * Math.sin((wx + wy) / (41 * u)) + .35 * (rand() - .5))) continue;
       const i0 = at(wx, wy), col = [ref[0][i0], ref[1][i0], ref[2][i0]], pts = [[wx, wy]];
       let x = wx, y = wy, px = 0, py = 0;
       // on a face the brush calms down and gets finer: the style shows in the paint, not in the shape of the features
@@ -560,7 +568,8 @@ function colour(P, rgb, w, h, u, imp, face, size, busy, flow, canvas, palette, l
       if (agent) mixed = agent.paint(mixed, face[i0]);
       const other = neighbour(palette, col), much = Math.min(.85, style.jitter * 5) * (.12 + .88 * calm) * rand(), shift = (rand() - .5) * style.jitter * .5 * calm;
       if (agent && other && much > .02) mixed = agent.blend(mixed, agent.paint(toned(other, style.saturate, style.lift), face[i0]), much);     // mixed as paint mixes
-      mixed = mixed.map((c, k) => clamp(c + (!agent && other ? (other[k] - col[k]) * much : 0) + shift + (col[k] - under[k]) * (style.glaze || 0)));
+      // (7.6.2: that push overshoots at a thin stroke's rim - pale scratches on faces - so on a face it is mostly held back)
+      mixed = mixed.map((c, k) => clamp(c + (!agent && other ? (other[k] - col[k]) * much : 0) + shift + (col[k] - under[k]) * (style.glaze || 0) * (.2 + .8 * calm)));
       items.push(item(pts, { col: mixed, k: imp[i0], r }));
     }
     const cell = Math.max(48 * u, R * 7);
@@ -595,31 +604,32 @@ function features(w, h, u, detail, R, gap, keep, rand, make) {
   return byPatch(items, 40 * u, list => (list[0].y / (40 * u) | 0) * 1e3 + list[0].x / 10);
 }
 
-/** The face once more, fine and true to the photo: the person must stay the person whatever the style. */
+/** The face once more, in THE SAME PAINT as the rest (7.6.2, owner: the face looked like the photo, standing apart from the
+ *  painting). Only what makes the person that person is drawn again, finer: eyes, brows, nose, lips, teeth, the hairline. The
+ *  skin keeps the brushwork it already has; a thin touch in the style's own colours keeps the form of the face. */
 function likeness(P, rgb, w, h, u, fine, imp, face, size, flow, detail, style, rand) {
-  const near = blur(face, w, h, 4 * u), sat = 1 + (style.saturate - 1) * .4, lift = style.lift * .3;
-  const soft = rgb.map(c => blur(c, w, h, .5 * fine));
-  // first the form of each face again, in small strokes that follow it: the paint shows, the face stays that person's
-  const form = rgb.map(c => blur(c, w, h, 1.1 * fine)), dabs = [];
+  const near = blur(face, w, h, 4 * u), form = rgb.map(c => blur(c, w, h, 1.1 * fine)), soft = rgb.map(c => blur(c, w, h, .5 * fine)), dabs = [];
+  // the same colour rule as every other stroke of this painting (the style's colour, then the Colour agent)
+  const paint = (from, i, spread) => {
+    let c = toned([from[0][i], from[1][i], from[2][i]], style.saturate, style.lift);
+    if (style.agent) c = style.agent.paint(c, face[i]);
+    return c.map(v => clamp(v + spread));
+  };
   for (let y0 = 0; y0 < h; y0 += 2) for (let x0 = 0; x0 < w; x0 += 2) {
     const i = y0 * w + x0;
     if (face[i] <= .3 || !size[i]) continue;
-    const R = Math.max(1.3, size[i] / 36), step = Math.max(2, Math.round(R * 1.2));
+    const R = Math.max(1.3, size[i] / 36), step = Math.max(2, Math.round(R * 1.5));
     if (x0 % (step + step % 2) || y0 % (step + step % 2)) continue;
     const x = clamp(x0 + rand() * step | 0, 0, w - 1), y = clamp(y0 + rand() * step | 0, 0, h - 1), j = y * w + x;
     let a = flow.sure[j] > .2 ? flow.angle[j] : -.75;
     if (Math.cos(a) < 0) a += Math.PI;
     const dx = Math.cos(a) * R * 1.3, dy = Math.sin(a) * R * 1.3;
-    const dab = toned([form[0][j], form[1][j], form[2][j]], sat, lift);
-    dabs.push(item([[x - dx, y - dy], [x, y], [x + dx, y + dy]], { col: style.agent ? style.agent.paint(dab, face[j]) : dab, r: R, a: .62 * face[j] }));
+    dabs.push(item([[x - dx, y - dy], [x, y], [x + dx, y + dy]], { col: paint(form, j, (rand() - .5) * style.jitter * .5), r: R, a: .34 * face[j] }));
   }
   for (const it of byPatch(dabs, 40 * u, list => (list[0].y / (40 * u) | 0) * 1e3 + list[0].x / 10)) P.stroke(it.pts, it.r, [it.col[0], it.col[1], it.col[2], it.a], rand(), .4);
-  for (const [R, gap, least_, a] of [[1.25, 1.7, .028, .72], [.75, 1.15, .045, .88], [.5, .85, .085, .92]]) {
-    const where = i => (near[i] > .18 && detail.much[i] > least_) || (R < 1 && imp[i] > MAIN && detail.much[i] > least_ * 2.4);
-    for (const it of features(w, h, fine, detail, R, gap, where, rand, (i, x, y) => {
-      let c = toned([soft[0][i], soft[1][i], soft[2][i]], sat, lift); if (style.agent) c = style.agent.paint(c, face[i]);
-      return { col: c };
-    })) P.stroke(it.pts, R * fine, [it.col[0], it.col[1], it.col[2], a], rand(), .5);
+  // the features, on faces only (the background is left as the style painted it)
+  for (const [R, gap, least_, a] of [[.9, 1.5, .045, .7], [.55, .95, .085, .86]]) {
+    for (const it of features(w, h, fine, detail, R, gap, i => near[i] > .18 && detail.much[i] > least_, rand, i => ({ col: paint(soft, i, 0) }))) P.stroke(it.pts, R * fine, [it.col[0], it.col[1], it.col[2], a], rand(), .5);
   }
 }
 
@@ -714,6 +724,9 @@ export async function plan(image, { seed = 7, style, faces = null, colouring = n
     gray[i] = .299 * rgb[0][i] + .587 * rgb[1][i] + .114 * rgb[2][i];
   }
   const found = faces || [], rand = rng(seed), { imp, face, size, own } = importance(rgb, gray, w, h, u, found), busy = busyOf(gray, w, h, u);
+  // 7.6.2: when the picture reader LOOKED and found no face, nothing is painted as skin - brown soil, sand or wood of skin colour
+  // came out as a pale blotch. (The pencil may still give such a patch a tone; when nobody could look, the guess stands.)
+  const flesh = faces && !faces.length ? new Float32Array(n) : face;
   // 7.5.0: the Adapting agent reads this picture and sets everything below to suit it
   const reading = adapting ? readPicture(rgb, gray, busy, found, w, h) : null, adapted = reading ? { ...decide(reading), lo: reading.lo, hi: reading.hi } : null;
   if (adapted && adapted.clear) {
@@ -729,14 +742,14 @@ export async function plan(image, { seed = 7, style, faces = null, colouring = n
   const canvas = [new Float32Array(n).fill(.97), new Float32Array(n).fill(.96), new Float32Array(n).fill(.94)];
   const palette = painted ? paletteOf(rgb, n, rand) : null, detail = detailOf(gray, w, h, fine);
   const work = {
-    likeness: P => likeness(P, rgb, w, h, u, fine, imp, face, size, flow, detail, style, rand),
+    likeness: P => likeness(P, rgb, w, h, u, fine, imp, flesh, size, flow, detail, style, rand),
     polish: P => polish(P, grays, w, h, u, fine, imp, face, own, busy, detail, flow, rand, dusk),
     rough: P => rough(P, gray, w, h, u, imp, rand),
     outline: P => outline(P, gray, w, h, u, fine, imp, face, rand),
     shade: P => shade(P, grays, w, h, u, fine, imp, face, own, busy, flow, rand, dusk),
-    wash: P => colour(P, rgb, w, h, u, imp, face, size, busy, flow, canvas, palette, style.wash, style, rand),
-    detail: P => colour(P, rgb, w, h, u, imp, face, size, busy, flow, canvas, palette, style.detail, style, rand),
-    finish: P => colour(P, rgb, w, h, u, imp, face, size, busy, flow, canvas, palette, style.finish, style, rand)
+    wash: P => colour(P, rgb, w, h, u, imp, flesh, size, busy, flow, canvas, palette, style.wash, style, rand),
+    detail: P => colour(P, rgb, w, h, u, imp, flesh, size, busy, flow, canvas, palette, style.detail, style, rand),
+    finish: P => colour(P, rgb, w, h, u, imp, flesh, size, busy, flow, canvas, palette, style.finish, style, rand)
   };
   // paint: the pencil drawing, the colour, the face (Natural is already that fine). Pencil only: the drawing and its own finishing.
   const list = STAGES.filter(s => painted ? s.id !== 'polish' && (s.id !== 'likeness' || !style.exact) : s.kind === 'pencil'), whole = list.reduce((a, s) => a + s.share, 0);
@@ -751,9 +764,9 @@ export async function plan(image, { seed = 7, style, faces = null, colouring = n
     for (let k = 0; k < count; k++) { sum += P.ends[k] + 1.2 * u; done[k] = sum; }       // time goes with the length drawn; a dot takes a moment too
     stages.push({ ...s, share: s.share / whole, data: Float32Array.from(P.data), done, total: sum, count });
   }
-  // the colours it chose, to show under the drawing: the photo's main ones as this style and palette have them, dark to light
+  // the dots under the drawing: the paints really on this canvas, taken from the strokes themselves, dark to light
   let swatches = null;
-  if (agent && painted) swatches = paletteOf(rgb, n, rng(seed + 1), 8).map(c => agent.paint(toned(c, style.saturate, style.lift))).sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]).map(hex);
+  if (agent && painted) swatches = paintsOf(stages, rng(seed + 1)).sort((a, b) => a[0] + a[1] + a[2] - b[0] - b[1] - b[2]).map(hex);
   else if (agent) { const sorted = Float32Array.from(grays).sort(); swatches = [.03, .25, .5, .75, .97].map(q => sorted[q * (n - 1) | 0]).map(v => hex([v, v, v])); }
-  return { w, h, stages, style: style ? style.id : 'pencil', look, swatches, adapted, imp: Float32Array.from(imp), face: Float32Array.from(face) };
+  return { w, h, stages, style: style ? style.id : 'pencil', look, swatches, adapted, imp: Float32Array.from(imp), face: Float32Array.from(painted ? flesh : face) };
 }

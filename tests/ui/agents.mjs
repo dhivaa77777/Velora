@@ -50,7 +50,16 @@ export async function agentTests(b, test, ok) {
     await until(`!!document.querySelector('.at-queuebar [data-at="choose"]')`, 'the made one still waits to be chosen');
     await click('.at-queuebar [data-at="choose"]');
     await until(`!!document.querySelector('.at-made [data-at="drop"]')`, 'it is listed');
+    // 7.6.1: one tap never throws the made videos away
+    const press = text => b.eval(`[...document.querySelectorAll('.dialog button')].find(x => x.textContent === '${text}').click()`);
     await click('.at-made [data-at="drop"]');
+    await until(`/Discard this video/.test((document.querySelector('.dialog') || {}).textContent || '')`, 'discarding asks first');
+    await press('Keep'); await sleep(500);
+    ok(await b.eval(`!!document.querySelector('.at-made video')`), 'Keep keeps it');
+    await click('.at-made [data-at="drop"]');
+    await until(`/Discard this video/.test((document.querySelector('.dialog') || {}).textContent || '')`, 'asked again');
+    await press('Discard'); await sleep(500);
+    ok(await b.eval(`!document.querySelector('.at-made video')`), 'Discard discards it');
     await b.eval(`delete navigator.getBattery; location.hash = '#/home'`); await sleep(300);
   });
 
@@ -67,6 +76,13 @@ export async function agentTests(b, test, ok) {
     await click('.at-queuebar [data-at="make"]');
     await until(`document.querySelectorAll('.at-made [data-at="pick"]').length === 2`, 'both listed when all are finished', 220);
     ok(await b.eval(`document.querySelector('.at-made [data-at="keep"]').disabled && !/Saved as/.test(document.querySelector('.at-made').textContent)`), 'none ticked, none saved');
+    // 7.6.1: each video is shown by its finished painting, not by the blank first frame (they all looked the same)
+    const shades = await b.eval(`Promise.all([...document.querySelectorAll('.at-made video')].map(async v => {
+      const i = new Image(); i.src = v.poster || ''; try { await i.decode(); } catch { return 0; }
+      const c = document.createElement('canvas'); c.width = c.height = 24; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 24, 24);
+      const d = x.getImageData(0, 0, 24, 24).data, seen = new Set(); for (let k = 0; k < d.length; k += 4) seen.add((d[k] >> 4) + ',' + (d[k + 1] >> 4) + ',' + (d[k + 2] >> 4));
+      return seen.size; }))`);
+    ok(shades.length === 2 && shades.every(n => n > 6), 'both show a painting with colour in it: ' + shades.join(' and '));
     await click('.at-made [data-at="all"]');
     ok(await b.eval(`/Save 2 videos/.test(document.querySelector('.at-made [data-at="keep"]').textContent)`), 'Select all ticks both');
     await click('.at-made [data-at="pick"]');

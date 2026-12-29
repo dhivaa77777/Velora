@@ -76,13 +76,21 @@ namespace SecureFolder
             JsonReply(s, r, 200, "{\"ok\":true}", keep);
         }
 
+        /// <summary>The Android app asks twice for one download: its screen first (which only hands the address over), then the app itself,
+        /// which saves it. So a link the app's screen has asked for stays for one more go; anything else gets it once.</summary>
+        private static bool FirstOfTwo(HttpReq r, ref bool shown)
+        {
+            if (shown || Http.Header(r, "User-Agent").IndexOf(" VeloraApp/", StringComparison.Ordinal) < 0) return false;
+            shown = true; return true;
+        }
+
         /// <summary>GET /api/file/&lt;token&gt; - the approved original file, once, within 2 minutes.</summary>
         private void Download(Stream s, HttpReq r, string token, bool keep)
         {
             Ticket tk = null;
             lock (scanLock)
             {
-                if (tickets.TryGetValue(token, out tk)) tickets.Remove(token);
+                if (tickets.TryGetValue(token, out tk) && !FirstOfTwo(r, ref tk.Shown)) tickets.Remove(token);
                 foreach (string old in new List<string>(tickets.Keys)) if (tickets[old].Until < DateTime.UtcNow) tickets.Remove(old);
             }
             if (tk == null || tk.Until < DateTime.UtcNow) { NotFound(s, r, keep); return; }

@@ -1,5 +1,6 @@
 // Velora - tests/core/AtelierTests.cs: ATELIER (7.2.0). Which PCs get it (a graphics card of its own with room enough),
-// and keeping one of its videos: only a video, only inside the open folder, never over a file, never from the phone.
+// and keeping one of its videos: only a video, only inside the open folder, never over a file; a phone (7.6.0) may keep one there
+// too, but can never name a place on this PC or take one out without the yes.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -43,6 +44,16 @@ namespace VeloraTests
 
         private static int Code(string reply) { return int.Parse(reply.Split(' ')[1]); }
 
+        /// <summary>What the door answers a paired phone (its pairing and origin are the phone tests' business).</summary>
+        private static int Phone(MuseDoor door, string what, string query, byte[] body)
+        {
+            HttpReq r = new HttpReq(); r.Remote = true; r.Method = "POST"; r.Query = query; r.Body = body;
+            MemoryStream reply = new MemoryStream();
+            typeof(MuseDoor).GetMethod(what, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+                .Invoke(door, new object[] { reply, r, false });
+            return Code(Encoding.UTF8.GetString(reply.ToArray()));
+        }
+
         public static void Test_Atelier_AFolderOfOnesOwnChoosing()
         {
             byte[] mp4 = new byte[64]; Encoding.ASCII.GetBytes("ftypisom").CopyTo(mp4, 4);
@@ -79,6 +90,17 @@ namespace VeloraTests
             }
         }
 
+        public static void Test_Atelier_TheAppMayAskTwiceForOneDownload()
+        {
+            System.Reflection.MethodInfo again = typeof(MuseDoor).GetMethod("FirstOfTwo", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            HttpReq app = new HttpReq(); app.Headers["User-Agent"] = "Mozilla/5.0 (Linux; Android 16) VeloraApp/1.5 (code 6)";
+            HttpReq browser = new HttpReq(); browser.Headers["User-Agent"] = "Mozilla/5.0 (Linux; Android 16) Chrome/140";
+            object[] a = new object[] { app, false };
+            Runner.True((bool)again.Invoke(null, a), "the app's screen asks: the link stays");
+            Runner.True(!(bool)again.Invoke(null, a), "the app saves it: now the link is gone");
+            Runner.True(!(bool)again.Invoke(null, new object[] { browser, false }), "a browser gets it once");
+        }
+
         public static void Test_Atelier_KeepsAVideoInsideTheFolder()
         {
             string folder = Runner.NewFolder("atelier");
@@ -105,11 +127,11 @@ namespace VeloraTests
                     Runner.Equal(200, Code(Post(s, "/api/atelier?muse=Cee&style=..%5Cx&ext=mp4", cookie, mp4, "same-origin")), "a made-up style");
                     Runner.Equal(1, Directory.GetFiles(kept, "Cee - *.mp4").Length, "...is simply left out of the name");
 
-                    HttpReq phone = new HttpReq(); phone.Remote = true; phone.Method = "POST"; phone.Path = "/api/atelier";
-                    MemoryStream reply = new MemoryStream();
-                    typeof(MuseDoor).GetMethod("AtelierSave", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
-                        .Invoke(door, new object[] { reply, phone, false });
-                    Runner.Equal(403, Code(Encoding.UTF8.GetString(reply.ToArray())), "the phone cannot save one");
+                    Runner.Equal(403, Phone(door, "AtelierSave", "muse=Ann&ext=mp4&to=" + Uri.EscapeDataString(Runner.NewFolder("atelier-phone-out")), mp4), "a phone cannot name a place on this PC");
+                    Runner.Equal(403, Phone(door, "AtelierSave", "check=1&to=C%3A%5CUsers", new byte[0]), "nor ask about one");
+                    Runner.Equal(403, Phone(door, "AtelierSend", "permit=made-up&muse=Ann&ext=mp4", mp4), "no video goes to a phone without the yes");
+                    Runner.Equal(200, Phone(door, "AtelierSave", "muse=Dee&ext=mp4", mp4), "a phone keeps one in the open folder");
+                    Runner.Equal(1, Directory.GetFiles(kept, "Dee - *.mp4").Length, "...inside the videos folder");
                 }
                 finally { try { door.Dispose(); } catch { } }
             }

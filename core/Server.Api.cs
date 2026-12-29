@@ -26,6 +26,8 @@ namespace SecureFolder
                     + (kind != null && kind != "phone" ? ",\"gpu\":" + Http.Json(GpuEngine.InstallState) + ",\"gpuName\":" + Http.Json(GpuEngine.InstallName) : "")
                     // 7.2.0: Atelier is there only with a graphics card of its own (AtelierEngine.cs), on the PC itself
                     + (kind != null && kind != "phone" && !r.Remote && AtelierEngine.Available ? ",\"atelier\":true" : "")
+                    // 7.6.0: a paired phone paints on its own screen, so this PC's card does not matter; the agents' switches go with it
+                    + (kind == "phone" ? ",\"atelier\":true,\"atAgents\":[" + AgentsForPhone() + "]" : "")
                     // 7.1.1: does this PC's copy carry the owner's own add-ons (app\local, never published)? Only then does the page look for them
                     + (kind != null && kind != "phone" && File.Exists(Path.Combine(appDir, "local", "local.js")) ? ",\"local\":true" : "") + "}", keep);
                 return;

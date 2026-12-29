@@ -64,8 +64,8 @@ namespace SecureFolder
             if (!phoneHooked)
             {
                 phoneHooked = true;
-                NetworkChange.NetworkAddressChanged += (s, e) => phoneDirty = true;
-                NetworkChange.NetworkAvailabilityChanged += (s, e) => phoneDirty = true;
+                NetworkChange.NetworkAddressChanged += (s, e) => { Interlocked.Exchange(ref netChanged, DateTime.UtcNow.Ticks); phoneDirty = true; };
+                NetworkChange.NetworkAvailabilityChanged += (s, e) => { Interlocked.Exchange(ref netChanged, DateTime.UtcNow.Ticks); phoneDirty = true; };
                 tray.BalloonTipClicked += (s, e) => { string route = balloonRoute; balloonRoute = null; if (route != null) OpenVeloraWindow(route); };
             }
             CheckReconnect();
@@ -74,7 +74,8 @@ namespace SecureFolder
             bool on = false, listening = false;
             try { on = phone.Enabled; listening = on && phone.Addresses != null && phone.Addresses().Count > 0; } catch (System.Exception dx) { Diag.Note("Agent.Phone", dx); }
             TimeSpan age = DateTime.UtcNow - phoneLast;
-            if (phoneDirty || on != phoneWasOn || (on && age > TimeSpan.FromSeconds(listening ? 30 : 10)))
+            TimeSpan sinceChange = DateTime.UtcNow - new DateTime(Interlocked.Read(ref netChanged), DateTimeKind.Utc);
+            if (Conductor.LookDue(phoneDirty, on != phoneWasOn, on, listening, age, sinceChange))
             {
                 phoneDirty = false; phoneWasOn = on; phoneLast = DateTime.UtcNow;
                 PhoneServer door = phoneServer;
@@ -83,6 +84,7 @@ namespace SecureFolder
         }
 
         private volatile bool phoneDirty = true;
+        private long netChanged;                                                // when Windows last said a network changed (UTC ticks)
         private bool phoneHooked, phoneWasOn;
         private DateTime phoneLast = DateTime.MinValue;
 

@@ -334,13 +334,29 @@ namespace SecureFolder
         }
         public void AppSuccess() { AppFailures = 0; AppLockedUntilTicks = 0; }
 
+        /// <summary>The real, never-redirected app folder - what AppDir always is unless a test both sets SECUREFOLDER_HOME AND this
+        /// marker already exists here. Computed the same way regardless of any environment variable, so nothing can point this
+        /// check itself somewhere else.</summary>
+        private static string RealAppDir { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureFolder"); } }
+
+        /// <summary>SECUREFOLDER_PIPE and SECUREFOLDER_HOME exist only for the test harness, but an environment variable alone
+        /// can be set by any local account on its own processes - not a real barrier in an installed copy of Velora. This is the
+        /// second thing that must also be true: a marker file at the REAL app folder (never itself moved by SECUREFOLDER_HOME),
+        /// which an ordinary account cannot create there (Windows' own default permissions on %ProgramData% - an administrator,
+        /// or the test setup script run on a machine where the account already is one, can). Without this file present, both
+        /// environment variables are ignored everywhere.</summary>
+        public static bool TestOverridesAllowed
+        {
+            get { try { return File.Exists(Path.Combine(RealAppDir, "allow-test-mode.marker")); } catch { return false; } }
+        }
+
         public static string AppDir
         {
             get
             {
-                string over = Environment.GetEnvironmentVariable("SECUREFOLDER_HOME");   // used only for testing
-                if (!string.IsNullOrEmpty(over)) return over;
-                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "SecureFolder");
+                string over = Environment.GetEnvironmentVariable("SECUREFOLDER_HOME");   // used only for testing, and only with TestOverridesAllowed
+                if (!string.IsNullOrEmpty(over) && TestOverridesAllowed) return over;
+                return RealAppDir;
             }
         }
         public static string ConfigPath { get { return Path.Combine(AppDir, "config.dat"); } }

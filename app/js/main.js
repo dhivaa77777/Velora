@@ -64,8 +64,9 @@ async function boot() {
 
 function shell() {
   const main = h('main.main#main', { tabindex: '-1' });
-  // 7.2.0: Atelier sits below Gallery only on a PC the laptop says has a graphics card of its own for it (never on a phone)
-  const atelier = !isPhone() && !!(state.hello && state.hello.atelier), has = key => key !== 'atelier' || atelier;
+  // 7.2.0: Atelier sits below Gallery only where the laptop says so: a PC with a graphics card of its own, or (7.6.0) a paired phone
+  const atelier = !!(state.hello && state.hello.atelier), has = key => key !== 'atelier' || atelier;
+  document.documentElement.classList.toggle('on-phone', isPhone());          // 7.6.1: a phone keeps the phone's layout sideways too (css/app.css)
   const navLink = ([key, label, href], cls) => h('a' + (cls || ''), { href, 'data-section': key }, icon(key), h('span', label));
   root.replaceChildren(h('div.shell',
     h('a.sr', { href: '#main', onclick: e => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
@@ -84,7 +85,7 @@ function shell() {
       isPhone() ? null : h('p.copyright', '\u00a9 2026 dhivaa77777 \u00b7 Velora is open source under the MIT License')),
     // a phone shows the gallery only (of the folders chosen for phones on the laptop), its own Settings and a Lock button
     // (5.0: Settings added between them - Gallery and Lock keep their places at the edges, under the thumbs)
-    isPhone() ? h('nav.tabbar.phone-tabs', { 'aria-label': 'Sections' }, navLink(NAVBY.gallery), navLink(NAVBY.beam), navLink(NAVBY.settings),
+    isPhone() ? h('nav.tabbar.phone-tabs' + (atelier ? '.with-atelier' : ''), { 'aria-label': 'Sections' }, navLink(NAVBY.gallery), atelier ? navLink(NAVBY.atelier) : null, navLink(NAVBY.beam), navLink(NAVBY.settings),
       h('button.tab-lock', { type: 'button', onclick: lockOpen }, icon('lock'), h('span', 'Lock')))
       : h('nav.tabbar', { 'aria-label': 'Sections' }, ['home', 'gallery', 'atelier', 'vault', 'beam', 'devices'].filter(has).map(k => navLink(NAVBY[k])))));
   // 6.3 (Beam): the "file transfer running" bar (with Pause transfer) under the top bar of every page, and the Beam tab only while Beam is on

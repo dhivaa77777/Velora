@@ -16,8 +16,8 @@ namespace SecureFolder
         {
             get
             {
-                string over = Environment.GetEnvironmentVariable("SECUREFOLDER_PIPE");   // used only for testing
-                return string.IsNullOrEmpty(over) ? "SecureFolder.Helper.v3" : over;
+                string over = Environment.GetEnvironmentVariable("SECUREFOLDER_PIPE");   // used only for testing, and only with Config.TestOverridesAllowed
+                return string.IsNullOrEmpty(over) || !Config.TestOverridesAllowed ? "SecureFolder.Helper.v3" : over;
             }
         }
 
@@ -54,7 +54,7 @@ namespace SecureFolder
         [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
         private static extern bool GetNamedPipeServerSessionId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out uint session);
 
-        private static bool TestMode { get { return !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SECUREFOLDER_PIPE")); } }
+        private static bool TestMode { get { return !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SECUREFOLDER_PIPE")) && Config.TestOverridesAllowed; } }
 
         /// <summary>Sends a command; returns the reply fields. Throws HelperError (the helper said no) or HelperUnavailable.</summary>
         public static string[] Call(string cmd, params string[] args)

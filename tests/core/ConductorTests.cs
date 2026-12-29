@@ -82,12 +82,34 @@ namespace VeloraTests
             Runner.Equal("Home Wi-Fi took over", log[0], "one plain line, no names");
             c.Tick(At(21)); c.Tick(At(60));
             Runner.Equal(3, calls.Count, "stable: nothing more happens");
-            // the home network goes away: the trusted hotspot is still there -> it takes over again, after the same wait
+            // the home network goes away: the trusted hotspot is still there -> it takes over again, at once (7.6.1: the phone was
+            // left at "Try again" for these 20 s; there is nothing to flap between when the old way's network is gone)
             home.present = false;
-            c.Tick(At(100)); c.Tick(At(119));
-            Runner.True(home.State == LinkState.Active, "not yet");
-            c.Tick(At(120));
-            Runner.True(hot.State == LinkState.Active && home.State == LinkState.Resting && log[1] == "Phone hotspot took over", "hotspot way back");
+            c.Tick(At(100)); c.Tick(At(102));
+            Runner.True(home.State == LinkState.Active, "a two-second drop moves nothing");
+            c.Tick(At(103));
+            Runner.True(hot.State == LinkState.Active && home.State == LinkState.Resting && log[1] == "Phone hotspot took over", "hotspot way back after 3 s");
+        }
+
+        public static void Test_HomeLost_ForAMomentOnly_CausesNoSwitch()
+        {
+            Fake hot, home; List<string> calls, log;
+            Conductor c = Make(out hot, out home, out calls, out log);
+            hot.present = true; home.present = true; c.Tick(At(0)); c.Tick(At(20));
+            int before = calls.Count;
+            for (int s = 30; s <= 60; s++) { home.present = s % 3 == 0 ? false : true; c.Tick(At(s)); }        // one-second drops
+            Runner.Equal(before, calls.Count, "short drops of the home Wi-Fi never move the doors");
+        }
+
+        public static void Test_TheAgentLooksAgainSoonAfterANetworkChange()
+        {
+            Func<double, double, bool, bool> due = (look, change, listening) => Conductor.LookDue(false, false, true, listening, TimeSpan.FromSeconds(look), TimeSpan.FromSeconds(change));
+            Runner.True(Conductor.LookDue(true, false, true, true, TimeSpan.Zero, TimeSpan.FromHours(1)), "a change is looked at at once");
+            Runner.True(due(4, 8, true), "8 s after a change, with another door open: looks again (Windows may only now have named the network)");
+            Runner.True(!due(2, 8, true), "not more than every few seconds");
+            Runner.True(!due(4, 60, true) && due(31, 60, true), "later, with a door open: every 30 s");
+            Runner.True(!due(4, 60, false) && due(11, 60, false), "later, with no door: every 10 s");
+            Runner.True(!Conductor.LookDue(false, false, false, false, TimeSpan.FromHours(1), TimeSpan.Zero), "Phones off: no looking");
         }
 
         public static void Test_NeitherNetwork_NobodyIsChanged()

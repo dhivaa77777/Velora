@@ -1,6 +1,6 @@
 /* Velora - sw.js: makes Velora installable and lets the app frame open while the laptop is out of reach (it then says
    so). It keeps ONLY the app's own code, styles, icons and font - never a photo, a folder name, or any /api answer. */
-const SHELL = 'velora-shell-v52';
+const SHELL = 'velora-shell-v55';
 const FONT = '/app/fonts/roboto-flex-v1.woff';
 const FILES = ['/', '/app/css/tokens.css', '/app/css/app.css', '/app/css/vault.css', '/app/css/gallery.css', '/app/css/music.css', '/app/css/live.css', '/app/css/book.css', '/app/css/terra.css', '/app/css/atelier.css', '/app/css/people.css', '/app/css/shell.css', '/app/css/v6.css', '/app/css/v62.css', '/app/css/beam.css', '/app/css/ios.css', '/app/css/connect.css', '/app/js/main.js',
   '/app/js/core/dom.js', '/app/js/core/api.js', '/app/js/core/store.js', '/app/js/core/env.js', '/app/js/core/appupdate.js', '/app/js/core/appfloat.js', '/app/js/core/platforms/app.js', '/app/js/core/ui.js', '/app/js/core/typepw.js', '/app/js/core/format.js', '/app/js/core/router.js', '/app/js/core/keys.js', '/app/js/core/install.js', '/app/js/core/platform.js', '/app/js/core/platforms/android.js', '/app/js/core/platforms/ios.js', '/app/js/core/platforms/other.js',

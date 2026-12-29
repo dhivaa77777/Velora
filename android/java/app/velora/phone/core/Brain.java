@@ -13,6 +13,8 @@ import java.util.List;
 public final class Brain implements Proxy.Host {
     public interface Store { String get(String key); void put(String key, String value); }
     public interface Pages { byte[] read(String name); }        // the app's own files (assets), null when there is none
+    /** One look for the laptop: its known places, then everywhere. waitMs = how long each other address may take to answer. */
+    public interface Look { String find(Pin pin, List<String> known, List<String> mine, int waitMs); }
 
     private final Store store;
     private final Pages pages;
@@ -22,6 +24,13 @@ public final class Brain implements Proxy.Host {
     private volatile String pending;                            // "/pair?c=..&n=.." to open once the laptop is reached
     private Thread looking;
     public List<String> mine = null;                            // tests set their own address list
+    Look look = (pin, known, me, waitMs) -> pin == null ? null : Finder.find(pin, known, me, waitMs);      // tests set their own
+    long pauseMs = 1500;                                        // between two looks
+    // 7.6.1: one miss is not "not found" - the laptop may only just have joined, or be slow to answer the first time
+    private static final int[] WAITS = { 900, 1800, 1800 };
+    private volatile int round;                                 // 0 = the first look
+    private boolean changed;                                    // the network changed while looking
+    private int era;                                            // paired anew or forgotten: an older look's answer no longer counts
 
     public Brain(Store store, Pages pages) {
         this.store = store;
@@ -61,17 +70,35 @@ public final class Brain implements Proxy.Host {
         if (where != null && where.equals(target)) { target = null; state = "idle"; search(); }
     }
 
-    /** The phone's network changed: look again (the old address is tried first). */
-    public void networkChanged() { target = null; state = "idle"; search(); }
+    /** The phone's network changed: look again (the old address is tried first). A look already running starts over - what it
+     *  has tried so far was on the network as it was. */
+    public synchronized void networkChanged() {
+        target = null;
+        if (looking != null) { changed = true; round = 0; state = "searching"; notifyAll(); }
+        else { state = "idle"; search(); }
+    }
 
     public synchronized void search() {
-        if (!paired() || (looking != null && looking.isAlive())) return;
-        state = "searching"; message = "";
+        if (!paired() || looking != null) return;
+        state = "searching"; message = ""; round = 0; changed = false;
+        final int mineEra = era;
         looking = new Thread(() -> {
-            Pin pin = pin();
-            String found = pin == null ? null : Finder.find(pin, places(), mine != null ? mine : Finder.myAddresses());
-            if (found != null) { remember(found); target = found; state = "found"; }
-            else { target = null; state = "notfound"; }
+            int tries = 0;
+            for (;;) {
+                String found = null;
+                try { found = look.find(pin(), places(), mine != null ? mine : Finder.myAddresses(), WAITS[tries]); }
+                catch (RuntimeException e) { /* a damaged list of places: nothing found this time */ }
+                synchronized (Brain.this) {
+                    if (era != mineEra) return;
+                    if (found != null) { remember(found); target = found; state = "found"; looking = null; return; }
+                    if (!changed && tries + 1 >= WAITS.length) { target = null; state = "notfound"; looking = null; return; }
+                    if (!changed) try { Brain.this.wait(pauseMs); } catch (InterruptedException e) { looking = null; return; }
+                    if (era != mineEra) return;
+                    tries = changed ? 0 : tries + 1;
+                    changed = false;
+                    round = tries;
+                }
+            }
         }, "velora-find");
         looking.setDaemon(true);
         looking.start();
@@ -88,6 +115,7 @@ public final class Brain implements Proxy.Host {
             store.put("ca", fresh);
             String place = link.ip + ":" + link.port;
             remember(place);
+            era++; looking = null;                                                   // a look for the laptop as it was before: over
             target = place; state = "found"; message = "";
             pending = "/pair?c=" + link.code + (link.name.length() > 0 ? "&n=" + link.name : "");
             return null;
@@ -98,7 +126,8 @@ public final class Brain implements Proxy.Host {
         }
     }
 
-    public void forget() {
+    public synchronized void forget() {
+        era++; looking = null; notifyAll();
         store.put("ca", null);
         store.put("places", "");
         target = null; pending = null; state = "idle"; message = "";
@@ -124,7 +153,7 @@ public final class Brain implements Proxy.Host {
             else if (path.equals("/_velora/api/go")) pending = null;
             List<String> m = mine != null ? mine : Finder.myAddresses();
             return answer("application/json", "{\"paired\":" + paired() + ",\"state\":" + json(state) + ",\"at\":" + json(target) + ",\"next\":" + json(pending != null ? pending : "/#/home")
-                + ",\"message\":" + json(message) + ",\"networks\":" + m.size() + "}");
+                + ",\"message\":" + json(message) + ",\"networks\":" + m.size() + ",\"round\":" + round + "}");
         }
         String name = path.substring("/_velora/".length());
         if (name.equals("start")) name = "start.html";

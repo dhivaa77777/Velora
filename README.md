@@ -15,6 +15,12 @@ Velora is a free, open-source app for **Windows 10 and 11**. Everything stays on
 | Update or remove it | [Update and uninstall](#update-and-uninstall) |
 | Know what I may do with the code | [License](#license) |
 
+## New in 7.6
+* **Atelier on your phone.** The Velora app (and a paired phone's browser) can now paint a photo from the laptop, using the phone's own graphics chip. Save the video to the phone, or into a protected folder on the laptop. Update Velora on the laptop.
+* **Painted faces, steady photos, a hotspot that stays (7.6.2).** Atelier paints a face with the same brush and colour as the rest of the picture, and leaves no white patches in the background. A person’s photos no longer jump while you scroll. The laptop hotspot no longer drops the phone after two minutes, and has a switch in Settings → Network.
+* **Files keep their names (7.6.1).** The Android app saved everything received from the laptop as `get.bin`; app 1.5 uses the real name. Tap **Update** in the app once.
+* **Connects without "Try again" (7.6.1).** The app keeps looking for the laptop by itself and starts over when the Wi-Fi changes; the laptop moves to the phone's hotspot in seconds. A video says "Saved" only when the phone kept it, a small file sent to the phone is no longer lost, discarding videos asks first, and the phone keeps its own layout sideways.
+
 ## New in 7.5
 * **Atelier (PC).** Pick a photo and watch it being drawn, pencil first, then paint: Natural, Oil, Watercolour, Pastel, Impressionist or Pencil only, with its own music, and save it as a video if you want. It needs a separate graphics card. It has its own place in Settings.
 * **It adapts to every picture.** An Adapting agent reads each photo (faces, scenery, detail, light, haze, colour) and a Colour agent mixes the colours as paint does. There is nothing to choose.

@@ -6,13 +6,21 @@ import { state } from '../../core/store.js';
 
 // 7.3.0 (owner: less wordy): only this release is in view, the earlier notes are folded under it
 const LATEST = [
+  ['Painted faces', 'A face no longer looks like the photo pasted into the painting: it is painted with the same brush and colour as the rest, with only eyes, lips and the like drawn finer. White patches in the background and a pale blotch on brown ground are gone.'],
+  ['Photos stay in place', 'On a person’s page, photos no longer jump about while you scroll and more are added.'],
+  ['The laptop hotspot stays connected', 'It dropped the phone after two minutes. It now has a switch in Settings → Network too.']
+];
+const NEW = [
+  ['Files keep their names on the phone', 'The Android app saved everything from the laptop as “get.bin”. App 1.5 uses the real name. Tap Update in the app once.'],
+  ['Connects without “Try again”', 'The app keeps looking by itself, and looks again when the Wi-Fi changes. The laptop moves to your phone’s hotspot in seconds.'],
+  ['Saved means saved', 'A small file sent to the phone is no longer lost, a video says “Saved” only when the phone kept it, and discarding videos asks first.'],
+  ['Atelier on your phone', 'The Velora app on a paired phone now has Atelier. The phone paints a photo from the laptop with its own chip; there is nothing to set.'],
+  ['You choose where the video goes', 'To the phone’s Downloads, or into a protected folder on the laptop. Nothing is saved by itself.'],
   ['A picture reader', 'Atelier first looks at what is in the photo: one face, many, a crowd or a scene. Faces get a fine brush wherever they are, and so does any fine detail. Collages and group photos no longer come out blurred.'],
   ['Proper pencil portraits', 'Pencil only keeps the eyes, lips and a light skin tone, also on white backgrounds.'],
   ['It adapts by itself', 'A new Adapting agent reads each picture (people or scenery, detail, light, haze, colour) and sets the brushes to suit it. A Colour agent mixes the colours as paint does. There is nothing to choose.'],
   ['Atelier settings', 'Atelier has its own place in Settings, apart from the Gallery: paint, drawing time, music and its three agents.'],
-  ['You choose what to keep', 'The video queue no longer saves by itself. When all the videos are made, tick the ones you want (or Select all), press Save once, and say where: a protected folder, or a folder you paste or pick.']
-];
-const NEW = [
+  ['You choose what to keep', 'The video queue no longer saves by itself. When all the videos are made, tick the ones you want (or Select all), press Save once, and say where: a protected folder, or a folder you paste or pick.'],
   ['Truer paintings', 'Atelier takes its colours from each photo, keeps faces sharp in every paint style, checks each painting against its photo before you see it, and finishes Pencil only as a proper drawing.'],
   ['Atelier music', 'Each paint style has its own music and each photo its own tune, made on this PC. It has nothing to do with your songs. A Music button turns it off while you watch.'],
   ['Videos with sound', 'Save video always makes the same kind of file: MP4 with the music, at the Normal pace, whatever speed you watched at.'],
@@ -69,7 +77,7 @@ const NEW = [
 export function whatsNewCard() {
   const v = (state.hello && state.hello.version) || '';
   const list = items => h('ul.trust-list', items.map(([t, x]) => h('li', h('b', t + ': '), x)));
-  return h('section.card.help-card', h('details.safe-fold', { 'data-find': 'whatsnew' }, h('summary', 'What’s new in Velora ' + (v || '7.5.0')),
+  return h('section.card.help-card', h('details.safe-fold', { 'data-find': 'whatsnew' }, h('summary', 'What’s new in Velora ' + (v || '7.6.2')),
     list(LATEST), h('details.gfx-fold', h('summary', 'Earlier versions'), list(NEW))));
 }
 

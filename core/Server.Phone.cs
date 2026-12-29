@@ -144,8 +144,8 @@ namespace SecureFolder
             try
             {
                 host.Note(on ? "Laptop hotspot switched on" : "Laptop hotspot switched off",
-                    on ? "This PC makes its own Wi-Fi for phones (it shares no internet). Only paired phones can see anything in Velora. Switch it off in Devices."
-                       : "The PC's own hotspot was switched off in Devices.");
+                    on ? "This PC makes its own Wi-Fi for phones (it shares no internet). Only paired phones can see anything in Velora. Switch it off in Settings > Network or in Devices."
+                       : "The PC's own hotspot was switched off.");
             }
             catch (System.Exception dx) { Diag.Note("Server.Phone", dx); }
             string why = on && !h.Running ? h.Why : "";

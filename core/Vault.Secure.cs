@@ -128,11 +128,24 @@ namespace SecureFolder
         /// <summary>6.0 (WP-52): how many items the last opening could not move out of the vault (they stay safe inside; the Activity log says so).</summary>
         internal int UnlockLeft;
 
+        /// <summary>True when a relative name from the owners file, combined with the vault's own path, still stays inside it. A damaged
+        /// or tampered line (e.g. one starting "..\") must never let an ACL change land outside the vault - cheap insurance, since
+        /// nothing in Velora writes such a line today, only HardenOne's own plain relative names.</summary>
+        private bool InVault(string key)
+        {
+            try
+            {
+                string real = Path.GetFullPath(Path.Combine(vault, key));
+                return real.Equals(vault, StringComparison.OrdinalIgnoreCase) || real.StartsWith(vault + "\\", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { return false; }
+        }
+
         private void Soften(SecurityIdentifier fallback)
         {
             System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
             long tList = 0, tDirs = 0, tFiles = 0, tVerify = 0, tRetry = 0;
-            List<KeyValuePair<string, string>> list = ReadOwners();
+            List<KeyValuePair<string, string>> list = ReadOwners().FindAll(kv => InVault(kv.Key));
             long tOwners = clock.ElapsedMilliseconds;
             // Even without a record (e.g. owners file lost) our exact rule is removed from everything.
             HashSet<string> recorded = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

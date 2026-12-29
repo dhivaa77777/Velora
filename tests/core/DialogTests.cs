@@ -81,6 +81,25 @@ namespace VeloraTests
             finally { Theme.Apply(wasDark); Program.AppRoot = saved; }
         }
 
+        /// <summary>7.6.3: the per-folder gallery (StartMuse) must read its page files, update check and APK from the SAME real,
+        /// installed app folder the always-on one already uses - never a stand-in like the Windows Temp folder (a mounted
+        /// gallery used to answer /velora.apk and /velora-app.json from Temp while it was open).</summary>
+        public static void Test_AgentAppFolder_IsTheRealInstalledFolder_NeverTemp()
+        {
+            string saved = Program.AppRoot;
+            string tmp = Path.Combine(Path.GetTempPath(), "velora-tests", "appfolder-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(Path.Combine(tmp, "app"));
+            File.WriteAllText(Path.Combine(tmp, "app", "index.html"), "<html></html>");
+            Program.AppRoot = tmp;
+            try
+            {
+                string got = Agent.AppFolder();
+                Runner.Equal(Path.Combine(tmp, "app"), got, "the real app folder, not a stand-in");
+                Runner.True(got != Path.GetTempPath().TrimEnd('\\'), "never just the bare Windows Temp folder (the old bug)");
+            }
+            finally { Program.AppRoot = saved; }
+        }
+
         /// <summary>5.2.1: the Protect a folder window in Velora's look - a step rail, Velora buttons, rounded fields, no stray
         /// "-" label; every step drawn in dark and light (VELORA_SNAP saves wizard-dark-1.png ... wizard-light-4.png).</summary>
         public static void Test_ProtectWizard_UsesTheVeloraLook()

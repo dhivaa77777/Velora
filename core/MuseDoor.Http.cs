@@ -123,8 +123,10 @@ namespace SecureFolder
                 if (r.Path == "/api/favs") { Fav(s, r, keep); return; }
                 if (r.Path == "/api/marks") { Marks(s, r, keep); return; }
                 if (r.Path == "/api/add") { AddPhoto(s, r, keep); return; }
-                if (r.Path == "/api/atelier") { AtelierSave(s, r, keep); return; }                 // 7.2.0 (MuseDoor.Atelier.cs) - the laptop only
-                if (r.Path == "/api/atelier/faces") { AtelierFaces(s, r, keep); return; }         // 7.5.0 (the picture reader) - the laptop only
+                if (r.Path == "/api/atelier") { AtelierSave(s, r, keep); return; }                 // 7.2.0 (MuseDoor.Atelier.cs)
+                if (r.Path == "/api/atelier/faces") { AtelierFaces(s, r, keep); return; }         // 7.5.0 (the picture reader)
+                if (r.Path == "/api/atelier/ask") { AtelierAskOut(s, r, keep); return; }          // 7.6.0: a phone, before a video goes to its Downloads
+                if (r.Path == "/api/atelier/send") { AtelierSend(s, r, keep); return; }           // 7.6.0
                 if (r.Path == "/api/people/columns" || r.Path == "/api/people/cells") { PeopleChange(s, r, keep); return; }   // 7.0.0 (People info; MuseDoor.People.cs) - the laptop only
                 if (r.Path == "/api/cast") { CastSend(s, r, keep); return; }                    // 6.2 (Cast to laptop; MuseDoor.Cast.cs)
                 Send(s, r, 404, "application/json", Encoding.UTF8.GetBytes("{\"error\":\"unknown\"}"), keep, null);
@@ -172,6 +174,7 @@ namespace SecureFolder
                 return;
             }
             if (r.Path.StartsWith("/api/file/")) { Download(s, r, r.Path.Substring(10), keep); return; }
+            if (r.Path.StartsWith("/api/atelier/take/")) { AtelierTake(s, r, r.Path.Substring(18), keep); return; }
             if (r.Path == "/api/added") { Added(s, r, keep); return; }
             if (r.Path == "/api/people") { PeopleReply(s, r, keep); return; }                              // 7.0.0 (People info; MuseDoor.People.cs)
             if (r.Path == "/api/datehints") { DateHintsReply(s, r, keep); return; }              // 6.1 (Date Detective; MuseDoor.Dates.cs)

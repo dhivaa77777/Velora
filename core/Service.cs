@@ -31,7 +31,7 @@ namespace SecureFolder
         private bool broken, goneLogged;                     // broken = settings unreadable: safe mode, change nothing
         private readonly HashSet<FolderConfig> stopped = new HashSet<FolderConfig>();   // safety stop already logged
         private readonly Dictionary<FolderConfig, byte[]> deks = new Dictionary<FolderConfig, byte[]>();   // encryption keys of folders opened since start
-        private static readonly bool TestMode = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SECUREFOLDER_PIPE"));
+        private static readonly bool TestMode = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("SECUREFOLDER_PIPE")) && Config.TestOverridesAllowed;
 
         public int Run()
         {

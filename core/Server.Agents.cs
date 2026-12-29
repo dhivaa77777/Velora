@@ -8,6 +8,14 @@ namespace SecureFolder
 {
     internal sealed partial class VeloraServer
     {
+        /// <summary>Which of Atelier's agents are switched on: a phone follows the switches, it cannot change them.</summary>
+        private static string AgentsForPhone()
+        {
+            System.Collections.Generic.List<string> on = new System.Collections.Generic.List<string>();
+            foreach (string id in new[] { "adapt", "colour", "atelier" }) if (AgentBoard.On(id)) on.Add(Http.Json(id));
+            return string.Join(",", on.ToArray());
+        }
+
         private void AgentsApi(HttpReq r, Stream s, bool keep, string kind, string p)
         {
             if (kind == "phone" || r.Remote) { Http.JsonReply(s, r, 403, "{\"error\":\"Do this on the laptop.\"}", keep); return; }

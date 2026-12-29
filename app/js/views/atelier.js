@@ -1,6 +1,7 @@
 /* Velora - views/atelier.js (7.2.0, owner): ATELIER - an artist draws one of your photos in front of you: pencil first, then colour.
-   Its own place in the side bar, below Gallery. PC only, and only on a PC with a graphics card of its own (about 4 GB or more):
-   the laptop says so in its first answer; without it there is no entry and no page. The engine behind it: core/AtelierEngine.cs and
+   Its own place in the side bar, below Gallery. On the laptop only with a graphics card of its own (about 4 GB or more); on a
+   paired phone (7.6.0) it paints with the phone's own chip. The laptop says so in its first answer; without it there is no entry and
+   no page. The engine behind it: core/AtelierEngine.cs and
    js/atelier/ (plan.js looks and plans, draw.js draws, styles.js holds the paint styles).
      #/atelier                        every person: one photo and the name (no slideshow)
      #/atelier/muse/<person>          that person's photos
@@ -10,9 +11,10 @@
 import { h, icon, mark, clear } from '../core/dom.js';
 import { folders, state, subscribe, isPhone } from '../core/store.js';
 import { onLeave, redraw } from '../core/router.js';
-import { toast } from '../core/ui.js';
+import { toast, confirm } from '../core/ui.js';
 import { S, load, on, lockDown, reset, ref, photosOf, museOrder, isSheet, display } from '../gallery/lib.js';
 import { img, reveal, count } from '../gallery/fx.js';
+import { columns } from '../gallery/columns.js';
 import { forget as forgetPeople } from '../gallery/people.js';
 import { STYLES, styleOf } from '../atelier/styles.js';
 import { open as openFolder } from './vault.js';
@@ -20,12 +22,15 @@ import { read as readAgents } from '../core/agents.js';
 import * as Queue from '../atelier/queue.js';
 import { whereToSave, store } from '../atelier/where.js';
 import * as Choices from '../atelier/choices.js';
+import { level, stepDown } from '../atelier/device.js';
+import { keepAwake } from '../gallery/awake.js';
 
 export const live = false;
 export const keepsScroll = false;
 
-/** May this window show Atelier at all? (The laptop's answer: a graphics card of its own, and never on a phone.) */
-export const allowed = () => !isPhone() && !!(state.hello && state.hello.atelier);
+/** May this window show Atelier at all? (The laptop's answer.) */
+export const allowed = () => !!(state.hello && state.hello.atelier);
+const tap = () => (isPhone() ? 'Tap' : 'Click');
 
 const LENGTHS = Choices.LENGTHS;
 let length = 75, style = 'natural';                          // what Settings → Atelier holds (atelier/choices.js)
@@ -45,7 +50,9 @@ export function render([sub]) {
   if (!openId) return chooser();
   import('../atelier/draw.js').catch(() => {});             // stage two: you are in Atelier, so the engine is fetched and stands by
   style = Choices.paint(); length = Choices.length();
-  const asked = readAgents().then(d => { queueOn = d.agents.some(a => a.id === 'atelier' && a.on); colourOn = d.agents.some(a => a.id === 'colour' && a.on); adaptOn = d.agents.some(a => a.id === 'adapt' && a.on); if (!queueOn) Queue.empty(); }).catch(() => { queueOn = colourOn = adaptOn = false; });
+  // a phone follows the laptop's agent switches (they come with the first answer); the laptop's window reads them
+  const agentsOn = isPhone() ? Promise.resolve(state.hello.atAgents || []) : readAgents().then(d => d.agents.filter(a => a.on).map(a => a.id));
+  const asked = agentsOn.then(on => { queueOn = on.includes('atelier'); colourOn = on.includes('colour'); adaptOn = on.includes('adapt'); if (!queueOn) Queue.empty(); }).catch(() => { queueOn = colourOn = adaptOn = false; });
 
   const root = h('div.page.atelier');
   let easel = null;
@@ -113,7 +120,7 @@ function queueBar(changed) {
   if ((!queueOn && !held) || (!n && !held && !changed)) return null;
   const choice = (label, options, now, pick) => h('div.seg', { role: 'group', 'aria-label': label }, options.map(([v, t]) =>
     h('button', { type: 'button', 'data-v': v, 'aria-pressed': String(v === now), onclick: e => { pick(v); for (const b of e.currentTarget.parentNode.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); } }, t)));
-  return h('div.card.at-queuebar', h('b', n ? n + (n === 1 ? ' video' : ' videos') + ' waiting' : held ? held + (held === 1 ? ' video' : ' videos') + ' made, not saved' : 'Click the photos you want as videos'),
+  return h('div.card.at-queuebar', h('b', n ? n + (n === 1 ? ' video' : ' videos') + ' waiting' : held ? held + (held === 1 ? ' video' : ' videos') + ' made, not saved' : tap() + ' the photos you want as videos'),
     h('span.spacer'),
     held && !n ? h('a.btn.sm.primary', { href: '#/atelier/queue', 'data-at': 'choose' }, 'Choose what to save') : null,
     n ? h('a.btn.sm.primary', { href: '#/atelier/queue', 'data-at': 'make' }, icon('play'), 'Make the videos') : null,
@@ -124,7 +131,7 @@ function queueBar(changed) {
 
 function photosPage(root, m) {
   const ps = photosOf(m);
-  const wall = h('section.masonry'), sentinel = h('div.sentinel');
+  const wall = columns(h('section.masonry')), sentinel = h('div.sentinel');
   let shown = 0, io = null, picking = false;
   const bar = h('div');
   const paint = a => { const on = Queue.has(a.dataset.key); a.classList.toggle('picked', on); if (picking) a.setAttribute('aria-pressed', String(on)); else a.removeAttribute('aria-pressed'); };
@@ -141,12 +148,12 @@ function photosPage(root, m) {
       wall.append(a); paint(a);
     }
     shown += 40; reveal(wall);
-    if (shown >= ps.length && io) io.disconnect();
+    if (io) { io.unobserve(sentinel); if (shown < ps.length) io.observe(sentinel); }
   };
   const pickB = h('button.btn.sm', { type: 'button', 'data-at': 'several', 'aria-pressed': 'false', onclick: () => {
     picking = !picking; pickB.setAttribute('aria-pressed', String(picking)); pickB.textContent = picking ? 'Done choosing' : 'Make several videos'; sync();
   } }, 'Make several videos');
-  root.append(head(display(m.name), 'Click a photo and the drawing starts.', ['#/atelier', 'All people']), queueOn ? h('div.at-several', pickB) : '', bar, wall, sentinel);
+  root.append(head(display(m.name), tap() + ' a photo and the drawing starts.', ['#/atelier', 'All people']), queueOn ? h('div.at-several', pickB) : '', bar, wall, sentinel);
   more(); sync();
   if (shown < ps.length) { io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) more(); }, { rootMargin: '600px' }); io.observe(sentinel); onLeave(() => io.disconnect()); }
 }
@@ -161,24 +168,29 @@ function madeList() {
   const save = async () => {
     if (busy || !chosen().length) return;
     busy = true;
-    const where = await whereToSave(chosen().length);
+    const where = await whereToSave(chosen().map(v => v.key));
     if (!where) { busy = false; show(); return; }
     show();
-    let done = 0;
+    let done = 0, sent = 0;
     for (const v of chosen()) {
-      try { const got = await store(v.who, v.style, v.blob, where); v.saved = got.name; v.said = got.said; done++; }
-      catch (e) { toast(e.message, true); break; }
+      try {
+        const got = await store(v.who, v.style, v.blob, where);
+        if (got.sure) { v.saved = got.name; v.said = got.said; done++; }
+        else { v.sent = got.name; v.pick = false; sent++; }          // the browser does not say whether it kept it: it can be sent again
+      } catch (e) { toast(e.message, true); break; }
     }
     busy = false; show();
     if (done) toast(done === 1 ? 'Video saved.' : done + ' videos saved.');
+    else if (sent) toast('Sent to this phone. Check its Downloads.');
   };
   const row = v => {
     if (!urls.has(v)) urls.set(v, URL.createObjectURL(v.blob));
     const name = display(v.who) + ' · ' + styleOf(v.style).name;
     return h('div.at-one',
       h('input', { type: 'checkbox', 'data-at': 'pick', checked: !!(v.pick || v.saved), disabled: !!(v.saved || busy), 'aria-label': 'Save ' + name, onchange: e => { v.pick = e.target.checked; tally(); } }),
-      h('video', { src: urls.get(v), controls: true, preload: 'metadata', playsInline: true }),
-      h('div.at-onewhat', h('b', name), v.saved ? h('small.muted', 'Saved as “' + v.saved + '” ' + v.said) : null));
+      h('video', { src: urls.get(v), poster: v.still || null, controls: true, preload: 'metadata', playsInline: true }),   // the finished painting, not the blank first frame
+      h('div.at-onewhat', h('b', name), v.saved ? h('small.muted', 'Saved as “' + v.saved + '” ' + v.said)
+        : v.sent ? h('small.muted', 'Sent to this phone’s Downloads as “' + v.sent + '”. Check it is there; you can send it again.') : null));
   };
   let all = null, saveB = null;
   const tally = () => {                                            // the two controls follow the ticks
@@ -186,6 +198,11 @@ function madeList() {
     if (all) { all.checked = n > 0 && n === m; all.indeterminate = n > 0 && n < m; }
     if (saveB) { saveB.disabled = !n || busy; clear(saveB).append(icon('download'), busy ? 'Saving…' : n ? 'Save ' + n + (n === 1 ? ' video' : ' videos') : 'Save'); }
   };
+  async function discard() {                                       // minutes of drawing: never on one tap
+    const n = Queue.unsaved();
+    if (n && !await confirm({ title: n === 1 ? 'Discard this video?' : 'Discard these ' + n + ' videos?', text: 'Not saved anywhere. Making a video again takes the whole drawing once more.', ok: 'Discard', cancel: 'Keep', danger: true })) return;
+    Queue.ready.length = 0; show();
+  }
   function show() {
     free(); clear(box); all = saveB = null;
     if (!Queue.ready.length) return;
@@ -196,7 +213,7 @@ function madeList() {
     box.append(h('div.card', h('h2.section-title', left().length ? 'Choose what to save' : 'Saved'),
       h('p.small.muted', 'Nothing is saved until you press Save, and you choose where. Videos not saved are lost when the folder they came from locks, or Velora closes.'),
       h('div.at-pickbar', all ? h('label', all, 'Select all') : null, h('span.spacer'), saveB,
-        h('button.btn.sm', { type: 'button', 'data-at': 'drop', disabled: busy, onclick: () => { Queue.ready.length = 0; show(); } }, left().length ? 'Discard the rest' : 'Clear the list')),
+        h('button.btn.sm', { type: 'button', 'data-at': 'drop', disabled: busy, onclick: discard }, left().length ? 'Discard the rest' : 'Clear the list')),
       Queue.ready.map(row)));
     tally();
   }
@@ -215,7 +232,7 @@ function queuePage(root) {
     clear(stage);
     const item = Queue.waiting[0];
     if (!item) {
-      if (!made && !Queue.ready.length) stage.append(h('div.card.empty', h('h2', 'Nothing is waiting'), h('p', failed ? failed + ' could not be made.' : 'Choose a person, press “Make several videos” and click the photos.')));
+      if (!made && !Queue.ready.length) stage.append(h('div.card.empty', h('h2', 'Nothing is waiting'), h('p', failed ? failed + ' could not be made.' : 'Choose a person, press “Make several videos” and ' + tap().toLowerCase() + ' the photos.')));
       else if (made) stage.append(h('p.muted', made + (made === 1 ? ' video made.' : ' videos made.') + (failed ? ' ' + failed + ' could not be made.' : '')));
       held.show();                                                  // the choosing comes now, when the last one is finished
       return;
@@ -225,7 +242,7 @@ function queuePage(root) {
     style = item.style;
     easel = drawing(stage, m, p, { title: 'Video ' + (made + failed + 1) + ' of ' + total(), finished: video => {
       if (closed) return;
-      Queue.drop(item.key); if (video) { made++; Queue.ready.push({ who: item.who, style: video.style, blob: video.blob, saved: '', said: '', pick: false, from: (state.status && state.status.gallery) || '' }); } else failed++;
+      Queue.drop(item.key); if (video) { made++; Queue.ready.push({ who: item.who, key: item.key, style: video.style, blob: video.blob, still: video.still, saved: '', said: '', sent: '', pick: false, from: (state.status && state.status.gallery) || '' }); } else failed++;
       timer = setTimeout(next, 600);
     } });
   };
@@ -233,7 +250,8 @@ function queuePage(root) {
   return { close() { closed = true; clearTimeout(timer); if (easel) easel.close(); easel = null; held.close(); style = before; } };
 }
 
-/** The photo's shape: the size of the sheet (long side 1600, even numbers, for the video) and a copy the engine looks at (about 1100).
+/** The photo's shape: the size of the sheet (long side 1600, even numbers, for the video) and a copy the engine looks at (about 1100);
+ *  less on a phone that cannot carry that (atelier/device.js).
  *  The original; the large copy when the browser cannot read it. */
 async function picture(p) {
   let bmp = null;
@@ -241,13 +259,13 @@ async function picture(p) {
     try { const r = await fetch('/' + size + '/' + p.key, { credentials: 'same-origin' }); if (r.ok) { bmp = await createImageBitmap(await r.blob()); break; } } catch { /* try the next */ }
   }
   if (!bmp) throw new Error('This photo could not be read.');
-  const long = Math.max(bmp.width, bmp.height), even = v => Math.max(2, Math.round(v / 2) * 2);
-  const k = Math.min(1600 / long, 2), j = Math.min(1100 / long, 1.6);
+  const long = Math.max(bmp.width, bmp.height), even = v => Math.max(2, Math.round(v / 2) * 2), size = level();
+  const k = Math.min(size.sheet / long, 2), j = Math.min(size.look / long, 1.6);
   const sheet = { width: even(bmp.width * k), height: even(bmp.height * k) };
   const c = document.createElement('canvas'); c.width = even(bmp.width * j); c.height = even(bmp.height * j);
   const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(bmp, 0, 0, c.width, c.height);
   // a larger grey copy for the picture reader, so the small faces of a crowd can still be found in it
-  const s = Math.min(2200 / long, 1.6), big = document.createElement('canvas'); big.width = even(bmp.width * s); big.height = even(bmp.height * s);
+  const s = Math.min(size.seek / long, 1.6), big = document.createElement('canvas'); big.width = even(bmp.width * s); big.height = even(bmp.height * s);
   const y = big.getContext('2d', { willReadFrequently: true }); y.imageSmoothingQuality = 'high'; y.drawImage(bmp, 0, 0, big.width, big.height);
   const rgba = y.getImageData(0, 0, big.width, big.height).data, grey = new Uint8Array(big.width * big.height);
   for (let i = 0; i < grey.length; i++) grey[i] = (rgba[i * 4] * 77 + rgba[i * 4 + 1] * 150 + rgba[i * 4 + 2] * 29) >> 8;
@@ -264,7 +282,7 @@ async function findFaces({ grey, width, height, down }) {
     return r.ok && Array.isArray(d.faces) ? d.faces.map(f => f.map(v => Math.round(v * down))) : null;
   } catch { return null; }
 }
-const reading = faces => faces === null ? 'Picture reader: faces cannot be looked for on this PC, so the photo is painted as a whole.'
+const reading = faces => faces === null ? 'Picture reader: faces cannot be looked for on ' + (isPhone() ? 'the laptop' : 'this PC') + ', so the photo is painted as a whole.'
   : !faces.length ? 'Picture reader: no face found. Painted as a scene, finer wherever there is detail.'
   : 'Picture reader: ' + (faces.length === 1 ? 'one face' : faces.length >= 8 ? 'a crowd, ' + faces.length + ' faces' : faces.length + ' faces') + ' found. Faces and fine detail get a fine brush.';
 
@@ -324,6 +342,8 @@ function drawing(root, m, p, queued) {
 
   let canvas = null, hand = null, closed = false, taped = null, saving = false, dest = null, shot = null, worker = null, studio = null, painted = null, job = 0;
   let music = null, tune = null, scoreKey = '', piece = null, turn = 0;
+  let lit = null;                                                   // a phone's screen stays on while the hand is at work
+  const screen = on => { if (!isPhone()) return; if (on && !lit) lit = keepAwake(); else if (!on && lit) { lit(); lit = null; } };
   const pace = () => saving ? videoSeconds() : length;
   const speedsOff = off => { for (const b of speeds.children) b.disabled = off; };
   /* The music of this picture in this style, written for a drawing of this many seconds (the last two ring on the finished picture). */
@@ -340,6 +360,16 @@ function drawing(root, m, p, queued) {
   const fresh = () => {                                             // a new sheet: a canvas the card has let go of cannot be used again
     canvas = h('canvas.at-canvas', { width: shot ? shot.sheet.width : 3, height: shot ? shot.sheet.height : 2, 'aria-label': 'A drawing of ' + display(m.name), role: 'img' });
     clear(sheet).append(canvas);
+  };
+
+  /* A small picture of the finished painting, for the list of made videos. Taken right after the chip has drawn it. */
+  const still = () => {
+    try {
+      const k = Math.min(1, 480 / Math.max(canvas.width, canvas.height)), c = document.createElement('canvas');
+      c.width = Math.max(2, Math.round(canvas.width * k)); c.height = Math.max(2, Math.round(canvas.height * k));
+      c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', .82);
+    } catch { return ''; }
   };
 
   /* The drawing and its music are taped from the first stroke. Save keeps that tape when you watched at the video's own pace;
@@ -360,7 +390,7 @@ function drawing(root, m, p, queued) {
     end() {                                                        // the finished picture stays on the tape for two seconds
       const t = taped; if (!t || t.rec.state === 'inactive') return;
       t.whole = true;
-      let n = 0; const hold = setInterval(() => { if (hand && !closed) hand.again(); if (++n < 20) return; clearInterval(hold);
+      let n = 0; const hold = setInterval(() => { if (hand && !closed) { hand.again(); if (n === 19) t.still = still(); } if (++n < 20) return; clearInterval(hold);
         if (taped !== t || t.rec.state === 'inactive') return;
         t.rec.onstop = () => { t.blob = new Blob(t.parts, { type: t.type.split(';')[0] }); if (saving) keep(); else saveB.disabled = false; };
         t.rec.stop(); }, 100);
@@ -370,13 +400,13 @@ function drawing(root, m, p, queued) {
   async function keep() {
     const t = taped; if (!t || !t.blob) return;
     saving = false; saveB.disabled = true;
-    if (queued) { queued.finished({ style: t.style, blob: t.blob }); return; }          // the queue only holds it: you say what is saved
+    if (queued) { queued.finished({ style: t.style, blob: t.blob, still: t.still }); return; }          // the queue only holds it: you say what is saved
     note.textContent = 'Saving the video…';
     try {
       const got = await store(m.name, t.style, t.blob, dest);
-      note.textContent = 'Saved as “' + got.name + '” ' + got.said + '.';
-      toast('Video saved.');
-    } catch (e) { note.textContent = ''; toast(e.message, true); }
+      note.textContent = got.sure ? 'Saved as “' + got.name + '” ' + got.said + '.' : 'Sent ' + got.said.replace(' (not protected)', '') + ' as “' + got.name + '” (not protected). Check it is there.';
+      toast(got.sure ? 'Video saved.' : 'Sent to this phone.');
+    } catch (e) { note.textContent = e.message; toast(e.message, true); }
     saveB.disabled = false; speedsOff(false);
     if (hand && hand.finished) hand.speed(length);
   }
@@ -388,11 +418,11 @@ function drawing(root, m, p, queued) {
     tape.drop(); tune.stop(); the.pause(); the.speed(pace());
     const [ok, sound] = await Promise.all([score(pace()), tune.ready()]);
     if (!ok || closed || mine !== job || round !== turn || the !== hand) return;
-    tape.start(sound); the.restart(); tune.play(0); label(); hold();
+    tape.start(sound); the.restart(); tune.play(0); screen(true); label(); hold();
   };
 
-  const halt = () => { hand.pause(); tune.pause(); if (taped && taped.rec.state === 'recording') taped.rec.pause(); label(); };
-  const resume = () => { hand.play(); tune.play(hand.fraction * pace()); if (taped && taped.rec.state === 'paused') taped.rec.resume(); label(); };
+  const halt = () => { hand.pause(); tune.pause(); if (taped && taped.rec.state === 'recording') taped.rec.pause(); screen(false); label(); };
+  const resume = () => { hand.play(); tune.play(hand.fraction * pace()); if (taped && taped.rec.state === 'paused') taped.rec.resume(); screen(true); label(); };
   playB.onclick = () => {
     if (hand.finished) return run();
     held = '';
@@ -400,21 +430,22 @@ function drawing(root, m, p, queued) {
   };
 
   /* It waits by itself while the window is out of sight (nothing would be drawn, the video would stand still) and, in the queue,
-     while the laptop is on battery. It goes on by itself; a pause you pressed stays. */
+     while the laptop is on battery (a phone: below 20 % and not charging). It goes on by itself; a pause you pressed stays. */
   let held = '', battery = null;
   const hold = () => {
     if (!hand || closed || hand.finished) return;
-    const why = document.hidden ? 'hidden' : queued && battery && !battery.charging ? 'battery' : '';
+    const low = battery && !battery.charging && (!isPhone() || battery.level <= .2);
+    const why = document.hidden ? 'hidden' : queued && low ? 'battery' : '';
     if (why && hand.running) { held = why; halt(); }
     else if (!why && held) { held = ''; resume(); }
     if (held === 'battery') stageName.textContent = 'Waiting for the charger';
   };
   document.addEventListener('visibilitychange', hold);
-  if (queued && navigator.getBattery) navigator.getBattery().then(b => { if (closed) return; battery = b; b.addEventListener('chargingchange', hold); hold(); }).catch(() => {});
+  if (queued && navigator.getBattery) navigator.getBattery().then(b => { if (closed) return; battery = b; b.addEventListener('chargingchange', hold); b.addEventListener('levelchange', hold); hold(); }).catch(() => {});
   againB.onclick = run;
-  skipB.onclick = () => { turn++; tape.drop(); tune.stop(); saving = false; speedsOff(false); note.textContent = ''; hand.skip(); saveB.disabled = !videoType(); label(); };
+  skipB.onclick = () => { turn++; tape.drop(); tune.stop(); saving = false; speedsOff(false); note.textContent = ''; hand.skip(); screen(false); saveB.disabled = !videoType(); label(); };
   saveB.onclick = async () => {
-    const chosen = await whereToSave(1);
+    const chosen = await whereToSave([p.key]);
     if (!chosen || closed) return;
     dest = chosen;
     const t = taped;
@@ -426,7 +457,7 @@ function drawing(root, m, p, queued) {
   const showColours = (adapted, list) => {
     clear(colours);
     if (adapted) colours.append(h('span', 'Adapted to this picture: ' + adapted.words.join(' · ')));
-    if (list) colours.append(h('span.at-dots', list.map(c => h('i', { style: { background: c }, title: c }))));
+    if (list) colours.append(h('span', 'Paints in this painting:'), h('span.at-dots', list.map(c => h('i', { style: { background: c }, title: c }))));
   };
 
   /* Planning happens on its own thread; the newest request wins. */
@@ -447,12 +478,13 @@ function drawing(root, m, p, queued) {
   async function make(restyle = false) {
     const mine = ++job;
     const from = restyle && hand && hand.fraction > hand.pencilEnd - .001 && style !== 'pencil' ? hand : null;
-    tape.drop(); if (tune) tune.stop(); scoreKey = ''; saving = false; speedsOff(false); note.textContent = '';
+    tape.drop(); if (tune) tune.stop(); screen(false); scoreKey = ''; saving = false; speedsOff(false); note.textContent = '';
     for (const b of [playB, againB, skipB, saveB]) b.disabled = true;
     if (hand) hand.pause();
     stageName.textContent = 'Preparing the canvas…'; bar.style.width = '0%';
     try {
-      if (!studio) [{ studio, painted }, music, shot] = await Promise.all([import('../atelier/draw.js'), import('../atelier/music.js'), picture(p)]);
+      if (!studio) [{ studio, painted }, music] = await Promise.all([import('../atelier/draw.js'), import('../atelier/music.js')]);
+      if (!shot) shot = await picture(p);
       if (closed || mine !== job) return;
       if (!tune) { tune = music.speaker(); tune.quiet(quiet()); }
       score(queued ? videoSeconds() : length);                        // written while the drawing is being planned
@@ -476,12 +508,16 @@ function drawing(root, m, p, queued) {
           bar.style.width = (f * 100).toFixed(1) + '%'; stageName.textContent = f >= 1 ? 'Finished' : name;
           if (hand && hand.running && tune.playing && Math.abs(tune.at() - f * pace()) > 1.5) tune.play(f * pace());   // a slow moment: the music waits for the hand
         },
-        onDone: () => { label(); tape.end(); },
-        onLost: () => { stageName.textContent = 'The graphics card stopped the drawing. Open the photo again.'; }
+        onDone: () => { screen(false); label(); tape.end(); },
+        onLost: () => {
+          screen(false);
+          if (!stepDown()) { stageName.textContent = 'The graphics ' + (isPhone() ? 'chip' : 'card') + ' stopped the drawing. Open the photo again.'; return; }
+          hand = null; canvas = null; shot = null; make();             // a phone that could not carry it: once more, lighter
+        }
       });
       for (const b of [playB, againB, skipB]) b.disabled = false;
       const name = chipName(hand.chip);
-      chip.textContent = !name ? '' : BUILT_IN.test(name) ? 'Drawing on the built-in chip (' + name + '). To use your graphics card: Settings → This window → Graphics.' : 'Drawing on your ' + name + '.';
+      chip.textContent = !name ? '' : isPhone() ? 'Painting on this phone\u2019s own chip (' + name + ').' : BUILT_IN.test(name) ? 'Drawing on the built-in chip (' + name + '). To use your graphics card: Settings → This window → Graphics.' : 'Drawing on your ' + name + '.';
       canvas.atelier = hand;                                        // (tests look at single moments through this)
       if (queued) {
         if (!videoType()) { note.textContent = 'This window cannot record a video, so the queue stays where it is.'; return; }
@@ -489,12 +525,12 @@ function drawing(root, m, p, queued) {
       }
       if (from) {                                                   // another style after the pencil: straight to its colour and its music
         const the = hand; the.seek(the.pencilEnd); saveB.disabled = !videoType();
-        if (await score(length) && !closed && mine === job) { the.play(); tune.play(the.pencilEnd * length); label(); }
+        if (await score(length) && !closed && mine === job) { the.play(); tune.play(the.pencilEnd * length); screen(true); label(); }
       } else await run();
     } catch (e) { if (!closed && mine === job) { stageName.textContent = 'It could not be drawn.'; note.textContent = e.message; if (queued) queued.finished(false); } }
   }
   make();
 
-  return { close() { closed = true; job++; document.removeEventListener('visibilitychange', hold); if (battery) battery.removeEventListener('chargingchange', hold);
+  return { close() { closed = true; job++; screen(false); document.removeEventListener('visibilitychange', hold); if (battery) { battery.removeEventListener('chargingchange', hold); battery.removeEventListener('levelchange', hold); }
     tape.drop(); if (tune) tune.close(); if (worker) worker.terminate(); if (hand) hand.destroy(); hand = null; } };
 }

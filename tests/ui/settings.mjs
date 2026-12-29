@@ -215,6 +215,21 @@ export async function settingsTests(b, test, ok, BASE, errorsExceptPhone) {
     const errs = errorsExceptPhone(b).filter(e => !/401.*\/(t|g|m|l|o)\/[0-9a-f]{12}/.test(e));
     ok(errs.length === 0, 'console errors: ' + errs.join(' | '));
   });
+  // needs the dev server's pretend radio (VELORA_DEV_HOTSPOT=1); without it the row is rightly not there
+  await test('7.6.2 Settings > Network: the laptop hotspot is switched on and off there', async () => {
+    const lap = () => b.eval(`fetch('/api/v1/phone', { headers: { 'X-Velora': '1' } }).then(r => r.json()).then(p => p.laptop || {})`);
+    if (!(await lap()).capable) return;
+    await b.eval(`location.hash = '#/devices'`); await sleep(300); await b.eval(`location.hash = '#/settings/network'`);
+    const sw = `document.querySelector('[data-set-laptop-hotspot]')`;
+    const shows = async on => { for (let i = 0; i < 60; i++) { await sleep(250); if (await b.eval(`!!${sw} && ${sw}.getAttribute('aria-checked') === '${on}' && !${sw}.disabled`)) return true; } return false; };
+    ok(await shows(false), 'the switch is in the Network settings, off');
+    await b.eval(`${sw}.click()`);
+    ok(await shows(true) && (await lap()).on === true, 'on: the laptop keeps it, and the switch shows it');
+    ok(await b.eval(`/Your phone joins the Wi-Fi/.test(document.querySelector('.wy-card').textContent)`), 'it says what to join');
+    await b.eval(`${sw}.click()`);
+    ok(await shows(false) && (await lap()).on === false, 'and off again');
+  });
+
   await test('6.8.11 Settings > Network: Ways to connect - the home door is OFF by default, the choices, each way Active/Resting/Off in plain words, the self-test button', async () => {
     const api = path => b.eval(`fetch('${path}', { headers: { 'X-Velora': '1' } }).then(r => r.json())`);
     const post = path => b.eval(`fetch('${path}', { method: 'POST', headers: { 'X-Velora': '1', 'X-Muse': '1' } }).then(r => r.status)`);

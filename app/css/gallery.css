@@ -75,9 +75,11 @@ img.fade.in { opacity: 1; }
 .bar-tools { display: flex; align-items: center; gap: var(--s3); flex-wrap: wrap; margin-bottom: var(--s4); }
 .bar-tools h1, .bar-tools h2 { font-size: var(--t-lg); margin-right: var(--s3); }
 /* as many columns as the display has room for (wider display = more columns, tiles keep their size) */
-.masonry { columns: 10 240px; column-gap: var(--s3); }
-.masonry[data-size="s"] { columns: 14 160px; }
-.masonry[data-size="l"] { columns: 5 420px; }
+/* 7.6.2: a grid of 2px rows, not CSS columns - a photo keeps its place when more are added (js/gallery/columns.js) */
+.masonry { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(240px, (100% - 9 * var(--s3)) / 10)), 1fr)); grid-auto-rows: 2px; column-gap: var(--s3); align-items: start; }
+.masonry[data-size="s"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(160px, (100% - 13 * var(--s3)) / 14)), 1fr)); }
+.masonry[data-size="l"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, max(420px, (100% - 4 * var(--s3)) / 5)), 1fr)); }
+.masonry > :not(.gm) { grid-column: 1 / -1; grid-row-end: span 60; }
 .gm { position: relative; display: block; width: 100%; margin: 0 0 var(--s3); padding: 0; border: 0; border-radius: var(--r-md); overflow: hidden; cursor: zoom-in; break-inside: avoid; }
 .gm img { width: 100%; height: 100%; object-fit: cover; transition: transform var(--d-slow) var(--ease-out), opacity var(--d-slow); }
 .gm:hover img { transform: scale(1.04); }
@@ -346,7 +348,7 @@ button.g-tab { background: none; font: 600 var(--t-sm) var(--font-ui); cursor: p
   .m-hero { grid-template-columns: 1fr; gap: var(--s5); }
   .m-stack { height: 260px; width: 100%; max-width: 240px; margin: 0 auto; }
   .mgrid { grid-template-columns: repeat(2, 1fr); gap: var(--s3); }
-  .masonry { columns: 2; column-gap: 6px; } .masonry[data-size="s"] { columns: 3; } .masonry[data-size="l"] { columns: 1; }
+  .masonry { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; } .masonry[data-size="s"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } .masonry[data-size="l"] { grid-template-columns: minmax(0, 1fr); }
   .gm { margin-bottom: 6px; }
   .stats { gap: var(--s4); }
   .v-looks { top: calc(8px + env(safe-area-inset-top)); }

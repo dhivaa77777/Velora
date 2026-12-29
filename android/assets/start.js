@@ -4,6 +4,7 @@ import { openScanner } from './web/core/scanner.js';
 const $ = id => document.getElementById(id);
 const post = async (path, query = '') => (await fetch('/_velora/api/' + path + query, { method: 'POST' })).json();
 let timer = 0, scanner = null, asked = false, started = Date.now();
+let again = 0, tries = 0;                       // 7.6.1: while this screen is up it looks again by itself
 // the laptop hung up on us (?refused), or a page asked for the camera (?scan): say so and wait - going back by itself would loop
 let refused = location.search.includes('refused'), rescan = location.search.includes('scan');
 
@@ -16,10 +17,13 @@ function show(s) {
   const say = $('say');
   $('localBtn').hidden = !needsLocal();
   if (needsLocal()) { say.textContent = 'Android needs your permission to reach your laptop. Tap “Allow local network”.'; $('busy').hidden = true; return; }
+  const missing = s.paired && s.state === 'notfound', still = s.paired && s.state === 'searching' && (s.round > 0 || tries > 0);
   $('busy').hidden = !(s.paired && (s.state === 'searching' || s.state === 'idle'));
   $('scanBtn').hidden = s.paired || !!scanner;
-  $('retry').hidden = !(s.paired && s.state === 'notfound');
-  $('help').hidden = !(s.paired && s.state === 'notfound') && !(!s.paired && s.message);
+  $('retry').hidden = !(missing || still);
+  $('help').hidden = !(missing || still) && !(!s.paired && s.message);
+  // the laptop may only just have joined the phone's hotspot or the Wi-Fi: no tap needed
+  if (missing && !again && tries < 20 && !document.hidden) again = setTimeout(async () => { again = 0; tries++; await post('search'); }, 5000);
   if (rescan || (s.paired && s.state === 'found' && refused)) {
     clearInterval(timer);
     say.textContent = rescan ? 'On the laptop open Velora → Devices → Add a phone, then scan the code here.'
@@ -37,6 +41,7 @@ function show(s) {
   if (s.message) say.textContent = s.message;
   else if (!s.paired) say.textContent = 'On the laptop open Velora → Devices → Add a phone, then scan the code here. You only do this once.';
   else if (s.state === 'notfound') say.textContent = s.networks ? 'Laptop not found on this network.' : 'This phone is not on Wi-Fi and its hotspot is off.';
+  else if (still) say.textContent = 'Still looking for your laptop…';
   else say.textContent = 'Looking for your laptop…';
 }
 

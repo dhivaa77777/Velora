@@ -174,9 +174,9 @@ On a phone, the folder page only shows information. Protection, the password and
 * **Marks panel (6.6):** the stars, colours and tags sit in a side panel; the **Marks** button hides or shows it.
 * **Sketch search (6.6):** paint colours to find a photo; a strictness setting decides how many of the painted colours a photo must match. **Beat reel (6.6):** choose its looks and pace, or leave them on Auto. **Compare (6.6):** both photos are shown at an equal size.
 
-### Atelier: watch a photo being drawn (7.5.0, on the PC)
+### Atelier: watch a photo being drawn (on the PC, and on a paired phone)
 
-**Atelier** is in the side bar, below Gallery. It appears only on a PC with a graphics card of its own that has about 4 GB of memory (for example an RTX 2050). A built-in Intel or AMD chip is not enough, and it is not on the phone.
+**Atelier** is in the side bar, below Gallery. It appears only on a PC with a graphics card of its own that has about 4 GB of memory (for example an RTX 2050). A built-in Intel or AMD chip is not enough on the PC. A paired phone paints with its own chip (below), whatever the PC has.
 
 1. Open **Atelier** and, if asked, open your folder.
 2. Choose a person, then one of their photos. The same photos show here as in the gallery.
@@ -213,6 +213,12 @@ On a phone, the folder page only shows information. Protection, the password and
 
 **♪ Music on / off** is for while you watch; a saved video always has the music.
 6. **Save video** first asks where. **In a protected folder** it goes to **Atelier videos** there and locks with everything else; with more than one protected folder you say which (it has to be open). **In another folder** you paste a path or press **Browse**; a video there is not protected. The name says who and which paint. The video is an MP4 with sound, always at the Normal pace (about 75 seconds): there is no speed to choose for it. If you watched at another speed or pressed Finish now, it draws once more to make the video.
+
+**On your phone (7.6).** Open the Velora app and tap **Atelier**, between Gallery and Beam. It shows the folders you chose for phones; the folder has to be open. Pick a person and a photo, and the phone paints it with its own chip: the laptop only sends the photo and finds the faces. On a weaker phone it paints a little smaller by itself.
+
+* **Save video** asks: **On this phone** (Downloads; not protected) or **In a protected folder on the laptop**. A phone cannot name any other place on the PC. Sending a video to the phone follows the same rule as saving a photo there, and Activity notes it.
+* The screen stays on while it paints. If you leave the app, painting waits, and Velora locks as usual.
+* The queue works too; on a phone it waits only below 20 % battery.
 
 **Several videos, one after another (the queue).** On a person's page press **Make several videos**, click the photos, choose the paint, then **Make the videos**. They are drawn one after another and **none is saved by itself**. When all are finished they are listed: watch them, tick the ones you want (or **Select all**) and press **Save** once. **Discard the rest** throws the others away. Videos you have not saved are lost when the folder their photos are in locks (also by itself, after no touching) or Velora closes.
 

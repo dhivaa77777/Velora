@@ -20,6 +20,21 @@ namespace SecureFolder
     {
         /// <summary>A change from one way to the other must hold this long first (a Wi-Fi that flaps must not make the doors jump around).</summary>
         public static readonly TimeSpan SwitchDelay = TimeSpan.FromSeconds(20);
+        /// <summary>The way that leads has lost its own network and the other way's network is there (home Wi-Fi left for the phone's
+        /// hotspot): there is nothing to flap between, so only this short look - with the full wait the phone was left at "Try again".</summary>
+        public static readonly TimeSpan GoneDelay = TimeSpan.FromSeconds(3);
+        /// <summary>After a change of network Windows needs a while to name it: the agent looks again every few seconds for this long.</summary>
+        public static readonly TimeSpan Settling = TimeSpan.FromSeconds(30);
+
+        /// <summary>Is it time for the agent to look at the networks again? (The phone door opens only on what the last look found.)</summary>
+        public static bool LookDue(bool changed, bool switched, bool on, bool listening, TimeSpan sinceLook, TimeSpan sinceChange)
+        {
+            if (changed || switched) return true;
+            if (!on) return false;
+            if (sinceChange < Settling && sinceLook > TimeSpan.FromSeconds(3)) return true;      // also while another door (the PC's own hotspot) is open
+            return sinceLook > TimeSpan.FromSeconds(listening ? 30 : 10);
+        }
+
         /// <summary>A running Beam batch keeps its connection on the way that is resting for at most this long.</summary>
         public static readonly TimeSpan BatchGrace = TimeSpan.FromMinutes(2);
 
@@ -139,9 +154,10 @@ namespace SecureFolder
                 else if (modeChanged) { modeChanged = false; pendingKey = null; Apply(toRest, toWake, now); }                      // the owner chose: at once
                 else
                 {
+                    bool gone = toWake.Count > 0 && toRest.TrueForAll(l => !l.NetworkPresent) && toWake.TrueForAll(l => l.NetworkPresent);
                     string key = Key(toRest) + ">" + Key(toWake);
                     if (key != pendingKey) { pendingKey = key; pendingSince = now; }                                                 // (re)start the wait
-                    else if (now - pendingSince >= SwitchDelay) { pendingKey = null; Apply(toRest, toWake, now); }
+                    else if (now - pendingSince >= (gone ? GoneDelay : SwitchDelay)) { pendingKey = null; Apply(toRest, toWake, now); }
                 }
 
                 // a way that rests may keep ONE running batch for a short time, then its connections end

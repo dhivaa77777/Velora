@@ -39,7 +39,6 @@ import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.PermissionRequest;
-import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -53,11 +52,13 @@ import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import org.json.JSONObject;
 import app.velora.phone.core.Net;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -202,6 +203,10 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void askLocal() { ui.post(() -> askLocalNetwork()); }
 
+        /** 7.6.1: the pages may wait for "velora-saved", and only then say a file is saved. */
+        @JavascriptInterface
+        public boolean tellsSaves() { return true; }
+
         /** The floating window: wanted = the owner's switch, possible = a photo or slideshow is on screen. */
         @JavascriptInterface
         public void setFloat(final boolean wanted, final boolean possible) {
@@ -343,35 +348,58 @@ public final class MainActivity extends Activity {
             if (!url.startsWith(BASE + "/")) return;
             final String cookies = CookieManager.getInstance().getCookie(BASE);
             if ("/velora.apk".equals(Uri.parse(url).getPath())) { update(url, cookies); return; }
-            final String name = URLUtil.guessFileName(url, disposition, type);
-            Toast.makeText(MainActivity.this, "Saving " + name + "…", Toast.LENGTH_SHORT).show();
             new Thread(() -> {
-                String done = "Saved to Downloads: " + name;
+                String name = Net.fileName(disposition, url), done, failed = null;
                 Uri where = null;
                 try {
                     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                     c.setRequestProperty("Cookie", cookies);
+                    c.setRequestProperty("User-Agent", agent);             // still the app asking, not an unknown browser
                     if (c.getResponseCode() != 200) throw new Exception("the laptop said " + c.getResponseCode());
+                    // the laptop's reply names the file; what the screen hands over here is not always the whole of it
+                    String said = c.getHeaderField("Content-Disposition");
+                    name = Net.fileName(said != null ? said : disposition, url);
+                    final String saving = "Saving " + name + "…";
+                    ui.post(() -> Toast.makeText(MainActivity.this, saving, Toast.LENGTH_SHORT).show());
                     ContentValues v = new ContentValues();
                     v.put(MediaStore.Downloads.DISPLAY_NAME, name);
                     v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                     v.put(MediaStore.Downloads.IS_PENDING, 1);
                     where = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                     try (InputStream in = c.getInputStream(); OutputStream out = getContentResolver().openOutputStream(where)) {
-                        byte[] buf = new byte[65536]; int n;
-                        while ((n = in.read(buf)) >= 0) out.write(buf, 0, n);
+                        byte[] buf = new byte[65536]; int n; long got = 0, want = c.getContentLengthLong();
+                        while ((n = in.read(buf)) >= 0) { out.write(buf, 0, n); got += n; }
+                        if (want >= 0 && got != want) throw new Exception("only part of it arrived");
                     }
                     v.clear();
                     v.put(MediaStore.Downloads.IS_PENDING, 0);
                     getContentResolver().update(where, v, null, null);
+                    done = "Saved to Downloads: " + name;
                 } catch (Exception e) {
                     if (where != null) getContentResolver().delete(where, null, null);
                     done = "Could not save " + name + ": " + e.getMessage();
+                    failed = String.valueOf(e.getMessage());
                 }
-                final String say = done;
-                ui.post(() -> Toast.makeText(MainActivity.this, say, Toast.LENGTH_LONG).show());
+                final String say = done, told = told(url, name, failed);
+                ui.post(() -> {
+                    Toast.makeText(MainActivity.this, say, Toast.LENGTH_LONG).show();
+                    if (web != null && told != null) web.evaluateJavascript("window.dispatchEvent(new CustomEvent('velora-saved', { detail: " + told + " }))", null);
+                });
             }, "velora-save").start();
         }
+    }
+
+    /** How a save ended, for the page that asked for the file. */
+    private static String told(String url, String name, String failed) {
+        try { return new JSONObject().put("path", Uri.parse(url).getPath()).put("name", name).put("ok", failed == null).put("error", failed == null ? "" : failed).toString(); }
+        catch (Exception e) { return null; }
+    }
+
+    /** Only the IPv4 addresses matter here: the others change by themselves all day. */
+    private static List<LinkAddress> v4(LinkProperties p) {
+        List<LinkAddress> r = new ArrayList<LinkAddress>();
+        for (LinkAddress a : p.getLinkAddresses()) if (a.getAddress() instanceof Inet4Address) r.add(a);
+        return r;
     }
 
     /** Wi-Fi or the hotspot changed: look for the laptop again. */
@@ -386,11 +414,20 @@ public final class MainActivity extends Activity {
                 for (LinkAddress a : e.getValue())
                     if (Net.sameNet(a.getAddress().getAddress(), target, a.getPrefixLength())) { e.getKey().bindSocket(socket); return; }
         };
+        // what is connected NOW, before the first look: the callbacks below arrive a moment later, and until then a look for a laptop
+        // on a Wi-Fi without internet went out over mobile data and found nothing
+        try {
+            for (Network n : m.getAllNetworks()) {
+                NetworkCapabilities c = m.getNetworkCapabilities(n);
+                LinkProperties p = m.getLinkProperties(n);
+                if (c != null && p != null && c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) wifi.put(n, v4(p));
+            }
+        } catch (Exception e) { /* the callbacks say it a moment later */ }
         network = new ConnectivityManager.NetworkCallback() {
-            @Override public void onAvailable(Network n) { brain.networkChanged(); }
+            @Override public void onAvailable(Network n) { if (!wifi.containsKey(n)) brain.networkChanged(); }
             @Override public void onLost(Network n) { wifi.remove(n); brain.networkChanged(); }
             @Override public void onLinkPropertiesChanged(Network n, LinkProperties p) {
-                List<LinkAddress> now = new ArrayList<LinkAddress>(p.getLinkAddresses()), before = wifi.put(n, now);
+                List<LinkAddress> now = v4(p), before = wifi.put(n, now);
                 if (!now.equals(before)) brain.networkChanged();
             }
         };
