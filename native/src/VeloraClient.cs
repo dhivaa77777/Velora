@@ -113,6 +113,67 @@ namespace VeloraNative
         public List<AgentNotice> Notices = new List<AgentNotice>();
     }
 
+    /// <summary>GET /api/v1/master - whether Velora's own (optional, separate from any folder's) master password is
+    /// set. Changing it still only happens in Velora's own native window (kind=master).</summary>
+    public sealed class MasterState
+    {
+        public bool Ok, Set, Locked, HelperAvailable = true;
+        public int Folders;
+    }
+
+    public sealed class DoctorFact
+    {
+        public string Status, Text;        // Status: "ok" | "warn" | "bad"
+    }
+
+    public sealed class DoctorReport
+    {
+        public bool Ok;
+        public string At;
+        public List<DoctorFact> Facts = new List<DoctorFact>();
+    }
+
+    public sealed class HomeNetwork
+    {
+        public string Name, Kind, AuthText, RouterEnd, Subnet, State, Text, Notice;
+        public bool CanMark, CanPrivate;
+    }
+
+    public sealed class MarkedHomeNetwork
+    {
+        public string Id, Name, RouterEnd, Subnet;
+        public bool Here, Expired;
+        public int DaysLeft;
+    }
+
+    public sealed class HomeNetworkState
+    {
+        public bool Ok;
+        public List<HomeNetwork> Nets = new List<HomeNetwork>();
+        public List<MarkedHomeNetwork> Marked = new List<MarkedHomeNetwork>();
+        public bool Notice;
+    }
+
+    public sealed class NetworkNow
+    {
+        public string Name, Kind, By;      // By: "built-in" | "owner" | "learned" when Blocked
+        public bool Marked, Blocked;
+    }
+
+    public sealed class BlockedEntry
+    {
+        public string Id, Label, Kind;
+    }
+
+    public sealed class RejectorState
+    {
+        public bool Ok;
+        public List<NetworkNow> Now = new List<NetworkNow>();
+        public List<BlockedEntry> Entries = new List<BlockedEntry>();
+        public bool Only;
+        public int Builtin, Learned;
+    }
+
     public sealed class VeloraClient : IDisposable
     {
         private readonly HttpClient http;
@@ -263,13 +324,13 @@ namespace VeloraNative
             return result;
         }
 
-        /// <summary>Asks Velora to open a folder: its own native Open-password window appears on the laptop (the
-        /// password is typed there, never in this app), and this waits for the result.</summary>
-        public async Task<PromptAnswer> OpenFolderAsync(string folderId)
+        /// <summary>Asks Velora something in a native window and waits for the answer (app/js/core/api.js's ask(),
+        /// minus the session kind, which EnsureSessionAsync handles on its own because it also needs the "enter"
+        /// link). Shared by every other kind: open, master, home-mark, rejector-unblock, activity, ...</summary>
+        private async Task<PromptAnswer> AskAsync(string kind, string extraQuery)
         {
-            // same shape as the session prompt above: success is always {"id":...,"state":"waiting"} - go straight to
-            // polling; a problem (another question already open, folder missing...) has no "id", only {"error":...}
-            Dictionary<string, object> first = await PostJsonAsync("api/v1/prompts", "kind=open&folder=" + Uri.EscapeDataString(folderId));
+            string q = "kind=" + kind + (string.IsNullOrEmpty(extraQuery) ? "" : "&" + extraQuery);
+            Dictionary<string, object> first = await PostJsonAsync("api/v1/prompts", q);
             string id = Json.Str(first, "id", null);
             if (id == null) return new PromptAnswer { State = "error", Message = Json.Str(first, "error", "Velora did not answer.") };
 
@@ -281,6 +342,13 @@ namespace VeloraNative
                 return new PromptAnswer { State = state, Message = Json.Str(ans, "message", "") };
             }
             return new PromptAnswer { State = "cancelled", Message = "No answer." };
+        }
+
+        /// <summary>Asks Velora to open a folder: its own native Open-password window appears on the laptop (the
+        /// password is typed there, never in this app), and this waits for the result.</summary>
+        public Task<PromptAnswer> OpenFolderAsync(string folderId)
+        {
+            return AskAsync("open", "folder=" + Uri.EscapeDataString(folderId));
         }
 
 /// <summary>The open folder's photo list (the same /api/library the gallery page reads). Just after a folder opens,
@@ -451,6 +519,129 @@ namespace VeloraNative
                 Name = Json.Str(r, "name", null)
             };
         }
+
+        /// <summary>Whether Velora's own master password is set (views/settings/master.js). It can never open a
+        /// folder; it only confirms changes to Velora itself.</summary>
+        public async Task<MasterState> GetMasterStateAsync()
+        {
+            return ParseMasterState(await GetJsonAsync("api/v1/master"));
+        }
+
+        internal static MasterState ParseMasterState(Dictionary<string, object> d)
+        {
+            if (d == null || d.Count == 0) return new MasterState { Ok = false };
+            return new MasterState
+            {
+                Ok = true,
+                Set = Json.Bool(d, "set", false),
+                Folders = (int)Json.Num(d, "folders", 0),
+                Locked = Json.Bool(d, "locked", false),
+                HelperAvailable = !d.ContainsKey("helper") || Json.Bool(d, "helper", true)
+            };
+        }
+
+        /// <summary>action is "set" (set or change it) or "clear" (remove it) - Velora's own native window asks for
+        /// whichever password currently confirms changes (the master password, or any one folder's Open password).</summary>
+        public Task<PromptAnswer> AskMasterAsync(string action)
+        {
+            return AskAsync("master", "action=" + Uri.EscapeDataString(action));
+        }
+
+        /// <summary>Velora Doctor: a quick look at Velora and this PC, with no file or folder names
+        /// (views/settings/safety.js's doctorCard()).</summary>
+        public async Task<DoctorReport> GetDoctorReportAsync()
+        {
+            return ParseDoctorReport(await GetJsonAsync("api/v1/doctor"));
+        }
+
+        internal static DoctorReport ParseDoctorReport(Dictionary<string, object> d)
+        {
+            DoctorReport r = new DoctorReport { Ok = d != null && d.Count > 0 };
+            if (!r.Ok) return r;
+            r.At = Json.Str(d, "at", "");
+            foreach (object fo in Json.Arr(d, "facts"))
+            {
+                Dictionary<string, object> f = Json.Obj(fo);
+                if (f == null) continue;
+                r.Facts.Add(new DoctorFact { Status = Json.Str(f, "s", "ok"), Text = Json.Str(f, "t", "") });
+            }
+            return r;
+        }
+
+        /// <summary>Which network this PC is on could be your home, and which networks are already marked
+        /// (views/settings/network.js's homeCard()). Judges only: nothing is opened, nothing sent.</summary>
+        public async Task<HomeNetworkState> GetHomeNetworkAsync()
+        {
+            return ParseHomeNetworkState(await GetJsonAsync("api/v1/phone/home"));
+        }
+
+        internal static HomeNetworkState ParseHomeNetworkState(Dictionary<string, object> d)
+        {
+            HomeNetworkState s = new HomeNetworkState { Ok = d != null && d.Count > 0 };
+            if (!s.Ok) return s;
+            s.Notice = Json.Bool(d, "notice", false);
+            foreach (object no in Json.Arr(d, "nets"))
+            {
+                Dictionary<string, object> n = Json.Obj(no);
+                if (n == null) continue;
+                s.Nets.Add(new HomeNetwork
+                {
+                    Name = Json.Str(n, "name", ""), Kind = Json.Str(n, "kind", ""), AuthText = Json.Str(n, "authText", null),
+                    RouterEnd = Json.Str(n, "routerEnd", null), Subnet = Json.Str(n, "subnet", null), State = Json.Str(n, "state", ""),
+                    Text = Json.Str(n, "text", ""), Notice = Json.Str(n, "notice", null),
+                    CanMark = Json.Bool(n, "canMark", false), CanPrivate = Json.Bool(n, "canPrivate", false)
+                });
+            }
+            foreach (object mo in Json.Arr(d, "marked"))
+            {
+                Dictionary<string, object> m = Json.Obj(mo);
+                if (m == null) continue;
+                s.Marked.Add(new MarkedHomeNetwork
+                {
+                    Id = Json.Str(m, "id", ""), Name = Json.Str(m, "name", ""), RouterEnd = Json.Str(m, "routerEnd", null), Subnet = Json.Str(m, "subnet", null),
+                    Here = Json.Bool(m, "here", false), Expired = Json.Bool(m, "expired", false), DaysLeft = (int)Json.Num(m, "daysLeft", 0)
+                });
+            }
+            return s;
+        }
+
+        public Task<PromptAnswer> AskHomeMarkAsync(string networkName) { return AskAsync("home-mark", "name=" + Uri.EscapeDataString(networkName)); }
+        public Task ForgetHomeNetworkAsync(string id) { return PostOrThrowAsync("api/v1/phone/home/forget", "id=" + Uri.EscapeDataString(id)); }
+        public Task SetHomeNoticeAsync(bool on) { return PostOrThrowAsync("api/v1/phone/home/notice", "on=" + (on ? "1" : "0")); }
+
+        /// <summary>Networks Velora must never use (views/settings/network.js's card()) - a school, college, office or
+        /// public network gets no phone door, no Beam and no phone gallery, and Velora sends nothing on it.</summary>
+        public async Task<RejectorState> GetRejectorAsync()
+        {
+            return ParseRejectorState(await GetJsonAsync("api/v1/phone/rejector"));
+        }
+
+        internal static RejectorState ParseRejectorState(Dictionary<string, object> d)
+        {
+            RejectorState s = new RejectorState { Ok = d != null && d.Count > 0 };
+            if (!s.Ok) return s;
+            s.Only = Json.Bool(d, "only", false);
+            s.Builtin = (int)Json.Num(d, "builtin", 0);
+            s.Learned = (int)Json.Num(d, "learned", 0);
+            foreach (object no in Json.Arr(d, "now"))
+            {
+                Dictionary<string, object> n = Json.Obj(no);
+                if (n == null) continue;
+                s.Now.Add(new NetworkNow { Name = Json.Str(n, "name", ""), Kind = Json.Str(n, "kind", ""), Marked = Json.Bool(n, "marked", false), Blocked = Json.Bool(n, "blocked", false), By = Json.Str(n, "by", null) });
+            }
+            foreach (object eo in Json.Arr(d, "entries"))
+            {
+                Dictionary<string, object> e = Json.Obj(eo);
+                if (e == null) continue;
+                s.Entries.Add(new BlockedEntry { Id = Json.Str(e, "id", ""), Label = Json.Str(e, "label", ""), Kind = Json.Str(e, "kind", "") });
+            }
+            return s;
+        }
+
+        public Task BlockNetworkAsync(string name) { return PostOrThrowAsync("api/v1/phone/rejector/block-net", "name=" + Uri.EscapeDataString(name)); }
+        public Task BlockWordAsync(string word) { return PostOrThrowAsync("api/v1/phone/rejector/block-word", "word=" + Uri.EscapeDataString(word)); }
+        public Task<PromptAnswer> AskUnblockAsync(string entryId) { return AskAsync("rejector-unblock", "entry=" + Uri.EscapeDataString(entryId)); }
+        public Task SetRejectorOnlyAsync(bool on) { return PostOrThrowAsync("api/v1/phone/rejector/only", "on=" + (on ? "1" : "0")); }
 
         /// <summary>The agents (core/AgentBoard.cs), each with its own on/off switch, and anything one currently
         /// wants to say (app/js/core/agents.js's read()).</summary>

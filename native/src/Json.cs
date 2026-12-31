@@ -131,5 +131,11 @@ namespace VeloraNative
         }
 
         public static Dictionary<string, object> Obj(object v) { return v as Dictionary<string, object>; }
+
+        public static double Num(Dictionary<string, object> o, string key, double fallback)
+        {
+            object v;
+            return o != null && o.TryGetValue(key, out v) && v is double ? (double)v : fallback;
+        }
     }
 }

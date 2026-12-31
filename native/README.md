@@ -77,7 +77,37 @@ Three real bugs turned up along the way and were fixed, each confirmed working a
   files. Fixed by waiting for that scan the same way the web page's own code does.
 
 Still only tried with one folder, on one PC, in one short session - not yet with a wrong password, a very
-large folder, Settings, Beam, Atelier, or any of the rest.
+large folder, Beam, Atelier, or the rest of Settings (see below).
+
+A fourth bug turned up once more pages were added: the folder list's row held its display text in a plain
+public field, and WPF's `DisplayMemberPath` binds through reflection to real CLR properties only, never plain
+fields - so the name never actually drew even though the row still worked well enough to select and open.
+Fixed by changing the field to a property.
+
+## What else is built now (Activity, Devices, Agents, some of Settings)
+
+Four more pages, each a new client of an existing route, nothing changed on the backend:
+- **Activity** - a folder's sealed activity log: kind filter, search, the integrity badge, 10-minute live
+  updates, and a text-file export. Same as `app/js/views/activity.js`.
+- **Devices** - phone access on/off, the paired-phones list (typing toggle, remove, sign out all), which
+  folders show on phones, marking a Windows network Private, and starting a phone pairing. Same as
+  `app/js/views/devices.js`, **minus its QR code**: drawing one needs a correct QR encoder (version/format
+  info, Reed-Solomon error correction, mask selection) written from scratch, with no way to check it actually
+  scans until a real phone tries it - too easy to get subtly wrong unseen. For now the pairing link and number
+  are shown as plain text to type into the phone's browser or send another way. A QR picture is a separate,
+  later step, once it can be tried live with a real phone - noted here next to the GPU question below.
+- **Agents** - the agents, each with its own on/off switch, and anything one currently wants to say with its
+  own buttons. Same as `app/js/core/agents.js` and `app/js/views/settings/agents.js`.
+- **Settings** - a start, not the whole six groups: the master password (set/change/remove), Velora Doctor,
+  the Home network judge, and the Wi-Fi rejector. Same as `settings/master.js`, `settings/safety.js`'s
+  `doctorCard()`, and `settings/network.js`. Not yet built: Appearance, Gallery, Music, About, "Ways to
+  connect", and the speed/graphics test cards (those last two touch the same GPU question below, so they wait
+  with it).
+
+This round was built and tested (compiles, 25/25 of the app's own tests pass) while the owner was away from
+the laptop; the live click-through parts - the real "Allow this window?" and password prompts these pages can
+trigger - are intentionally left for the owner to try directly, rather than clicking through their own
+security dialogs unattended.
 
 ## Open question, not decided here
 
@@ -89,6 +119,6 @@ answered here.
 
 ## What is next (not started)
 
-Once the owner has tried milestone 1 on the real laptop: Settings, Beam, Atelier, the Activity log, Agents,
-Devices and the Home Wi-Fi door, each as its own small step, each shown working before the next one starts -
-the same one-item-at-a-time way the rest of Velora has always been built.
+A phone-pairing QR code (see above); the rest of Settings (Appearance, Gallery, Music, About, "Ways to
+connect"); Beam; Atelier - each as its own small step, each shown working before the next one starts, the same
+one-item-at-a-time way the rest of Velora has always been built.
