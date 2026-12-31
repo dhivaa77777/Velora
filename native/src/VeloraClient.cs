@@ -214,6 +214,19 @@ namespace VeloraNative
         public List<BeamHeldFile> Held = new List<BeamHeldFile>();
     }
 
+    public sealed class BeamHistoryItem
+    {
+        public long At, Size;
+        public string Dir, Name, Device, Result;
+        public double Speed;
+    }
+
+    public sealed class BeamHistory
+    {
+        public bool Ok;
+        public List<BeamHistoryItem> Items = new List<BeamHistoryItem>();
+    }
+
     public sealed class VeloraClient : IDisposable
     {
         private readonly HttpClient http;
@@ -757,6 +770,33 @@ namespace VeloraNative
         public Task ForgetBeamAsync(string id) { return PostOrThrowAsync("api/v1/beam/forget", "b=" + Uri.EscapeDataString(id)); }
         public Task ReleaseHeldAsync(string name) { return PostOrThrowAsync("api/v1/beam/release", "name=" + Uri.EscapeDataString(name)); }
         public Task DiscardHeldAsync(string name) { return PostOrThrowAsync("api/v1/beam/discard", "name=" + Uri.EscapeDataString(name)); }
+
+        /// <summary>Everything that finished, newest first - stays on this laptop; the activity log only ever
+        /// records counts, never names (app/js/views/beam.js's drawHistory()).</summary>
+        public async Task<BeamHistory> GetBeamHistoryAsync()
+        {
+            return ParseBeamHistory(await GetJsonAsync("api/v1/beam/history"));
+        }
+
+        internal static BeamHistory ParseBeamHistory(Dictionary<string, object> d)
+        {
+            BeamHistory h = new BeamHistory { Ok = d != null && d.Count > 0 };
+            if (!h.Ok) return h;
+            foreach (object io in Json.Arr(d, "items"))
+            {
+                Dictionary<string, object> i = Json.Obj(io);
+                if (i == null) continue;
+                h.Items.Add(new BeamHistoryItem
+                {
+                    At = (long)Json.Num(i, "at", 0), Dir = Json.Str(i, "dir", ""), Name = Json.Str(i, "name", ""),
+                    Device = Json.Str(i, "device", ""), Size = (long)Json.Num(i, "size", 0), Speed = Json.Num(i, "speed", 0),
+                    Result = Json.Str(i, "result", "")
+                });
+            }
+            return h;
+        }
+
+        public Task ClearBeamHistoryAsync() { return PostOrThrowAsync("api/v1/beam/clear-history", ""); }
 
         /// <summary>The agents (core/AgentBoard.cs), each with its own on/off switch, and anything one currently
         /// wants to say (app/js/core/agents.js's read()).</summary>

@@ -5,8 +5,7 @@
 // kind=beam-open); this page only watches status and sends plain pause/resume/cancel/run-next/forget calls,
 // exactly like the web page does.
 //
-// NOT built yet: the transfer History list (GET /api/v1/beam/history) and the link-speed check (those are lower
-// priority than seeing and controlling a live transfer, and can follow in a later pass).
+// NOT built yet: the link-speed check (lower priority than seeing and controlling a live transfer).
 using System;
 using System.Collections.Generic;
 using System.Windows;
@@ -93,6 +92,65 @@ namespace VeloraNative
                 content.Children.Add(new TextBlock { Text = "Just finished", FontWeight = FontWeights.Bold, FontSize = 15, Margin = new Thickness(0, 10, 0, 6) });
                 foreach (BeamBatch b in finished) content.Children.Add(BatchCard(b));
             }
+
+            content.Children.Add(await HistoryCardAsync());
+        }
+
+        private async System.Threading.Tasks.Task<UIElement> HistoryCardAsync()
+        {
+            BeamHistory h;
+            try { h = await client.GetBeamHistoryAsync(); }
+            catch (Exception ex) { Program.LogError("BeamPage.History", ex); return new TextBlock { Text = "History could not be read: " + ex.Message, Foreground = Brushes.Gray }; }
+            Border card = Card();
+            StackPanel box = new StackPanel();
+            card.Child = box;
+            DockPanel head = new DockPanel();
+            head.Children.Add(new TextBlock { Text = "History", FontWeight = FontWeights.Bold, FontSize = 15, VerticalAlignment = VerticalAlignment.Center });
+            if (h.Ok && h.Items.Count > 0)
+            {
+                Button clear = new Button { Content = "Clear history", Padding = new Thickness(6, 2, 6, 2), HorizontalAlignment = HorizontalAlignment.Right };
+                clear.Click += delegate { Wrap(ClearHistoryAsync()); };
+                DockPanel.SetDock(clear, Dock.Right);
+                head.Children.Add(clear);
+            }
+            box.Children.Add(head);
+            box.Children.Add(new TextBlock
+            {
+                Text = "Everything that finished, newest first. This list stays on this laptop; the activity log only ever records counts, never names.",
+                Foreground = Brushes.Gray, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 8)
+            });
+            if (!h.Ok || h.Items.Count == 0) { box.Children.Add(new TextBlock { Text = "Nothing yet.", Foreground = Brushes.Gray }); return card; }
+            int shown = 0;
+            foreach (BeamHistoryItem i in h.Items)
+            {
+                if (++shown > 40) break;
+                DockPanel row = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
+                TextBlock pill = new TextBlock { Text = ResultLabel(i.Result), FontSize = 11, Foreground = i.Result == "done" ? Brushes.SeaGreen : Brushes.IndianRed, VerticalAlignment = VerticalAlignment.Center };
+                DockPanel.SetDock(pill, Dock.Right);
+                row.Children.Add(pill);
+                string sub = (i.Dir == "up" ? "Received from " : "Sent to ") + i.Device + " - " + SizeText(i.Size) + (i.Speed > 0 ? " - " + SpeedText(i.Speed) : "");
+                row.Children.Add(new StackPanel { Children = { new TextBlock { Text = i.Name, FontWeight = FontWeights.SemiBold }, new TextBlock { Text = sub, Foreground = Brushes.Gray, FontSize = 11 } } });
+                box.Children.Add(row);
+            }
+            return card;
+        }
+
+        private static string ResultLabel(string result)
+        {
+            switch (result)
+            {
+                case "done": return "Done";
+                case "held": return "Held";
+                case "cancelled": return "Cancelled";
+                default: return "Failed";
+            }
+        }
+
+        private async System.Threading.Tasks.Task ClearHistoryAsync()
+        {
+            try { await client.ClearBeamHistoryAsync(); }
+            catch (ApiException ex) { status.Text = ex.Message; }
+            await RefreshAsync();
         }
 
         private UIElement SetupCard()

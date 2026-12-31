@@ -53,5 +53,24 @@ namespace VeloraNativeTests
             VeloraNative.BeamStatus s = VeloraNative.VeloraClient.ParseBeamStatus(null);
             Assert.True(!s.Ok, "not ok with no data");
         }
+
+        public static void Test_HistoryItems()
+        {
+            Dictionary<string, object> d = VeloraNative.Json.ParseObject(
+                "{\"items\":[{\"at\":1700000000000,\"dir\":\"up\",\"name\":\"photo.jpg\",\"device\":\"Pixel 8a\",\"size\":123456,\"speed\":11.2,\"result\":\"done\"}," +
+                "{\"at\":1700000001000,\"dir\":\"down\",\"name\":\"video.mp4\",\"device\":\"Pixel 8a\",\"size\":99,\"speed\":0,\"result\":\"cancelled\"}]}");
+            VeloraNative.BeamHistory h = VeloraNative.VeloraClient.ParseBeamHistory(d);
+            Assert.True(h.Ok, "ok");
+            Assert.Equal(2, h.Items.Count, "item count");
+            Assert.Equal("photo.jpg", h.Items[0].Name, "first item name");
+            Assert.Equal("done", h.Items[0].Result, "first item result");
+            Assert.Equal("cancelled", h.Items[1].Result, "second item result");
+        }
+
+        public static void Test_HistoryEmptyMeansNotOk()
+        {
+            VeloraNative.BeamHistory h = VeloraNative.VeloraClient.ParseBeamHistory(null);
+            Assert.True(!h.Ok, "not ok with no data");
+        }
     }
 }
