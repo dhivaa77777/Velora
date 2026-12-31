@@ -161,7 +161,7 @@ export function painted(plan) {
 /**
  * A drawing on `canvas` (already sized to the picture). plan: from plan(). seconds: how long the whole drawing takes. onFrame(fraction, stage label), onDone().
  */
-export function studio(canvas, plan, { seconds = 75, lightAngle = 315, onFrame = () => {}, onDone = () => {}, onLost = () => {} } = {}) {
+export function studio(canvas, plan, { seconds = 75, lightAngle = 315, paper: paperChoice = null, onFrame = () => {}, onDone = () => {}, onLost = () => {} } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('This window has no graphics card drawing (WebGL2).');
   const W = canvas.width, H = canvas.height, scale = W / plan.w;
@@ -169,7 +169,9 @@ export function studio(canvas, plan, { seconds = 75, lightAngle = 315, onFrame =
   const where = (p, names) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)]));
   const strokeU = [pencilP, paintP].map(p => where(p, ['u_scale', 'u_size', 'u_soft', 'u_grain', 'u_bristle', 'u_wet', 'u_tooth']));
   const look = plan.look || { bristle: 0, soft: 0, tooth: 0, relief: 0, weave: 0, edge: 0, ink: [1, 1, 1] };
-  const paper = look.paper || [.973, .962, .938];                 // 7.6.3: a style's own paper tone (Charcoal & white chalk: toned paper, so chalk shows); every style before this had the same cream
+  // 7.6.3: a style's own paper tone (Charcoal & white chalk: toned paper, so chalk shows), or Paper stock's explicit choice
+  // when there is one - every style before this had the same cream, and still does unless something here says otherwise
+  const paper = paperChoice || look.paper || [.973, .962, .938];
   const showU = where(showP, ['u_pencil', 'u_paint', 'u_grain', 'u_size', 'u_tip', 'u_ink', 'u_tool', 'u_unit', 'u_loaded', 'u_relief', 'u_weave', 'u_edge', 'u_light', 'u_paper']);
 
   const texture = (wrap, fill) => {

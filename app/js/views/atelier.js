@@ -366,6 +366,9 @@ function drawing(root, m, p, queued) {
     lightBox.hidden = !hasRelief(x.id);
     make(true);
   } }, x.name)));
+  /* 7.6.3: Paper stock - any style's sheet, not just how it starts out. "Natural" leaves it to the style itself (Charcoal &
+     white chalk's own toned paper, every other style's usual cream); any other choice overrides every style the same way. */
+  const paperSeg = segOf('Paper', Choices.PAPERS, Choices.paper, v => { Choices.setPaper(v); make(true); });
   /* 7.6.3 (Style Comparison Preview Strip): a small, quick look at this same photo in every style, before spending the real time on
      one. Never on the queue page (the style there is already chosen) and never a reason the real drawing could fail - see buildPreviews. */
   const previews = h('div.at-previews', { role: 'group', 'aria-label': 'Compare this photo in every style', hidden: !!queued });
@@ -373,7 +376,7 @@ function drawing(root, m, p, queued) {
     root.append(h('h2.section-title', queued.title + ' · ' + display(m.name) + ' · ' + styleOf(style).name), sheet,
       h('div.at-progress', stageName, h('div.at-track', bar)), h('div.at-tools', playB, soundB), note, reader, colours, chip);
   else root.append(head(display(m.name), null, ['#/atelier/muse/' + ref(m.name), 'Photos']),
-    h('div.at-style', styles, styleNote, lightBox), previews, sheet,
+    h('div.at-style', styles, styleNote, lightBox, paperSeg), previews, sheet,
     h('div.at-progress', stageName, h('div.at-track', bar), scrub),
     h('div.at-tools', playB, againB, skipB, speeds, soundB, saveB, h('span.spacer'),
       list.length > 1 ? h('a.btn.ghost.sm', { href: link(at - 1) }, icon('back'), 'Previous') : null,
@@ -462,13 +465,14 @@ function drawing(root, m, p, queued) {
       const longSide = quality === '4k' ? 3840 : Math.max(shot.sheet.width, shot.sheet.height);
       const k2 = longSide / Math.max(latestPlan.w, latestPlan.h);
       const pw = Math.max(2, Math.round(latestPlan.w * k2)), ph = Math.max(2, Math.round(latestPlan.h * k2));
+      const paperTone = Choices.paperOf(Choices.paper());
       const painting = document.createElement('canvas'); painting.width = pw; painting.height = ph;
-      const h2 = studio(painting, latestPlan, { seconds: 1, lightAngle });
+      const h2 = studio(painting, latestPlan, { seconds: 1, lightAngle, paper: paperTone });
       try { h2.skip(); } finally { h2.destroy(); }
       let out = painting;
       if (vertical) {
         const [fw, fh] = quality === '4k' ? [2160, 3840] : [1080, 1920];
-        const paper = (styleOf(style).look && styleOf(style).look.paper) || [.973, .962, .938];        // the frame's padding matches this style's own paper, not always cream (Charcoal & white chalk: toned paper)
+        const paper = paperTone || (styleOf(style).look && styleOf(style).look.paper) || [.973, .962, .938];        // the frame's padding matches the paper actually used - Paper stock's choice, else the style's own (Charcoal & white chalk: toned paper)
         out = document.createElement('canvas'); out.width = fw; out.height = fh;
         const fx = out.getContext('2d'); fx.fillStyle = 'rgb(' + paper.map(v => Math.round(v * 255)).join(',') + ')'; fx.fillRect(0, 0, fw, fh);
         const kk = Math.min(fw / pw, fh / ph), dw = Math.round(pw * kk), dh = Math.round(ph * kk);
@@ -623,6 +627,7 @@ function drawing(root, m, p, queued) {
       hand = studio(canvas, strokes, {
         seconds: length,
         lightAngle,
+        paper: Choices.paperOf(Choices.paper()),
         onFrame: (f, name) => {
           bar.style.width = (f * 100).toFixed(1) + '%'; stageName.textContent = f >= 1 ? 'Finished' : name;
           if (!scrubbing) scrub.value = String(Math.round(f * 1000));     // 7.6.3: the scrubber tracks normal play too, just not while it is itself being dragged

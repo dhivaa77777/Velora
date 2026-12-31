@@ -24,3 +24,15 @@ export const picAspect = () => known(['normal', 'vertical'], read('picAspect'), 
 export const picQuality = () => known(['normal', '4k'], read('picQuality'), 'normal');
 export const setPicAspect = v => write('picAspect', v);
 export const setPicQuality = v => write('picQuality', v);
+
+/** 7.6.3: Paper stock - the sheet's own tone, any style. "Natural" (the default) leaves it to the paint style itself, the
+ *  same as it always was (Charcoal & white chalk's own toned paper, every other style's cream); anything else overrides it. */
+export const PAPERS = [
+  ['natural', 'Natural', null],
+  ['white', 'Bright white', [.98, .98, .97]],
+  ['ivory', 'Warm ivory', [.95, .9, .78]],
+  ['toned', 'Toned grey', [.55, .53, .49]]
+];
+export const paper = () => known(PAPERS.map(p => p[0]), read('paper'), 'natural');
+export const setPaper = v => write('paper', v);
+export const paperOf = id => (PAPERS.find(p => p[0] === id) || PAPERS[0])[2];

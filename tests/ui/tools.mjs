@@ -438,6 +438,14 @@ ok(T.TOOLS.length === 6 && T.toolPages.get('dates') === 'datedet', 'six tools; t
   ok(C.picAspect() === 'vertical' && C.picQuality() === '4k', 'a chosen shape and quality are both remembered');
   C.setPicAspect('made-up'); C.setPicQuality('made-up');
   ok(C.picAspect() === 'normal' && C.picQuality() === 'normal', 'an unrecognised stored value falls back to normal, never a crash');
+  // 7.6.3: Paper stock
+  ok(C.paper() === 'natural' && C.paperOf('natural') === null, 'nothing chosen yet: Natural, which means "let the style decide" (null)');
+  ok(Array.isArray(C.paperOf('toned')) && C.paperOf('toned').length === 3, 'a real paper choice is an RGB tone');
+  C.setPaper('toned');
+  ok(C.paper() === 'toned', 'a chosen paper is remembered');
+  C.setPaper('made-up');
+  ok(C.paper() === 'natural', 'an unrecognised stored value falls back to Natural, never a crash');
+  ok(C.paperOf('made-up') === null, 'an unknown paper id is treated the same as Natural, not a crash');
 }
 
 // ================= 7.6.3: the phone's prepare() listing (core/beam.js) - thumbnail step skipped for non-image files =================
