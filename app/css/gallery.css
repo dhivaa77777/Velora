@@ -88,6 +88,9 @@ img.fade.in { opacity: 1; }
 .fav-name { position: absolute; left: 10px; bottom: 8px; color: #fff; font-size: var(--t-sm); font-weight: 600; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
 .big-heart { color: var(--love); display: grid; place-items: center; } .big-heart .ico { width: 64px; height: 64px; }
 .sentinel { height: 1px; }
+/* 7.6.3: Mood Collections (gallery/moods.js) - the same chips as Moments (css/live.css), in the gallery's own page flow */
+.mo-body { margin-top: var(--s3); }
+.mo-body > p { margin-bottom: var(--s3); }
 
 /* viewer */
 .noscroll { overflow: hidden; }

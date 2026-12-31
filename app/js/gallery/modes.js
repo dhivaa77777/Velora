@@ -21,6 +21,7 @@ export const MODES = [
   ['bedside', 'Bedside frame', 'Your phone as a photo frame while it charges: slow photos, a clock, dims at night, sleep timer.', true, 'phone', 'live'],
   ['canvas', 'Canvas', 'An endless board of photo islands. PC only.', true, 'pc', 'look'],
   ['spectrum', 'Spectrum', 'Drag along the rainbow; photos of that colour gather round.', true, 'all', 'look'],
+  ['moods', 'Mood Collections', 'Warm, Cool, Soft and Night: photos gathered by the colour Velora already measured for each.', true, 'all', 'look'],
   ['orbit', 'Orbit', 'The 3D sphere of photos.', false, 'all', 'look'],
   ['terra', 'Terra', 'A real 3D globe of your photos: each person is her own patch, and it turns under your hand. Every person’s own page has its own Terra button, always there.', false, 'all', 'look'],
   ['compare', 'Compare', 'Two photos, one slider, pick the better.', true, 'all', 'look'],
