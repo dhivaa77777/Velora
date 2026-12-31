@@ -16,7 +16,15 @@ namespace SecureFolder
         /// <summary>The set / change window. offer = the one-time offer (explains itself, "Not now"). True when the master password was set.</summary>
         private bool MasterSetWindow(Form owner, bool offer)
         {
-            bool master; bool needed = AppAuth.Needed(out master);
+            bool master;
+            AppAuthState state = AppAuth.Check(out master);
+            if (state == AppAuthState.Error)
+            {
+                NoteForm.Tell(owner, "Velora", Glyph.Lock, "Cannot check right now",
+                    "Velora's helper could not be reached, so this cannot be confirmed safely. Nothing was changed - try again in a moment.");
+                return false;
+            }
+            bool needed = state == AppAuthState.Required;
             string[] labels = needed ? new string[] { AppAuth.Label(master), "New master password", "New master password again" } : new string[] { "New master password", "New master password again" };
             int o = needed ? 1 : 0;
             string title = offer ? "Protect Velora itself with a master password" : master ? "Change the master password" : "Set a master password";
@@ -42,7 +50,9 @@ namespace SecureFolder
                     try
                     {
                         if (helperDown) { p.Finish("error", "The Velora helper is not running, so passwords cannot be checked."); return; }
-                        bool master; AppAuth.Needed(out master);
+                        bool master;
+                        AppAuthState state = AppAuth.Check(out master);
+                        if (state == AppAuthState.Error) { p.Finish("error", "Velora's helper could not be reached, so this cannot be checked right now."); return; }
                         bool done;
                         if (p.Info == "clear")
                         {

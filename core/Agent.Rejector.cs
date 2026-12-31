@@ -22,7 +22,20 @@ namespace SecureFolder
                     try
                     {
                         bool yes;
-                        if (!helperDown && AppAuth.Needed())
+                        if (helperDown)
+                        {
+                            NoteForm.Tell(owner, "Velora", Glyph.Shield, "Helper unavailable",
+                                "The Velora helper is not running, so this cannot be unblocked safely right now. Try again in a moment.");
+                            p.Finish("error", "The Velora helper is not running."); return;
+                        }
+                        AppAuthState state = AppAuth.Check();
+                        if (state == AppAuthState.Error)
+                        {
+                            NoteForm.Tell(owner, "Velora", Glyph.Shield, "Cannot check right now",
+                                "Velora's helper could not be reached, so this cannot be confirmed safely. Nothing was changed - try again in a moment.");
+                            p.Finish("error", "The helper could not be reached."); return;
+                        }
+                        if (state == AppAuthState.Required)
                             yes = PasswordForm.AskApp(owner, "Unblock this network", "Enter the master password, or the Open password of any folder you protect, to let Velora use this network again.") != null;
                         else
                             yes = NoteForm.Ask(owner, "Velora - Unblock a network?", Glyph.Shield, "Unblock this network?",

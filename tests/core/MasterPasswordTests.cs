@@ -75,6 +75,18 @@ namespace VeloraTests
             Runner.True(Regex.Matches(master, "OnlyVeloraAccount\\(\\)").Count >= 4, "with nothing protected yet, only the Windows account that runs Velora may set, clear or mark the offer");
         }
 
+        public static void Test_MasterPassword_AHelperErrorNeverOpensTheAppGate()
+        {
+            string auth = Src("core/AppAuth.cs"), forms = Src("core/Forms.cs"), master = Src("core/Agent.Master.cs"), rej = Src("core/Agent.Rejector.cs");
+            Runner.True(Regex.IsMatch(auth, @"enum AppAuthState \{ Required, NotRequired, Error \}"), "the gate has a third state for 'could not check', not just a bool");
+            Runner.True(auth.Contains("catch (HelperError) { return AppAuthState.Error; }") && auth.Contains("catch (HelperUnavailable) { return AppAuthState.Error; }"), "a helper problem is its own state, not folded into NotRequired");
+            Runner.True(Regex.IsMatch(forms, @"if \(state == AppAuthState\.Error\)\s*\{[^}]*return null;"), "Forms.AskApp refuses (returns null) on Error, never '' (which every caller treats as allowed)");
+            Runner.True(Regex.IsMatch(master, @"MasterSetWindow[\s\S]{0,400}if \(state == AppAuthState\.Error\)\s*\{[^}]*return false;"), "setting/changing the master password refuses on Error instead of hiding the current-password field");
+            Runner.True(Regex.IsMatch(master, @"if \(state == AppAuthState\.Error\) \{ p\.Finish\(""error"""), "removing the master password reports a real error on Error, not 'There is no master password to remove'");
+            Runner.True(Regex.IsMatch(rej, @"if \(state == AppAuthState\.Error\)\s*\{[\s\S]{0,300}p\.Finish\(""error"""), "unblocking a network on a helper error neither skips the password check nor shows a plain Yes/No - it refuses");
+            Runner.True(!rej.Contains("AppAuth.Needed()"), "the old bare-bool check is gone from the rejector");
+        }
+
         public static void Test_MasterPassword_PagePasswordsAreTypedOnlyInVeloraWindows()
         {
             string js = Src("app/js/views/settings/master.js"), prompts = Src("core/Server.Prompts.cs"), api = Src("core/Server.Master.cs");

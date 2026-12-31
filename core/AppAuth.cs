@@ -7,10 +7,16 @@ using System.Windows.Forms;
 
 namespace SecureFolder
 {
+    /// <summary>Required = a password must be checked. NotRequired = nothing is protected, so there is nothing to ask.
+    /// Error = the helper could not be asked (a transient problem, not an answer) - every caller must treat this as
+    /// Required (fail closed), never as NotRequired.</summary>
+    internal enum AppAuthState { Required, NotRequired, Error }
+
     internal static class AppAuth
     {
-        /// <summary>True when something is there to check a password against (a master password, or at least one protected folder). master = a master password is set.</summary>
-        public static bool Needed(out bool master)
+        /// <summary>Whether something is there to check a password against (a master password, or at least one protected
+        /// folder), or the helper could not say. master = a master password is set (only meaningful when the result is Required).</summary>
+        public static AppAuthState Check(out bool master)
         {
             master = false;
             try
@@ -18,13 +24,13 @@ namespace SecureFolder
                 string[] s = Helper.Call("MASTERSTATE");
                 master = s.Length > 0 && s[0] == "1";
                 int folders = 0; if (s.Length > 1) int.TryParse(s[1], out folders);
-                return master || folders > 0;
+                return (master || folders > 0) ? AppAuthState.Required : AppAuthState.NotRequired;
             }
-            catch (HelperError) { return false; }
-            catch (HelperUnavailable) { return false; }
+            catch (HelperError) { return AppAuthState.Error; }
+            catch (HelperUnavailable) { return AppAuthState.Error; }
         }
 
-        public static bool Needed() { bool m; return Needed(out m); }
+        public static AppAuthState Check() { bool m; return Check(out m); }
 
         /// <summary>True the first time only: no master password is set and the offer to set one was never shown (a fresh install, or the first start after an update from before 7.0.0).</summary>
         public static bool ShouldOffer()

@@ -103,7 +103,14 @@ namespace SecureFolder
         public static string AskApp(IWin32Window owner, string title, string message)
         {
             bool master;
-            if (!AppAuth.Needed(out master)) return "";
+            AppAuthState state = AppAuth.Check(out master);
+            if (state == AppAuthState.NotRequired) return "";
+            if (state == AppAuthState.Error)
+            {
+                NoteForm.Tell(owner, "Velora", Glyph.Lock, "Cannot check right now",
+                    "Velora's helper could not be reached, so this cannot be confirmed safely. Nothing was changed - try again in a moment.");
+                return null;
+            }
             using (PasswordForm p = new PasswordForm("Velora", Glyph.Lock, title, message, null,
                 new string[] { AppAuth.Label(master) }, "OK", "Cancel", null,
                 v => Helper.Try("APPVERIFY", v[0]), null))
