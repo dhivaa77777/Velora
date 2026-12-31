@@ -14,7 +14,8 @@ export const TOOLS = [
   ['judge', 'judge', 'Best shot judge', 'Finds the sharpest of similar shots, and the photos that look blurry or too dark.', 'star'],
   ['boards', 'boards', 'Boards', 'Your own collections across people and folders: Trip 2025, Best of the year.', 'basket'],
   ['beatreel', 'beatreel', 'Beat reel', 'Photos change exactly on the beat of one of your songs.', 'pulse'],
-  ['dates', 'datedet', 'Date detective', 'Suggests the real day of photos that only carry the day they were copied.', 'calendar']
+  ['dates', 'datedet', 'Date detective', 'Suggests the real day of photos that only carry the day they were copied.', 'calendar'],
+  ['contactsheet', 'contactsheet', 'Contact sheets', 'Lays a muse\u2019s (or everyone\u2019s) photos out as a numbered grid, like a darkroom contact sheet, and saves it as one picture.', 'grid']
 ];
 export const toolPages = new Map(TOOLS.map(t => [t[0], t[1]]));
 export const anyTool = () => TOOLS.some(t => featOn(t[1]));

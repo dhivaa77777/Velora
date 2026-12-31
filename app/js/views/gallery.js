@@ -35,7 +35,7 @@ export const keepsScroll = false;
 // opens the gallery home instead.
 const PAGES = { home: 'home', muse: 'muse', feed: 'feed', timeline: 'timeline', wall: 'wall', orbit: 'orbit', terra: 'terra', canvas: 'canvas', spectrum: 'spectrum', favs: 'favs', reel: 'reel', deck: 'deck',
   moments: 'moments', shoot: 'shoot', sorter: 'sorter', pocket: 'pocket', bedside: 'bedside', pulse: 'pulse', tunnel: 'tunnel', bubbles: 'bubbles', sky: 'sky', compare: 'compare', book: 'book',
-  events: 'events', stats: 'stats', places: 'places', room: 'room', tools: 'tools', sketch: 'sketch', judge: 'judge', boards: 'boards', beatreel: 'beatreel', dates: 'dates', moods: 'moods' };
+  events: 'events', stats: 'stats', places: 'places', room: 'room', tools: 'tools', sketch: 'sketch', judge: 'judge', boards: 'boards', beatreel: 'beatreel', dates: 'dates', moods: 'moods', contactsheet: 'contactsheet' };
 const PLAY = new Set(['shoot', 'sorter', 'pocket', 'bedside']);                 // 6.2: pages that fill the screen themselves - no filter bar or basket over them
 const EXTRA = new Set(['events', 'stats', 'places', 'room', 'tools', ...toolPages.keys()]);          // 6.0 / 6.1: pages behind a Settings switch of their own (core/features.js)
 const extraOn = k => k === 'tools' ? anyTool() : featOn(toolPages.get(k) || k);

@@ -164,7 +164,7 @@ ok(bm.length === 2 && bm[0][1] === 1 && bm[1][1] === 2, 'byMonth counts per mont
 }
 for (const f of ['sketch', 'dates', 'boards', 'beatreel', 'tools']) { try { await import(base + f + '.js'); pass++; } catch (e) { fail++; console.log('FAIL load', f, e.message); } }
 const T = await import(base + 'tools.js');
-ok(T.TOOLS.length === 5 && T.toolPages.get('dates') === 'datedet', 'five tools; the Dates page answers to the datedet switch');
+ok(T.TOOLS.length === 6 && T.toolPages.get('dates') === 'datedet', 'six tools; the Dates page answers to the datedet switch');
 // ================= 6.8.12: the QR reader (lib/qrread.js), the link rules (lib/veloralink.js), the scanner's verdicts, the phone's places =================
 {
   const href = p => pathToFileURL(process.cwd() + '/app/js/' + p).href;
@@ -432,6 +432,20 @@ ok(T.TOOLS.length === 5 && T.toolPages.get('dates') === 'datedet', 'five tools; 
   ok(C.lightAngle() === 40, 'an angle wraps around the full circle (400 -> 40), never saved out of range');
   C.setLightAngle(-10);
   ok(C.lightAngle() === 350, 'a negative angle wraps the other way (-10 -> 350)');
+}
+
+// ================= 7.6.3: Contact sheet layout (gallery/contactsheet.js) =================
+{
+  const href = p => pathToFileURL(process.cwd() + '/app/js/' + p).href;
+  const CS = await import(href('gallery/contactsheet.js'));
+  const a = CS.layout(12, 6);
+  ok(a.rows === 2, '12 photos at 6 per row: 2 rows');
+  const b = CS.layout(13, 6);
+  ok(b.rows === 3, '13 photos at 6 per row: a part row still counts as a row (3)');
+  const c6 = CS.layout(24, 6), c8 = CS.layout(24, 8);
+  ok(c8.w > c6.w, 'more columns: a wider sheet for the same photo count');
+  ok(c8.rows < c6.rows, 'more columns: fewer rows for the same photo count');
+  ok(CS.layout(0, 6).rows === 0, 'nothing to lay out: no rows');
 }
 
 // the owner's own add-ons have their own tests (tests/local, never published): run when they are here

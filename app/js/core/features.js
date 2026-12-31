@@ -27,6 +27,7 @@ export const FEATURES = [
   ['boards', 'Boards', 'Your own named collections across people and folders.', true, 'tools', 'all', 'board names on photos in .velora'],
   ['beatreel', 'Beat reel', 'Photos change exactly on the beat of one of your songs.', true, 'tools', 'all', 'nothing'],
   ['datedet', 'Date detective', 'Suggests the real day of photos that only carry the day they were copied (from their file names). Off at first.', false, 'tools', 'all', 'corrected dates in .velora, only when you apply them'],
+  ['contactsheet', 'Contact sheets', 'Lays photos out as a numbered grid, like a darkroom contact sheet, and saves it as one picture.', true, 'tools', 'all', 'nothing (the picture is only downloaded if you choose to)'],
   // ---- Find & organise (Phase 3) ----
   ['marks', 'Stars, colours and picks', 'Rate photos, give them a colour label, or mark pick / reject. Adds a filter bar.', true, 'find', 'all', 'ratings in the folder’s .velora'],
   ['tags', 'Tags', 'Add your own words to photos and find them again.', true, 'find', 'all', 'tags in the folder’s .velora'],

@@ -209,6 +209,12 @@ html[data-fx-show] .reel .scene.cine img.sl { animation: v6-drift 9s ease-out bo
 .tl-card:hover, .tl-card:focus-visible { transform: translateY(-2px); border-color: var(--acc); }
 .tl-ico { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--acc) 18%, transparent); color: var(--acc); }
 .tl-ico .ico { width: 22px; height: 22px; }
+/* 7.6.3: Contact sheets */
+.cs-form { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-bottom: var(--s3); }
+.cs-form label { margin-right: -4px; }
+.cs-info:empty { display: none; }
+.cs-preview { margin-top: var(--s3); }
+.cs-img { max-width: 100%; border-radius: var(--r-md); border: 1px solid var(--line); }
 .sk-card { display: grid; grid-template-columns: auto 1fr; gap: var(--s5); align-items: start; padding: var(--s4); }
 .sk-board { display: grid; grid-template-columns: repeat(8, 1fr); width: min(52vw, 400px); aspect-ratio: 1; gap: 2px; padding: 2px; border-radius: var(--r-lg); background: var(--line); touch-action: none; user-select: none; }
 .sk-cell { border: 0; padding: 0; border-radius: 3px; background: var(--surface-1); cursor: crosshair; }
