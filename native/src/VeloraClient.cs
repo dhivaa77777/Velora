@@ -31,6 +31,63 @@ namespace VeloraNative
         public string Message;
     }
 
+    public sealed class ActivityEntry
+    {
+        public string Kind, Text, Detail, When, Folder;
+        public long? T;         // epoch milliseconds, when known (otherwise show When as-is)
+    }
+
+    /// <summary>A folder's sealed activity log, read after its Open password - same shape as app/js/views/activity.js.</summary>
+    public sealed class ActivityResult
+    {
+        public bool Ok;
+        public string Message;              // set when Ok is false
+        public List<ActivityEntry> Entries = new List<ActivityEntry>();
+        public string Integrity;            // "OK" or a reason it is not
+        public string Why;
+        public string Watch;                // a key for GetActivityLiveAsync, while watching stays worthwhile (~10 min)
+    }
+
+    /// <summary>A plain call (enable a toggle, remove a phone, ...) that Velora refused - its "error" message,
+    /// same as app/js/core/api.js's ApiError.</summary>
+    public sealed class ApiException : Exception
+    {
+        public ApiException(string message) : base(message) { }
+    }
+
+    public sealed class PairedPhone
+    {
+        public string Id, Name, Via;
+        public bool App, Typing, ConnectedNow;
+        public long Added, Seen;
+    }
+
+    public sealed class LaptopHotspot
+    {
+        public bool Capable, Running, On;
+        public string Address, Name, Password, Why;
+    }
+
+    /// <summary>Everything the Devices page shows - same shape as GET /api/v1/phone (app/js/views/devices.js's "p").</summary>
+    public sealed class PhoneState
+    {
+        public bool Enabled;
+        public string Why;
+        public List<string> Addresses = new List<string>();        // this PC reachable on its phone's hotspot
+        public string HomeAddress;                                  // set when a network here is marked "home" (null otherwise)
+        public List<string> PublicNets = new List<string>();        // network names Windows calls Public (phone door stays shut)
+        public bool Reconnect;
+        public List<PairedPhone> Phones = new List<PairedPhone>();
+        public List<string> Shared = new List<string>();            // folder ids shown on phones
+        public List<string> Trusted = new List<string>();           // hotspot names marked Private by themselves
+        public LaptopHotspot Laptop;                                 // null where this PC cannot make its own hotspot
+    }
+
+    public sealed class PairResult
+    {
+        public string Url, Number, Address, Name;
+    }
+
     public sealed class VeloraClient : IDisposable
     {
         private readonly HttpClient http;
@@ -97,13 +154,35 @@ namespace VeloraNative
             return Json.ParseObject(text);
         }
 
-        private async Task<Dictionary<string, object>> PostJsonAsync(string path, string query)
+        private sealed class HttpJsonResult
+        {
+            public HttpStatusCode Status;
+            public Dictionary<string, object> Body;
+        }
+
+        private async Task<HttpJsonResult> PostJsonFullAsync(string path, string query)
         {
             HttpRequestMessage req = new HttpRequestMessage(HttpMethod.Post, path + "?" + query);
             req.Headers.Add("Origin", baseUrl);
             HttpResponseMessage resp = await http.SendAsync(req);
             string text = await resp.Content.ReadAsStringAsync();
-            return Json.ParseObject(text);
+            return new HttpJsonResult { Status = resp.StatusCode, Body = Json.ParseObject(text) };
+        }
+
+        private async Task<Dictionary<string, object>> PostJsonAsync(string path, string query)
+        {
+            HttpJsonResult r = await PostJsonFullAsync(path, query);
+            return r.Body;
+        }
+
+        /// <summary>A plain POST with no prompt/polling involved (a toggle, a remove, ...) - throws ApiException with
+        /// Velora's own message when it refuses, same as app/js/core/api.js's post().</summary>
+        private async Task<Dictionary<string, object>> PostOrThrowAsync(string path, string query)
+        {
+            HttpJsonResult r = await PostJsonFullAsync(path, query);
+            int code = (int)r.Status;
+            if (code < 200 || code >= 300) throw new ApiException(Json.Str(r.Body, "error", "Something went wrong (" + code + ")."));
+            return r.Body;
         }
 
         /// <summary>True once this app already has, or has just been given, a session (the native "Allow this window?"
@@ -221,6 +300,157 @@ namespace VeloraNative
             HttpResponseMessage resp = await http.GetAsync(size + "/" + key);
             if (!resp.IsSuccessStatusCode) return null;
             return await resp.Content.ReadAsByteArrayAsync();
+        }
+
+        /// <summary>Reads a folder's sealed activity log. Same as opening it: Velora's own native password window
+        /// appears if the folder is not open yet (app/js/views/activity.js's "read" + kind=activity).</summary>
+        public async Task<ActivityResult> AskActivityAsync(string folderId)
+        {
+            Dictionary<string, object> first = await PostJsonAsync("api/v1/prompts", "kind=activity&folder=" + Uri.EscapeDataString(folderId));
+            string id = Json.Str(first, "id", null);
+            if (id == null) return new ActivityResult { Ok = false, Message = Json.Str(first, "error", "Velora did not answer.") };
+
+            for (int i = 0; i < 60; i++)
+            {
+                Dictionary<string, object> ans = await GetJsonAsync("api/v1/prompts/" + id + "?wait=25");
+                string state = Json.Str(ans, "state", "error");
+                if (state == "waiting") continue;
+                if (state == "allowed")
+                {
+                    object dataObj;
+                    Dictionary<string, object> data = ans.TryGetValue("data", out dataObj) ? Json.Obj(dataObj) : null;
+                    return ParseActivity(data);
+                }
+                return new ActivityResult
+                {
+                    Ok = false,
+                    Message = state == "refused" ? "You did not finish the password window." : Json.Str(ans, "message", state)
+                };
+            }
+            return new ActivityResult { Ok = false, Message = "No answer." };
+        }
+
+        /// <summary>New entries written since the last read, while the folder's own Activity page is open (the same
+        /// 10-minute watch the web page polls every 3 seconds). Returns null once the watch key has lapsed.</summary>
+        public async Task<ActivityResult> GetActivityLiveAsync(string watchKey)
+        {
+            HttpJsonResult r = await PostJsonFullAsync("api/v1/activity/live", "k=" + Uri.EscapeDataString(watchKey));
+            if (r.Status == HttpStatusCode.Gone) return null;        // 410: Velora stopped keeping this watch open
+            return ParseActivity(r.Body);
+        }
+
+        /// <summary>Where Velora can be seen by phones, and which phones are paired (app/js/views/devices.js's "p").
+        /// Null means phone access is not available at all right now (an older Velora, or it is off at the OS level).</summary>
+        public async Task<PhoneState> GetPhoneStateAsync()
+        {
+            Dictionary<string, object> p = await GetJsonAsync("api/v1/phone");
+            if (p == null || p.Count == 0) return null;
+            return ParsePhoneState(p);
+        }
+
+        internal static PhoneState ParsePhoneState(Dictionary<string, object> p)
+        {
+            PhoneState s = new PhoneState();
+            s.Enabled = Json.Bool(p, "enabled", false);
+            s.Why = Json.Str(p, "why", null);
+            s.Reconnect = Json.Bool(p, "reconnect", false);
+            foreach (object a in Json.Arr(p, "addresses")) if (a is string) s.Addresses.Add((string)a);
+            foreach (object n in Json.Arr(p, "publicNets")) if (n is string) s.PublicNets.Add((string)n);
+            foreach (object t in Json.Arr(p, "trusted")) if (t is string) s.Trusted.Add((string)t);
+            foreach (object f in Json.Arr(p, "shared")) if (f is string) s.Shared.Add((string)f);
+            foreach (object no in Json.Arr(p, "nets"))
+            {
+                Dictionary<string, object> n = Json.Obj(no);
+                if (n != null && Json.Bool(n, "home", false)) s.HomeAddress = Json.Str(n, "address", null);
+            }
+            foreach (object po in Json.Arr(p, "phones"))
+            {
+                Dictionary<string, object> d = Json.Obj(po);
+                if (d == null) continue;
+                PairedPhone ph = new PairedPhone();
+                ph.Id = Json.Str(d, "id", "");
+                ph.Name = Json.Str(d, "name", "");
+                ph.App = Json.Bool(d, "app", false);
+                ph.Typing = Json.Bool(d, "typing", false);
+                ph.Via = Json.Str(d, "via", null);
+                object added, seen;
+                ph.Added = (d.TryGetValue("added", out added) && added is double) ? Convert.ToInt64((double)added) : 0;
+                ph.Seen = (d.TryGetValue("seen", out seen) && seen is double) ? Convert.ToInt64((double)seen) : 0;
+                ph.ConnectedNow = ph.Seen > 0 && (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - ph.Seen) < 120000;
+                s.Phones.Add(ph);
+            }
+            Dictionary<string, object> lap = p.ContainsKey("laptop") ? Json.Obj(p["laptop"]) : null;
+            if (lap != null && Json.Bool(lap, "capable", false))
+            {
+                s.Laptop = new LaptopHotspot
+                {
+                    Capable = true,
+                    Running = Json.Bool(lap, "running", false),
+                    On = Json.Bool(lap, "on", false),
+                    Address = Json.Str(lap, "address", null),
+                    Name = Json.Str(lap, "name", null),
+                    Password = Json.Str(lap, "password", null),
+                    Why = Json.Str(lap, "why", null)
+                };
+            }
+            return s;
+        }
+
+        public Task SetPhoneEnabledAsync(bool on) { return PostOrThrowAsync("api/v1/phone/enable", "on=" + (on ? "1" : "0")); }
+        public Task SetLaptopHotspotAsync(bool on) { return PostOrThrowAsync("api/v1/phone/laptop", "on=" + (on ? "1" : "0")); }
+        public Task SetPhoneTypingAsync(string id, bool on) { return PostOrThrowAsync("api/v1/phone/typing", "id=" + Uri.EscapeDataString(id) + "&on=" + (on ? "1" : "0")); }
+        public Task SetFolderSharedAsync(string folderId, bool on) { return PostOrThrowAsync("api/v1/phone/share", "id=" + Uri.EscapeDataString(folderId) + "&on=" + (on ? "1" : "0")); }
+        public Task RemovePhoneAsync(string id) { return PostOrThrowAsync("api/v1/phone/remove", "id=" + Uri.EscapeDataString(id)); }
+        public Task RemoveAllPhonesAsync() { return PostOrThrowAsync("api/v1/phone/removeall", ""); }
+        public Task UntrustNetworkAsync(string name) { return PostOrThrowAsync("api/v1/phone/trust", "name=" + Uri.EscapeDataString(name) + "&on=0"); }
+
+        public Task MakeNetworkPrivateAsync(string name, bool always)
+        {
+            string q = "name=" + Uri.EscapeDataString(name);
+            if (always) q += "&always=1";
+            return PostOrThrowAsync("api/v1/phone/private", q);
+        }
+
+        /// <summary>Starts adding (or reconnecting) a phone: Velora makes a one-time pairing link and a short number to
+        /// check by eye. Scanning that link into a QR code for the phone's camera is not built yet (noted in the
+        /// README, next to the GPU question) - for now the link is shown as plain text to type or send instead.</summary>
+        public async Task<PairResult> StartPairAsync(bool reconnect)
+        {
+            string q = reconnect ? "reconnect=1" : "";
+            Dictionary<string, object> r = await PostOrThrowAsync("api/v1/phone/pair", q);
+            return new PairResult
+            {
+                Url = Json.Str(r, "url", ""),
+                Number = Json.Str(r, "number", ""),
+                Address = Json.Str(r, "address", null),
+                Name = Json.Str(r, "name", null)
+            };
+        }
+
+        /// <summary>internal (not private) so native/tests/ActivityTests.cs can check it against real /api/library-style
+        /// JSON without needing a live Velora to talk to.</summary>
+        internal static ActivityResult ParseActivity(Dictionary<string, object> data)
+        {
+            ActivityResult r = new ActivityResult { Ok = true };
+            if (data == null) return r;
+            r.Integrity = Json.Str(data, "integrity", "OK");
+            r.Why = Json.Str(data, "why", null);
+            r.Watch = Json.Str(data, "watch", null);
+            foreach (object eo in Json.Arr(data, "entries"))
+            {
+                Dictionary<string, object> e = Json.Obj(eo);
+                if (e == null) continue;
+                ActivityEntry en = new ActivityEntry();
+                en.Kind = Json.Str(e, "kind", "");
+                en.Text = Json.Str(e, "text", "");
+                en.Detail = Json.Str(e, "detail", null);
+                en.When = Json.Str(e, "when", null);
+                en.Folder = Json.Str(e, "folder", null);
+                object tv;
+                en.T = (e.TryGetValue("t", out tv) && tv is double) ? (long?)Convert.ToInt64((double)tv) : null;
+                r.Entries.Add(en);
+            }
+            return r;
         }
     }
 }
