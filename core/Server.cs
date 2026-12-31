@@ -183,6 +183,10 @@ namespace SecureFolder
                 if (r == null) return;
                 if (admit != null) { bool ok; try { ok = admit(r); } catch (System.Exception dx) { Diag.Note("Server.Home", dx); ok = false; } if (!ok) return; }
                 r.Remote = true; r.Self = self;
+                // the Host header is checked as early as possible - it only needs r.Remote/r.Self and the request's own headers, so a
+                // wrong-Host request is refused before its device key is looked up, before its body is read, and before it is ever
+                // counted as a device contact
+                if (!HostOk(r)) { Http.Send(s, r, 421, "text/plain", Encoding.UTF8.GetBytes("Wrong host"), false, null); return; }
                 string cookieDevice;
                 r.Device = access.DeviceFromRequest(Http.Header(r, "Cookie"), out cookieDevice);       // 6.8.9: a phone that has a device key also needs its proof cookie (read from the headers, so this is known before any POST body is read)
                 r.CookieDevice = cookieDevice;
@@ -202,7 +206,6 @@ namespace SecureFolder
                 if (r.Device != null && access.NoteContact(r.Device, self)) Changed();   // 4.5.3: a paired phone has reached this address (it need not be re-paired here)
                 if (r.Device != null) access.NoteClient(r.Device, Http.Header(r, "User-Agent"));   // 7.2.0: the app or a browser (Devices shows it)
                 bool keep = !"close".Equals(Http.Header(r, "Connection"), StringComparison.OrdinalIgnoreCase);
-                if (!HostOk(r)) { Http.Send(s, r, 421, "text/plain", Encoding.UTF8.GetBytes("Wrong host"), false, null); return; }
                 // the app frame itself comes from Velora (a plugged-in gallery has no page files of its own)
                 if (r.Method != "POST" && (r.Path == "/" || r.Path == "/index.html" || r.Path.StartsWith("/app/") || r.Path == "/manifest.webmanifest" || r.Path == "/sw.js" || r.Path == "/favicon.ico"))
                 {

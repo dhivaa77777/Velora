@@ -27,7 +27,7 @@ namespace SecureFolder
         [System.Runtime.InteropServices.DllImport("bcrypt.dll")] private static extern int BCryptCloseAlgorithmProvider(IntPtr h, int flags);
         [System.Runtime.InteropServices.DllImport("bcrypt.dll")]
         private static extern int BCryptDeriveKeyPBKDF2(IntPtr h, byte[] pw, int pwLen, byte[] salt, int saltLen, ulong iterations, byte[] key, int keyLen, int flags);
-        private static bool nativeFailed;
+        private static volatile bool nativeFailed;    // read and written from many threads with no lock - must not be cached per-thread
 
         /// <summary>
         /// Derives 64 bytes: [0..31] = verifier, [32..63] = encryption key material.
