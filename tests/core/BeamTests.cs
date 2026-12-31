@@ -346,6 +346,30 @@ namespace VeloraTests
             }
         }
 
+        /// <summary>The stored chunk list must match the file's own size before it is ever trusted - a mismatch (however it happened) is
+        /// treated like a bad chunk and sent again, never placed as if it had been fully checked.</summary>
+        public static void Test_Receive_ChunkCountMismatch_IsRefused_NeverPlacedHalfChecked()
+        {
+            using (Rig r = new Rig(Small))
+            {
+                byte[] a = Data(Small * 4 + 5, 11);
+                BeamBatch b = Begin(r, "", "doc.bin", a);
+                int once = 0;
+                r.E.BeforeCheck = part =>
+                {
+                    if (Interlocked.Increment(ref once) != 1) return;
+                    b.Files[0].Chunks.RemoveAt(b.Files[0].Chunks.Count - 1);   // the record no longer matches f.Size/Chunk, though every byte is really on disk
+                };
+                SendFrom(r, b, 0, a, 0);
+                for (int i = 0; i < 400 && b.Files[0].State != "sending"; i++) Thread.Sleep(25);
+                Runner.True(b.Files[0].State == "sending" && b.Files[0].Have == 0, "a chunk-count mismatch is rolled all the way back, not guessed at");
+                Runner.True(!File.Exists(Path.Combine(r.Inbox, "doc.bin")), "never placed in the Inbox half-checked");
+                SendFrom(r, b, 0, a, 0);
+                WaitFile(b, 0, "done");
+                Runner.True(Same(Path.Combine(r.Inbox, "doc.bin"), a), "sent again from scratch, the file is exact");
+            }
+        }
+
         public static void Test_Receive_WrongChainChecksum_FailsTheFile()
         {
             using (Rig r = new Rig(Small))

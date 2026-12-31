@@ -60,13 +60,13 @@ namespace SecureFolder
                 long free = FreeSpace(b.Inbox);
                 if (free >= 0 && free < length + 64L * 1024 * 1024) { DiskFull(b); return Closing(Fail507()); }
                 Directory.CreateDirectory(PartDir(b.Inbox));
-                SHA256 sha = SHA256.Create();
-                byte[] buf = new byte[64 * 1024];
-                long got = 0;
-                System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
-                long limit = MaxBytesPerSecond(EffectiveGentle(b.Device));
+                using (SHA256 sha = SHA256.Create())
                 using (FileStream fs = new FileStream(part, FileMode.OpenOrCreate, FileAccess.Write, FileShare.Read))
                 {
+                    byte[] buf = new byte[64 * 1024];
+                    long got = 0;
+                    System.Diagnostics.Stopwatch watch = System.Diagnostics.Stopwatch.StartNew();
+                    long limit = MaxBytesPerSecond(EffectiveGentle(b.Device));
                     if (fs.Length < offset)
                     {
                         // the stored bytes are gone (the file was cleaned up): start this file again
@@ -179,9 +179,18 @@ namespace SecureFolder
             try
             {
                 Action<string> hook = BeforeCheck; if (hook != null) hook(part);
-                SHA256 whole = SHA256.Create(), chain = SHA256.Create();
-                byte[] buf = new byte[256 * 1024];
                 int chunks = f.Chunks.Count;
+                long expectedChunks = (f.Size + Chunk - 1) / Chunk;        // long math: a 10 GB file's chunk count does not fit an int-only computation
+                if (chunks != expectedChunks || f.Have != f.Size)
+                {
+                    // the stored chunk list does not match this file's own size - never guess at a file that was never fully checked
+                    RollBack(b, f, 0, "The stored record of this file did not match its size. It is being sent again.");
+                    return;
+                }
+                byte[] buf = new byte[256 * 1024];
+                byte[] wholeHash, chainHash;
+                using (SHA256 whole = SHA256.Create())
+                using (SHA256 chain = SHA256.Create())
                 using (FileStream fs = new FileStream(part, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 {
                     for (int i = 0; i < chunks; i++)
@@ -189,21 +198,24 @@ namespace SecureFolder
                         if (b.State == "cancelled") return;
                         long start = (long)i * Chunk, len = Math.Min(Chunk, f.Size - start);
                         bool bad = fs.Length < start + len;
-                        SHA256 one = SHA256.Create();
-                        if (!bad)
-                        {
-                            fs.Seek(start, SeekOrigin.Begin);
-                            long left = len;
-                            while (left > 0)
-                            {
-                                int n = fs.Read(buf, 0, (int)Math.Min(buf.Length, left));
-                                if (n <= 0) { bad = true; break; }
-                                one.TransformBlock(buf, 0, n, null, 0); whole.TransformBlock(buf, 0, n, null, 0);
-                                left -= n; f.Checked = start + (len - left);
-                            }
-                        }
                         string have = "";
-                        if (!bad) { one.TransformFinalBlock(buf, 0, 0); have = HexOf(one.Hash); }
+                        byte[] digest = null;
+                        using (SHA256 one = SHA256.Create())
+                        {
+                            if (!bad)
+                            {
+                                fs.Seek(start, SeekOrigin.Begin);
+                                long left = len;
+                                while (left > 0)
+                                {
+                                    int n = fs.Read(buf, 0, (int)Math.Min(buf.Length, left));
+                                    if (n <= 0) { bad = true; break; }
+                                    one.TransformBlock(buf, 0, n, null, 0); whole.TransformBlock(buf, 0, n, null, 0);
+                                    left -= n; f.Checked = start + (len - left);
+                                }
+                            }
+                            if (!bad) { one.TransformFinalBlock(buf, 0, 0); have = HexOf(one.Hash); digest = one.Hash; }
+                        }
                         if (bad || have != f.Chunks[i])
                         {
                             // this part of the file is not what the phone sent: cut the file back to here and ask for it again
@@ -211,12 +223,13 @@ namespace SecureFolder
                             RollBack(b, f, i, "A part of the file did not match what the phone sent (checked on the laptop). It is being sent again.");
                             return;
                         }
-                        byte[] digest = one.Hash; chain.TransformBlock(digest, 0, digest.Length, null, 0);
+                        chain.TransformBlock(digest, 0, digest.Length, null, 0);
                     }
+                    whole.TransformFinalBlock(new byte[0], 0, 0); chain.TransformFinalBlock(new byte[0], 0, 0);
+                    wholeHash = whole.Hash; chainHash = chain.Hash;
                 }
-                whole.TransformFinalBlock(new byte[0], 0, 0); chain.TransformFinalBlock(new byte[0], 0, 0);
-                f.Sha = HexOf(whole.Hash);
-                if (f.Expect.Length > 0 && f.Expect != HexOf(chain.Hash))
+                f.Sha = HexOf(wholeHash);
+                if (f.Expect.Length > 0 && f.Expect != HexOf(chainHash))
                 {
                     lock (sync) { f.State = "failed"; f.Error = "The file's checksum did not match the phone's."; f.Busy = false; }
                     try { File.Delete(part); } catch (System.Exception dx) { Diag.Note("Beam", dx); }
