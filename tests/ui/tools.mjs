@@ -513,6 +513,26 @@ ok(T.TOOLS.length === 6 && T.toolPages.get('dates') === 'datedet', 'six tools; t
   ok(!sumi.look.paper, 'no toned paper of its own - ink only darkens the ordinary paper, charcoal is the one that needed a new tone');
 }
 
+// ================= 7.6.3: Linocut/Woodblock (atelier/colour.js, styles.js, draw.js) =================
+{
+  const href = p => pathToFileURL(process.cwd() + '/app/js/' + p).href;
+  const Col = await import(href('atelier/colour.js'));
+  const agent = Col.colourAgent('lino', null);
+  const dark = agent.paint([.1, .15, .3]), light = agent.paint([.9, .9, .85]);
+  const [Ld] = Col.toLab(dark), [Ll] = Col.toLab(light);
+  ok(Ld < .15, 'a dark part of the photo becomes near-black ink: ' + Ld.toFixed(2));
+  ok(Ll > .8, 'a light part becomes near the paper\u2019s own tone, almost disappearing there: ' + Ll.toFixed(2));
+  ok(Ll - Ld > .6, 'nothing in between - a wide jump, never a gradient: ' + (Ll - Ld).toFixed(2));
+  const grey = c => Math.abs(c[0] - c[1]) < .01 && Math.abs(c[1] - c[2]) < .01;
+  ok(grey(agent.paint([.2, .6, .3])), 'no hue either - flat black ink or bare paper, never a tint');
+  const St = await import(href('atelier/styles.js'));
+  const lino = St.styleOf('lino');
+  ok(lino.id === 'lino' && lino.look.flat === true, 'look.flat tells draw.js to use the flat-ink shader, not the usual brush');
+  for (const s of St.STYLES) if (s.id !== 'lino') ok(!s.look || !s.look.flat, 'no other style is drawn with flat ink: ' + s.id);
+  const Draw = await import(href('atelier/draw.js'));
+  ok(typeof Draw.studio === 'function', 'draw.js still loads with the new flat-ink shader and program wired in');
+}
+
 // ================= 7.6.3: Style Comparison Preview Strip - quickPaint (atelier/plan.js) =================
 {
   const PL = await import(pathToFileURL(process.cwd() + '/app/js/atelier/plan.js').href);

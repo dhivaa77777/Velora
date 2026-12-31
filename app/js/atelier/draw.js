@@ -66,6 +66,22 @@ void main(){
   o = vec4(clamp(c, 0.0, 1.0) * a, a);
 }`;
 
+// 7.6.3: Linocut/Woodblock - a hand-carved block prints flat ink with a hard, slightly gouged edge, never a soft brush fringe
+// or bristle/wet/tooth texture (the PAINT shader's whole point); its colour already arrives posterized (colour.js), so this
+// shader's only job is the shape of the edge. A real carving tool never cuts a perfectly smooth line, so the edge is nudged in
+// and out along the stroke (the same hash() noise PAINT uses for bristles, here perturbing the edge instead of the fill).
+const LINO = COMMON + `
+void main(){
+  float half_; float d = away(half_);
+  float notch = (hash(floor(v_at.x * .3) + v_seed * 53.0) - .5) * half_ * .3;
+  float edge = max(half_ * .35, half_ + notch);
+  float a = 1.0 - smoothstep(edge - .7, edge + .7, d);
+  vec2 g = texture(u_grain, gl_FragCoord.xy / 512.0).rg;
+  a *= 0.9 + 0.1 * g.r;                                                    /* a hair of paper tooth, never a soft wet edge */
+  a = clamp(a * v_col.a, 0.0, 1.0);
+  o = vec4(v_col.rgb * a, a);
+}`;
+
 const FULL_VS = `#version 300 es
 void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0); }`;
 
@@ -165,9 +181,9 @@ export function studio(canvas, plan, { seconds = 75, lightAngle = 315, paper: pa
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('This window has no graphics card drawing (WebGL2).');
   const W = canvas.width, H = canvas.height, scale = W / plan.w;
-  const pencilP = program(gl, VS, PENCIL), paintP = program(gl, VS, PAINT), showP = program(gl, FULL_VS, SHOW);
+  const pencilP = program(gl, VS, PENCIL), paintP = program(gl, VS, PAINT), linoP = program(gl, VS, LINO), showP = program(gl, FULL_VS, SHOW);
   const where = (p, names) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)]));
-  const strokeU = [pencilP, paintP].map(p => where(p, ['u_scale', 'u_size', 'u_soft', 'u_grain', 'u_bristle', 'u_wet', 'u_tooth']));
+  const strokeU = [pencilP, paintP, linoP].map(p => where(p, ['u_scale', 'u_size', 'u_soft', 'u_grain', 'u_bristle', 'u_wet', 'u_tooth']));
   const look = plan.look || { bristle: 0, soft: 0, tooth: 0, relief: 0, weave: 0, edge: 0, ink: [1, 1, 1] };
   // 7.6.3: a style's own paper tone (Charcoal & white chalk: toned paper, so chalk shows), or Paper stock's explicit choice
   // when there is one - every style before this had the same cream, and still does unless something here says otherwise
@@ -216,11 +232,12 @@ export function studio(canvas, plan, { seconds = 75, lightAngle = 315, paper: pa
   function put(i, to) {
     const s = stages[i];
     if (to <= s.drawn) return;
-    const paint = s.kind !== 'pencil', p = paint ? paintP : pencilP, u = strokeU[paint ? 1 : 0];
+    const paint = s.kind !== 'pencil', flat = paint && !!look.flat;        // 7.6.3: Linocut/Woodblock - flat ink, not a brush
+    const p = flat ? linoP : paint ? paintP : pencilP, u = strokeU[flat ? 2 : paint ? 1 : 0];
     gl.bindFramebuffer(gl.FRAMEBUFFER, layers[s.kind].fbo); gl.viewport(0, 0, W, H); gl.useProgram(p);
-    gl.uniform1f(u.u_scale, scale); gl.uniform2f(u.u_size, W, H); gl.uniform1f(u.u_soft, 1.2);
+    gl.uniform1f(u.u_scale, scale); gl.uniform2f(u.u_size, W, H); gl.uniform1f(u.u_soft, flat ? Math.max(16, 10 * scale) : 1.2);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, grain); gl.uniform1i(u.u_grain, 0);
-    if (paint) { const brush = s.look || look; gl.uniform1f(u.u_bristle, brush.bristle); gl.uniform1f(u.u_wet, brush.soft); gl.uniform1f(u.u_tooth, brush.tooth); }
+    if (paint && !flat) { const brush = s.look || look; gl.uniform1f(u.u_bristle, brush.bristle); gl.uniform1f(u.u_wet, brush.soft); gl.uniform1f(u.u_tooth, brush.tooth); }
     gl.enable(gl.BLEND);
     if (paint) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); else gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_COLOR);
     gl.bindVertexArray(s.vao); gl.bindBuffer(gl.ARRAY_BUFFER, s.buf);

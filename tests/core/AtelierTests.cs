@@ -76,6 +76,9 @@ namespace VeloraTests
             string dir2 = Runner.NewFolder("atelier-sumi");
             string name2 = AtelierEngine.KeepIn(dir2, "Ann", "sumi", "mp4", mp4);
             Runner.True(name2.StartsWith("Ann (Sumi-e) - "), "its own word too: " + name2);
+            string dir3 = Runner.NewFolder("atelier-lino");
+            string name3 = AtelierEngine.KeepIn(dir3, "Ann", "lino", "mp4", mp4);
+            Runner.True(name3.StartsWith("Ann (Linocut) - "), "and Linocut: " + name3);
         }
 
         public static void Test_Atelier_ThePictureReader()

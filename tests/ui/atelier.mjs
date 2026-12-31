@@ -51,6 +51,12 @@ export async function atelierTests(b, test, ok, BASE) {
     await until(`(() => { const c = document.querySelector('.at-canvas'); return !!(c && c !== window.__old && c.atelier); })()`, 'the pencil-only drawing');
     const only = await look(1);
     ok(only.colour < 20 && only.paper > 0.05, 'pencil only ends as a drawing in graphite: colour ' + only.colour.toFixed(1) + ', paper ' + only.paper.toFixed(3));
+    // 7.6.3: Linocut - flat ink and bare paper, never the soft watery colour the other painted styles have
+    await b.eval(`window.__old = document.querySelector('.at-canvas'); document.querySelector('.at-styles [data-style="lino"]').click()`);
+    await until(`(() => { const c = document.querySelector('.at-canvas'); return !!(c && c !== window.__old && c.atelier); })()`, 'the linocut drawing');
+    const cut = await look(1);
+    ok(cut.colour < 20, 'linocut has no hue either - flat black ink or bare paper, never a tint: ' + cut.colour.toFixed(1));
+    ok(cut.paper > 0.1, 'a carved block leaves real paper bare, not just a lighter wash: ' + cut.paper.toFixed(3));
   });
 
   await test('Atelier ("Finish It Yourself"): a hand stroke paints the live picture, locks the video save, and Start over undoes it', async () => {

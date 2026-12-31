@@ -55,7 +55,17 @@ export const STYLES = [
     detail: [brush(10, .12, 1.3, 6, .62)],
     finish: [brush(3.5, .14, 1.4, 4, .8, true, true)],
     saturate: 1, lift: .04, jitter: .03, swirl: .04, stop: .3, bare: .45, glaze: .3,
-    look: { bristle: 0, soft: 1, tooth: 0, relief: 0, weave: 0, edge: 1.6, ink: [.55, .3, .08] } }
+    look: { bristle: 0, soft: 1, tooth: 0, relief: 0, weave: 0, edge: 1.6, ink: [.55, .3, .08] } },
+  // 7.6.3: linocut / woodblock - a hand-carved print shows only ink or bare paper, nothing between (colour.js posterizes every
+  // stroke to pure black or near the paper's own white - no stroke is ever skipped, but a "white" one all but vanishes against
+  // the paper, the same trick sumi-e uses to leave paper bare). look.flat tells draw.js to paint these strokes with its own
+  // flat-ink shader (a hard, slightly gouged edge, no soft bristle or wet blending) instead of the usual brush.
+  { id: 'lino', name: 'Linocut', note: 'Bold flat ink with carved edges - stark black and white, nothing in between.', music: 'temple bell',
+    wash: [brush(24, -1, 1.1, 5, .92)],
+    detail: [brush(12, .1, 1.1, 5, .94)],
+    finish: [brush(5.5, .1, 1.15, 4, .96, true, true)],
+    saturate: 1, lift: 0, jitter: .05, swirl: .05, stop: .22, bare: .08, glaze: .1,
+    look: { bristle: 0, soft: 0, tooth: 0, relief: 0, weave: 0, edge: 0, flat: true, ink: [.3, .08, 0] } }
 ];
 
 export const styleOf = id => STYLES.find(s => s.id === id) || STYLES[0];
