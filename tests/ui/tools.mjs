@@ -464,6 +464,37 @@ ok(T.TOOLS.length === 6 && T.toolPages.get('dates') === 'datedet', 'six tools; t
   ok(CS.layout(0, 6).rows === 0, 'nothing to lay out: no rows');
 }
 
+// ================= 7.6.3: Style Comparison Preview Strip - quickPaint (atelier/plan.js) =================
+{
+  const PL = await import(pathToFileURL(process.cwd() + '/app/js/atelier/plan.js').href);
+  ok(PL.STRIDE === 12, 'one stroke segment is 12 numbers (the format quickPaint reads)');
+  // a fake mock 2D context: records what was asked of it, draws nothing for real
+  function mockCtx() {
+    const calls = [];
+    return {
+      calls, save() { }, restore() { }, beginPath() { }, moveTo(x, y) { calls.push(['to', x, y]); }, lineTo(x, y) { calls.push(['to', x, y]); },
+      stroke() { calls.push(['stroke', this.strokeStyle, this.lineWidth]); }
+    };
+  }
+  const paintStage = { kind: 'paint', data: Float32Array.from([0, 0, 10, 0, 2, 2, 1, 3, 0.8, 0.2, 0.1, 0.9]) };     // one real-colour stroke
+  const pencilStage = { kind: 'pencil', data: Float32Array.from([0, 0, 5, 5, 1, 1, 1, 3, 1, 0, 0, 0.5]) };          // r=1 here is a SOFTNESS flag, not colour
+  const nothingStage = { kind: 'paint', data: Float32Array.from([0, 0, 1, 1, 1, 1, 1, 3, 1, 1, 1, 0]) };            // alpha 0: never drawn
+  const cx = mockCtx();
+  PL.quickPaint(cx, { stages: [paintStage] });
+  const strokes1 = cx.calls.filter(c => c[0] === 'stroke');
+  ok(strokes1.length === 1 && strokes1[0][1] === 'rgba(204,51,26,0.9)', 'a paint-kind stroke uses its own r/g/b - never forced to grey');
+  const cy = mockCtx();
+  PL.quickPaint(cy, { stages: [pencilStage] });
+  const strokes2 = cy.calls.filter(c => c[0] === 'stroke');
+  ok(strokes2.length === 1 && strokes2[0][1] === 'rgba(35,32,30,0.5)', 'a pencil-kind stroke is always plain graphite grey - its red channel is a softness flag, not a colour (see pad().stroke callers in plan.js)');
+  const cz = mockCtx();
+  PL.quickPaint(cz, { stages: [nothingStage] });
+  ok(cz.calls.filter(c => c[0] === 'stroke').length === 0, 'a stroke with no real opacity is skipped, never drawn');
+  const cs = mockCtx();
+  PL.quickPaint(cs, { stages: [paintStage] }, 2);
+  ok(cs.calls.some(c => c[0] === 'to' && c[1] === 20), 'the scale argument scales every coordinate (for a shrunk preview canvas)');
+}
+
 // the owner's own add-ons have their own tests (tests/local, never published): run when they are here
 { const extra = await import('../local/map-tools.mjs').catch(e => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return null; }); if (extra) await extra.mapToolTests(ok); }
 

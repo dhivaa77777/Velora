@@ -7,6 +7,14 @@
 .at-light { display: flex; align-items: center; gap: var(--s2); width: 100%; margin-top: 2px; }
 .at-light[hidden] { display: none; }
 .at-light input[type="range"] { flex: 1; max-width: 220px; }
+/* 7.6.3: the Style Comparison Preview Strip */
+.at-previews { display: flex; flex-wrap: wrap; gap: var(--s3); margin-bottom: var(--s4); }
+.at-previews[hidden] { display: none; }
+.at-preview { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border: 1px solid transparent; border-radius: var(--r-md); background: none; cursor: pointer; }
+.at-preview:hover { background: var(--surface-2); }
+.at-preview[aria-pressed="true"] { border-color: var(--accent); }
+.at-preview-cv { display: block; width: 84px; height: 84px; object-fit: contain; border-radius: 4px; background: #f8f5ef; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.at-preview span { font-size: var(--t-xs); color: var(--text-2); }
 .at-sheet { display: flex; min-height: 200px; justify-content: center; padding: var(--s4); border-radius: var(--r-lg); background: color-mix(in srgb, #000 26%, var(--surface-1)); }
 .at-canvas { display: block; max-width: 100%; max-height: max(320px, calc(100vh - 340px)); width: auto; height: auto; background: #f8f5ef; border-radius: 4px;
   box-shadow: 0 2px 6px rgba(0,0,0,.35), 0 26px 60px -24px rgba(0,0,0,.7); }

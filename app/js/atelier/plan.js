@@ -770,3 +770,27 @@ export async function plan(image, { seed = 7, style, faces = null, colouring = n
   else if (agent) { const sorted = Float32Array.from(grays).sort(); swatches = [.03, .25, .5, .75, .97].map(q => sorted[q * (n - 1) | 0]).map(v => hex([v, v, v])); }
   return { w, h, stages, style: style ? style.id : 'pencil', look, swatches, adapted, imp: Float32Array.from(imp), face: Float32Array.from(painted ? flesh : face) };
 }
+
+/** 7.6.3 (Style Comparison Preview Strip): a cheap, flat rendering of a finished plan() onto a plain 2D context - every stroke as
+ *  one line, no paper texture, no shader "look" (bristle/weave/relief/canvas - draw.js's own job for the real painting). Enough to
+ *  tell styles apart at a glance before spending real time on one. A pencil-kind stage is always drawn as plain graphite grey: its
+ *  colour fields do not always hold a real colour (see pad().stroke's pencil-shading callers, which put a softness flag in red). */
+export function quickPaint(ctx, result, scale = 1) {
+  ctx.save();
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const s of result.stages) {
+    const grey = s.kind === 'pencil', d = s.data;
+    for (let i = 0; i + STRIDE <= d.length; i += STRIDE) {
+      const a = Math.round(clamp(d[i + 11]) * 1000) / 1000;      // a Float32 round-trips with noise past a few decimals - round it off for a clean rgba() string
+      if (a <= 0.004) continue;
+      ctx.strokeStyle = grey ? 'rgba(35,32,30,' + a + ')'
+        : 'rgba(' + Math.round(clamp(d[i + 8]) * 255) + ',' + Math.round(clamp(d[i + 9]) * 255) + ',' + Math.round(clamp(d[i + 10]) * 255) + ',' + a + ')';
+      ctx.lineWidth = Math.max(.4, (d[i + 4] + d[i + 5]) / 2 * scale);
+      ctx.beginPath();
+      ctx.moveTo(d[i] * scale, d[i + 1] * scale);
+      ctx.lineTo(d[i + 2] * scale, d[i + 3] * scale);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}

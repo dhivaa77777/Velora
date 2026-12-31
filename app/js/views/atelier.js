@@ -17,6 +17,7 @@ import { img, reveal, count } from '../gallery/fx.js';
 import { columns } from '../gallery/columns.js';
 import { forget as forgetPeople } from '../gallery/people.js';
 import { STYLES, styleOf } from '../atelier/styles.js';
+import { plan as planQuick, quickPaint } from '../atelier/plan.js';
 import { open as openFolder } from './vault.js';
 import { read as readAgents } from '../core/agents.js';
 import * as Queue from '../atelier/queue.js';
@@ -337,14 +338,18 @@ function drawing(root, m, p, queued) {
     if (style === x.id) return;
     style = x.id; Choices.setPaint(x.id); styleNote.textContent = about(x);
     for (const b of styles.children) b.setAttribute('aria-pressed', String(b.dataset.style === x.id));
+    for (const b of previews.children) b.setAttribute('aria-pressed', String(b.dataset.style === x.id));
     lightBox.hidden = !hasRelief(x.id);
     make(true);
   } }, x.name)));
+  /* 7.6.3 (Style Comparison Preview Strip): a small, quick look at this same photo in every style, before spending the real time on
+     one. Never on the queue page (the style there is already chosen) and never a reason the real drawing could fail - see buildPreviews. */
+  const previews = h('div.at-previews', { role: 'group', 'aria-label': 'Compare this photo in every style', hidden: !!queued });
   if (queued)                                                     // in the queue only Pause: the rest is already chosen
     root.append(h('h2.section-title', queued.title + ' · ' + display(m.name) + ' · ' + styleOf(style).name), sheet,
       h('div.at-progress', stageName, h('div.at-track', bar)), h('div.at-tools', playB, soundB), note, reader, colours, chip);
   else root.append(head(display(m.name), null, ['#/atelier/muse/' + ref(m.name), 'Photos']),
-    h('div.at-style', styles, styleNote, lightBox), sheet,
+    h('div.at-style', styles, styleNote, lightBox), previews, sheet,
     h('div.at-progress', stageName, h('div.at-track', bar)),
     h('div.at-tools', playB, againB, skipB, speeds, soundB, saveB, h('span.spacer'),
       list.length > 1 ? h('a.btn.ghost.sm', { href: link(at - 1) }, icon('back'), 'Previous') : null,
@@ -372,6 +377,41 @@ function drawing(root, m, p, queued) {
     canvas = h('canvas.at-canvas', { width: shot ? shot.sheet.width : 3, height: shot ? shot.sheet.height : 2, 'aria-label': 'A drawing of ' + display(m.name), role: 'img' });
     clear(sheet).append(canvas);
   };
+
+  /* 7.6.3 (Style Comparison Preview Strip): one quick look per style, side by side, before the real drawing picks one. The photo is
+     shrunk right down first (about 150px) so plan() - the same engine, just fed a tiny copy - finishes in well under a second a
+     style; quickPaint (plan.js) then lays the strokes flat, no paper texture, onto a small canvas. Never blocks the real drawing,
+     and a style that fails to plan just shows no preview rather than stopping the strip. */
+  let previewJob = 0;
+  async function buildPreviews() {
+    const mine = ++previewJob;
+    clear(previews).append(h('span.small.muted', 'Comparing styles…'));
+    const long = Math.max(shot.data.width, shot.data.height), k = Math.min(1, 150 / long);
+    const w = Math.max(2, Math.round(shot.data.width * k)), hgt = Math.max(2, Math.round(shot.data.height * k));
+    const full = document.createElement('canvas'); full.width = shot.data.width; full.height = shot.data.height;
+    full.getContext('2d').putImageData(shot.data, 0, 0);
+    const small = document.createElement('canvas'); small.width = w; small.height = hgt;
+    const sx = small.getContext('2d', { willReadFrequently: true }); sx.imageSmoothingQuality = 'high'; sx.drawImage(full, 0, 0, w, hgt);
+    const img = sx.getImageData(0, 0, w, hgt);
+    const cells = STYLES.map(x => {
+      const cv = h('canvas.at-preview-cv', { width: String(w), height: String(hgt) });
+      return h('button.at-preview', { type: 'button', 'aria-pressed': String(x.id === style), 'data-style': x.id,
+        'aria-label': 'Use the ' + x.name + ' style', onclick: () => { const b = styles.querySelector('[data-style="' + x.id + '"]'); if (b) b.click(); } },
+        cv, h('span.small', x.name));
+    });
+    if (closed || mine !== previewJob) return;
+    clear(previews).append(...cells);
+    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    for (let i = 0; i < STYLES.length; i++) {
+      await frame();                                               // plan() is not split into steps like the worker's real one - give the page a frame between each
+      if (closed || mine !== previewJob) return;
+      try {
+        const result = await planQuick(img, { style: STYLES[i], faces: null });
+        if (closed || mine !== previewJob || !result) continue;
+        quickPaint(cells[i].firstChild.getContext('2d'), result);
+      } catch { /* a preview is a nicety - its own failure is never a reason to interrupt the strip or the real drawing */ }
+    }
+  }
 
   /* A small picture of the finished painting, for the list of made videos. Taken right after the chip has drawn it. */
   const still = () => {
@@ -495,8 +535,10 @@ function drawing(root, m, p, queued) {
     stageName.textContent = 'Preparing the canvas…'; bar.style.width = '0%';
     try {
       if (!studio) [{ studio, painted }, music] = await Promise.all([import('../atelier/draw.js'), import('../atelier/music.js')]);
+      const freshPhoto = !shot;
       if (!shot) shot = await picture(p);
       if (closed || mine !== job) return;
+      if (freshPhoto && !queued) buildPreviews();                 // fire-and-forget: a slow or failed preview is never a reason to hold up the real drawing
       if (!tune) { tune = music.speaker(); tune.quiet(quiet()); }
       score(queued ? videoSeconds() : length);                        // written while the drawing is being planned
       if (shot.faces === undefined) { stageName.textContent = 'Reading the picture…'; shot.faces = await findFaces(shot.seek); }
