@@ -66,13 +66,16 @@ namespace VeloraTests
             Runner.True(AtelierEngine.CheckOutside(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) != null, "not one of Windows' own");
         }
 
-        /// <summary>7.6.3: Charcoal & white chalk names a saved video the same way every other style does (styles.js's id, here "charcoal").</summary>
-        public static void Test_Atelier_CharcoalStyleNamesItsVideo()
+        /// <summary>7.6.3: Charcoal & white chalk and Sumi-e ink wash each name a saved video like every other style does.</summary>
+        public static void Test_Atelier_NewStylesNameTheirVideo()
         {
             byte[] mp4 = new byte[64]; Encoding.ASCII.GetBytes("ftypisom").CopyTo(mp4, 4);
             string dir = Runner.NewFolder("atelier-charcoal");
             string name = AtelierEngine.KeepIn(dir, "Ann", "charcoal", "mp4", mp4);
             Runner.True(name.StartsWith("Ann (Charcoal) - "), "its own word, like every other style: " + name);
+            string dir2 = Runner.NewFolder("atelier-sumi");
+            string name2 = AtelierEngine.KeepIn(dir2, "Ann", "sumi", "mp4", mp4);
+            Runner.True(name2.StartsWith("Ann (Sumi-e) - "), "its own word too: " + name2);
         }
 
         public static void Test_Atelier_ThePictureReader()

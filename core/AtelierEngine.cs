@@ -41,6 +41,7 @@ namespace SecureFolder
                 case "impression": return " (Impressionist)";
                 case "pencil": return " (Pencil)";
                 case "charcoal": return " (Charcoal)";
+                case "sumi": return " (Sumi-e)";
                 default: return "";
             }
         }

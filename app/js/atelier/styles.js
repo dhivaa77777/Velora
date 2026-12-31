@@ -46,7 +46,16 @@ export const STYLES = [
     detail: [brush(8, .09, .92, 5, .88), brush(5.4, .09, .96, 5, .9)],
     finish: [brush(3.6, .1, 1, 4, .94, true, true), brush(2.4, .14, 1.1, 3, .95, true, true)],
     saturate: 1, lift: 0, jitter: .1, swirl: .08, stop: .16, bare: .04, glaze: .2,
-    look: { bristle: 0, soft: 0, tooth: .78, relief: 0, weave: 0, edge: 0, ink: [.5, .3, .08], paper: [.42, .4, .37] } }
+    look: { bristle: 0, soft: 0, tooth: .78, relief: 0, weave: 0, edge: 0, ink: [.5, .3, .08], paper: [.42, .4, .37] } },
+  // 7.6.3: sumi-e ink wash - black ink only (colour.js), a few confident strokes with soft wet edges (reusing water's own
+  // "soft"/"edge" look params) and most of the paper deliberately left bare: far fewer, far broader brush passes than every
+  // other painted style, which is what actually makes a result read as sparse (bare only holds the paper white near the edges)
+  { id: 'sumi', name: 'Sumi-e ink wash', note: 'Black ink in a few confident strokes, soft wet edges, most of the paper left bare.', music: 'temple bell',
+    wash: [brush(26, -1, 1.3, 7, .55)],
+    detail: [brush(10, .12, 1.3, 6, .62)],
+    finish: [brush(3.5, .14, 1.4, 4, .8, true, true)],
+    saturate: 1, lift: .04, jitter: .03, swirl: .04, stop: .3, bare: .45, glaze: .3,
+    look: { bristle: 0, soft: 1, tooth: 0, relief: 0, weave: 0, edge: 1.6, ink: [.55, .3, .08] } }
 ];
 
 export const styleOf = id => STYLES.find(s => s.id === id) || STYLES[0];

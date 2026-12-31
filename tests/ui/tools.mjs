@@ -489,6 +489,22 @@ ok(T.TOOLS.length === 6 && T.toolPages.get('dates') === 'datedet', 'six tools; t
   ok(typeof Draw.studio === 'function', 'draw.js still loads with the new u_paper uniform wired in');
 }
 
+// ================= 7.6.3: Sumi-e ink wash (atelier/colour.js, styles.js) =================
+{
+  const href = p => pathToFileURL(process.cwd() + '/app/js/' + p).href;
+  const Col = await import(href('atelier/colour.js'));
+  const agent = Col.colourAgent('sumi', null);
+  const dark = agent.paint([.1, .15, .6]), light = agent.paint([.9, .25, .2]);
+  const grey = c => Math.abs(c[0] - c[1]) < .01 && Math.abs(c[1] - c[2]) < .01;
+  ok(grey(dark) && grey(light), 'sumi-e ink has no hue either - r, g and b always come out equal');
+  ok(light[0] < .75, 'ink never paints as light as the bare paper itself - even the lightest wash still darkens it');
+  ok(dark[0] < light[0], 'a dark part of the photo is still a deeper wash than a light part');
+  const St = await import(href('atelier/styles.js'));
+  const sumi = St.styleOf('sumi');
+  ok(sumi.id === 'sumi' && Array.isArray(sumi.wash) && sumi.wash.length === 1, 'far fewer brush passes than the other styles - that sparseness is the point');
+  ok(!sumi.look.paper, 'no toned paper of its own - ink only darkens the ordinary paper, charcoal is the one that needed a new tone');
+}
+
 // ================= 7.6.3: Style Comparison Preview Strip - quickPaint (atelier/plan.js) =================
 {
   const PL = await import(pathToFileURL(process.cwd() + '/app/js/atelier/plan.js').href);

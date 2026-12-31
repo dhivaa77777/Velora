@@ -70,6 +70,9 @@ function tune(col, style, mood, shadow) {
   // 7.6.3: charcoal and white chalk are monochrome by their own nature - lightness pushed toward its two ends, every trace of
   // hue dropped (not just reduced: the de-muddying guard further down exists to keep OTHER styles rich, and would undo this)
   if (style === 'charcoal') return fromLab([L < .5 ? L * .4 : .58 + (L - .5) * .9, 0, 0]);
+  // 7.6.3: sumi-e ink is black ink at some dilution - never a trace of hue, and never as light as the paper itself (the paper's
+  // own white is the lightest the picture ever gets; ink can only darken it, the same way real ink can)
+  if (style === 'sumi') return fromLab([clamp(L * .5), 0, 0]);
   const before = Math.hypot(a, b), room = clamp((.97 - L) * 7) * clamp(L * 5);          // white stays white, black black
   a += .005 * mood.warm * room; b += .013 * mood.warm * room;                           // the photo's own light, a touch more of it
   if (style === 'oil') { a *= 1.07; b *= 1.07; b += .03 * clamp((L - .55) * 2, -.5, .5) * room; }        // warm lights, cool shadows
