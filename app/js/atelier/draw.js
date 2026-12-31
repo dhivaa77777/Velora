@@ -72,7 +72,7 @@ void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position
 const SHOW = `#version 300 es
 precision highp float;
 uniform sampler2D u_pencil, u_paint, u_grain;
-uniform vec2 u_size, u_tip; uniform float u_ink, u_tool, u_unit, u_relief, u_weave, u_edge; uniform vec3 u_loaded;
+uniform vec2 u_size, u_tip, u_light; uniform float u_ink, u_tool, u_unit, u_relief, u_weave, u_edge; uniform vec3 u_loaded;
 out vec4 o;
 float box(vec2 p, vec2 a, vec2 b){ vec2 c = (a + b) * 0.5, d = abs(p - c) - (b - a) * 0.5; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 /* the pencil or the brush, its point at (0,0), its handle running up to the right. rgb + how much of the pixel it covers */
@@ -102,7 +102,7 @@ void main(){
   vec3 paper = vec3(0.973, 0.962, 0.938) * (0.968 + 0.055 * grain.r);
   vec4 paint = texture(u_paint, uv);
   vec3 c = paper * (1.0 - paint.a) + paint.rgb * (0.975 + 0.04 * grain.r);
-  if (u_relief > 0.0) c += (high(uv) - high(uv + one * vec2(1.6, -1.6))) * 0.55 * u_relief * paint.a;       /* light from the top left on thick paint */
+  if (u_relief > 0.0) c += (high(uv) - high(uv + one * u_light)) * 0.55 * u_relief * paint.a;       /* u_light: the direction thick paint's own shadow is cast (7.6.3: a user-facing angle; (1.6,-1.6) "from the top left" was the fixed default) */
   if (u_weave > 0.0) c *= 1.0 + u_weave * 0.05 * paint.a * (sin(gl_FragCoord.x * 1.45) * sin(gl_FragCoord.y * 1.45) + (grain.r - 0.5));
   if (u_edge > 0.0) {                                                        /* a wash dries darker at its edge, and grainy */
     float dx = texture(u_paint, uv + one * vec2(3.0, 0.0)).a - texture(u_paint, uv - one * vec2(3.0, 0.0)).a;
@@ -161,7 +161,7 @@ export function painted(plan) {
 /**
  * A drawing on `canvas` (already sized to the picture). plan: from plan(). seconds: how long the whole drawing takes. onFrame(fraction, stage label), onDone().
  */
-export function studio(canvas, plan, { seconds = 75, onFrame = () => {}, onDone = () => {}, onLost = () => {} } = {}) {
+export function studio(canvas, plan, { seconds = 75, lightAngle = 315, onFrame = () => {}, onDone = () => {}, onLost = () => {} } = {}) {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
   if (!gl) throw new Error('This window has no graphics card drawing (WebGL2).');
   const W = canvas.width, H = canvas.height, scale = W / plan.w;
@@ -169,7 +169,7 @@ export function studio(canvas, plan, { seconds = 75, onFrame = () => {}, onDone 
   const where = (p, names) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)]));
   const strokeU = [pencilP, paintP].map(p => where(p, ['u_scale', 'u_size', 'u_soft', 'u_grain', 'u_bristle', 'u_wet', 'u_tooth']));
   const look = plan.look || { bristle: 0, soft: 0, tooth: 0, relief: 0, weave: 0, edge: 0, ink: [1, 1, 1] };
-  const showU = where(showP, ['u_pencil', 'u_paint', 'u_grain', 'u_size', 'u_tip', 'u_ink', 'u_tool', 'u_unit', 'u_loaded', 'u_relief', 'u_weave', 'u_edge']);
+  const showU = where(showP, ['u_pencil', 'u_paint', 'u_grain', 'u_size', 'u_tip', 'u_ink', 'u_tool', 'u_unit', 'u_loaded', 'u_relief', 'u_weave', 'u_edge', 'u_light']);
 
   const texture = (wrap, fill) => {
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); fill();
@@ -194,6 +194,8 @@ export function studio(canvas, plan, { seconds = 75, onFrame = () => {}, onDone 
   const starts = []; stages.reduce((at, s, i) => { starts[i] = at; return at + s.share; }, 0);
 
   let t = 0, last = 0, raf = 0, running = false, dead = false, tip = [W * .5, H * .4], aim = tip, loaded = [.4, .4, .45], done = false;
+  const LIGHT_LEN = Math.SQRT2 * 1.6;                              // the length of the original fixed (1.6, -1.6) offset, kept so the effect's strength never changes - only its direction
+  let light = [LIGHT_LEN * Math.cos(lightAngle * Math.PI / 180), LIGHT_LEN * Math.sin(lightAngle * Math.PI / 180)];
 
   function clear() {
     for (const l of Object.values(layers)) { gl.bindFramebuffer(gl.FRAMEBUFFER, l.fbo); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
@@ -250,6 +252,7 @@ export function studio(canvas, plan, { seconds = 75, onFrame = () => {}, onDone 
     gl.uniform1i(showU.u_pencil, 0); gl.uniform1i(showU.u_paint, 1); gl.uniform1i(showU.u_grain, 2);
     gl.uniform2f(showU.u_size, W, H); gl.uniform2f(showU.u_tip, tip[0], tip[1]); gl.uniform1f(showU.u_ink, ink);
     gl.uniform1f(showU.u_relief, look.relief); gl.uniform1f(showU.u_weave, look.weave); gl.uniform1f(showU.u_edge, look.edge);
+    gl.uniform2f(showU.u_light, light[0], light[1]);
     gl.uniform1f(showU.u_tool, tool); gl.uniform1f(showU.u_unit, Math.max(W, H) / 1500); gl.uniform3f(showU.u_loaded, loaded[0], loaded[1], loaded[2]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
@@ -288,6 +291,8 @@ export function studio(canvas, plan, { seconds = 75, onFrame = () => {}, onDone 
     skip() { if (dead) return; api.pause(); t = seconds; const at = advance(); show(at); onFrame(1, stages[at.now].label); if (!done) { done = true; onDone(); } },
     /** A new length for the whole drawing; what is on the paper stays. */
     speed(s) { const f = api.fraction; seconds = s; t = f * s; },
+    /** 7.6.3: where the light seems to fall from, in degrees; takes hold on the very next frame, nothing already painted changes. */
+    lightAngle(deg) { light = [LIGHT_LEN * Math.cos(deg * Math.PI / 180), LIGHT_LEN * Math.sin(deg * Math.PI / 180)]; if (!running) api.again(); },
     /** For looking at one moment (tests): draws up to the fraction f. */
     seek(f) { if (dead) return; api.pause(); clear(); done = false; t = Math.max(0, Math.min(1, f)) * seconds; const at = advance(); tip = aim; show(at); onFrame(at.f, stages[at.now].label); },
     destroy() {

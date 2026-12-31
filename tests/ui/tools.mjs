@@ -421,6 +421,19 @@ ok(T.TOOLS.length === 5 && T.toolPages.get('dates') === 'datedet', 'five tools; 
   ok(Q.savedFrom('other-key') === null, 'a different photo finds nothing');
 }
 
+// ================= 7.6.3: the light-angle choice (atelier/choices.js) =================
+{
+  const href = p => pathToFileURL(process.cwd() + '/app/js/' + p).href;
+  const C = await import(href('atelier/choices.js'));
+  ok(C.lightAngle() === C.DEFAULT_LIGHT, 'nothing chosen yet: the default angle (315, matching how it always looked before this was a choice)');
+  C.setLightAngle(90);
+  ok(C.lightAngle() === 90, 'a chosen angle is remembered');
+  C.setLightAngle(400);
+  ok(C.lightAngle() === 40, 'an angle wraps around the full circle (400 -> 40), never saved out of range');
+  C.setLightAngle(-10);
+  ok(C.lightAngle() === 350, 'a negative angle wraps the other way (-10 -> 350)');
+}
+
 // the owner's own add-ons have their own tests (tests/local, never published): run when they are here
 { const extra = await import('../local/map-tools.mjs').catch(e => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return null; }); if (extra) await extra.mapToolTests(ok); }
 

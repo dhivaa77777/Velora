@@ -33,7 +33,7 @@ export const allowed = () => !!(state.hello && state.hello.atelier);
 const tap = () => (isPhone() ? 'Tap' : 'Click');
 
 const LENGTHS = Choices.LENGTHS;
-let length = 75, style = 'natural';                          // what Settings → Atelier holds (atelier/choices.js)
+let length = 75, style = 'natural', lightAngle = 315;        // what Settings → Atelier holds (atelier/choices.js)
 let colourOn = false, adaptOn = false;                       // the Colour and Adapting agents' switches
 let queueOn = false;                                         // the Atelier queue agent's switch (asked when Atelier is entered)
 
@@ -49,7 +49,7 @@ export function render([sub]) {
   }));
   if (!openId) return chooser();
   import('../atelier/draw.js').catch(() => {});             // stage two: you are in Atelier, so the engine is fetched and stands by
-  style = Choices.paint(); length = Choices.length();
+  style = Choices.paint(); length = Choices.length(); lightAngle = Choices.lightAngle();
   // a phone follows the laptop's agent switches (they come with the first answer); the laptop's window reads them
   const agentsOn = isPhone() ? Promise.resolve(state.hello.atAgents || []) : readAgents().then(d => d.agents.filter(a => a.on).map(a => a.id));
   const asked = agentsOn.then(on => { queueOn = on.includes('atelier'); colourOn = on.includes('colour'); adaptOn = on.includes('adapt'); if (!queueOn) Queue.empty(); }).catch(() => { queueOn = colourOn = adaptOn = false; });
@@ -325,17 +325,26 @@ function drawing(root, m, p, queued) {
   soundLabel(quiet());
   const about = x => x.note + ' Music: ' + x.music + '.';
   const styleNote = h('span.small.muted', about(styleOf(style)));
+  // 7.6.3: oil and impressionist paint "thick", so the card shades it as if lit from one side; this picks the side
+  const hasRelief = id => !!(styleOf(id).look && styleOf(id).look.relief > 0);
+  const lightBox = h('div.at-light', { hidden: !hasRelief(style) },
+    h('label.small.muted', { for: 'at-light-r' }, 'Light direction'),
+    h('input#at-light-r', { type: 'range', min: '0', max: '359', step: '1', value: String(lightAngle), 'aria-label': 'Where the light falls from on thick paint', oninput: e => {
+      lightAngle = +e.target.value; Choices.setLightAngle(lightAngle);
+      if (hand) hand.lightAngle(lightAngle);
+    } }));
   const styles = h('div.seg.at-styles', { role: 'group', 'aria-label': 'Paint style' }, STYLES.map(x => h('button', { type: 'button', 'data-style': x.id, 'aria-pressed': String(x.id === style), onclick: () => {
     if (style === x.id) return;
     style = x.id; Choices.setPaint(x.id); styleNote.textContent = about(x);
     for (const b of styles.children) b.setAttribute('aria-pressed', String(b.dataset.style === x.id));
+    lightBox.hidden = !hasRelief(x.id);
     make(true);
   } }, x.name)));
   if (queued)                                                     // in the queue only Pause: the rest is already chosen
     root.append(h('h2.section-title', queued.title + ' · ' + display(m.name) + ' · ' + styleOf(style).name), sheet,
       h('div.at-progress', stageName, h('div.at-track', bar)), h('div.at-tools', playB, soundB), note, reader, colours, chip);
   else root.append(head(display(m.name), null, ['#/atelier/muse/' + ref(m.name), 'Photos']),
-    h('div.at-style', styles, styleNote), sheet,
+    h('div.at-style', styles, styleNote, lightBox), sheet,
     h('div.at-progress', stageName, h('div.at-track', bar)),
     h('div.at-tools', playB, againB, skipB, speeds, soundB, saveB, h('span.spacer'),
       list.length > 1 ? h('a.btn.ghost.sm', { href: link(at - 1) }, icon('back'), 'Previous') : null,
@@ -506,6 +515,7 @@ function drawing(root, m, p, queued) {
       if (hand) { hand.destroy(); hand = null; fresh(); }
       hand = studio(canvas, strokes, {
         seconds: length,
+        lightAngle,
         onFrame: (f, name) => {
           bar.style.width = (f * 100).toFixed(1) + '%'; stageName.textContent = f >= 1 ? 'Finished' : name;
           if (hand && hand.running && tune.playing && Math.abs(tune.at() - f * pace()) > 1.5) tune.play(f * pace());   // a slow moment: the music waits for the hand

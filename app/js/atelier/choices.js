@@ -13,3 +13,8 @@ export const quiet = () => read('quiet') === '1';
 export const setPaint = v => write('style', v);
 export const setLength = v => write('length', String(v));
 export const setQuiet = v => write('quiet', v ? '1' : '0');
+
+/** 7.6.3: where the light on thick paint (oil, impressionist) seems to fall from, 0-359deg; 315 is how it always looked before this was a choice. */
+export const DEFAULT_LIGHT = 315;
+export const lightAngle = () => { const raw = read('light'); if (raw === null) return DEFAULT_LIGHT; const n = Number(raw); return Number.isFinite(n) && n >= 0 && n < 360 ? n : DEFAULT_LIGHT; };
+export const setLightAngle = v => write('light', String(((v % 360) + 360) % 360));
