@@ -445,6 +445,73 @@ namespace VeloraTests
             }
         }
 
+        /// <summary>7.6.3 (Preserve Subfolders): a file sent with a trustworthy subfolder keeps its own place in the Inbox, several
+        /// levels deep; one with no subfolder at all still sorts by kind exactly as before; and a path-traversal attempt, a drive
+        /// letter, and Beam's own reserved folder names in the subfolder are all refused and fall back to the kind sort, never
+        /// followed - a subfolder is a nice-to-have the sender cannot be trusted about, never a way around anything else here.</summary>
+        public static void Test_PreserveSubfolders_RecreatesTheRealStructure_OrFallsBackSafely()
+        {
+            using (Rig r = new Rig(Small))
+            {
+                byte[] a = Data(900, 51), b2 = Data(901, 52), c = Data(902, 53), d = Data(903, 54), e = Data(904, 55), f2 = Data(905, 56);
+                string listing =
+                    a.Length + "\t0\t" + Uri.EscapeDataString("photo1.jpg") + "\t\t\t" + Uri.EscapeDataString("Trip/Day 1") + "\n" +
+                    b2.Length + "\t0\t" + Uri.EscapeDataString("photo2.jpg") + "\n" +                                                            // no subfolder at all: sorted by kind, as always
+                    c.Length + "\t0\t" + Uri.EscapeDataString("evil.jpg") + "\t\t\t" + Uri.EscapeDataString("../../../evil") + "\n" +            // a path-traversal attempt
+                    d.Length + "\t0\t" + Uri.EscapeDataString("held.jpg") + "\t\t\t" + Uri.EscapeDataString("Held by Velora") + "\n" +           // Beam's own reserved folder
+                    e.Length + "\t0\t" + Uri.EscapeDataString("drive.jpg") + "\t\t\t" + Uri.EscapeDataString("C:/windows") + "\n" +              // a drive letter
+                    f2.Length + "\t0\t" + Uri.EscapeDataString("dots.jpg") + "\t\t\t" + Uri.EscapeDataString("Trip/.../x") + "\n";               // nothing but dots, mid-path
+                BeamBatch b;
+                BeamResult res = r.E.Prepare(Dev, "Test Pixel", listing, out b);
+                Runner.Equal(200, res.Code, "prepare: " + res.Error);
+                VeloraPrompt pr = new VeloraPrompt(); r.E.Asked(b, pr, null); pr.Finish("allowed", "");
+                Runner.Equal(200, r.E.Start(b.Id, Dev, "").Code, "start");
+                SendFrom(r, b, 0, a, 0); SendFrom(r, b, 1, b2, 0); SendFrom(r, b, 2, c, 0); SendFrom(r, b, 3, d, 0); SendFrom(r, b, 4, e, 0); SendFrom(r, b, 5, f2, 0);
+                for (int i = 0; i < 6; i++) WaitFile(b, i, "done");
+                Runner.True(Same(Path.Combine(r.Inbox, "Trip", "Day 1", "photo1.jpg"), a), "its own place, two levels deep, is really there");
+                Runner.Equal(Path.Combine("Trip", "Day 1"), b.Files[0].Folder, "the page is told the real subfolder, every level of it");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_Images", "photo2.jpg"), b2), "no subfolder at all: the usual kind sort, unchanged");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_Images", "evil.jpg"), c), "a path-traversal attempt never escapes the Inbox - it falls back to the kind sort");
+                Runner.True(!Directory.Exists(Path.Combine(r.Inbox, "evil")) && !Directory.Exists(Path.GetFullPath(Path.Combine(r.Inbox, "..", "evil"))), "no such folder was ever made, inside the Inbox or beside it");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_Images", "held.jpg"), d), "Beam's own reserved folder name in a subfolder is refused, not reused as a real folder");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_Images", "drive.jpg"), e), "a drive letter in a subfolder is refused outright");
+                Runner.True(Same(Path.Combine(r.Inbox, "Beam_Images", "dots.jpg"), f2), "a segment that is nothing but dots is refused, not quietly turned into a real folder named \"file\"");
+            }
+        }
+
+        /// <summary>7.6.3 (Preserve Subfolders): BeamSort.SafeSegments is plain maths (no disk) - every trick it must catch, in one place.</summary>
+        public static void Test_SafeSegments_PureLogic()
+        {
+            CollectionAssert(new[] { "Trip", "Day 1" }, BeamSort.SafeSegments("Trip/Day 1"), "a plain path, forward slashes");
+            CollectionAssert(new[] { "Trip", "Day 1" }, BeamSort.SafeSegments("Trip\\Day 1"), "a plain path, backslashes (Windows-style)");
+            Runner.True(BeamSort.SafeSegments("") == null, "an empty path has nothing to preserve");
+            Runner.True(BeamSort.SafeSegments(null) == null, "no path at all");
+            Runner.True(BeamSort.SafeSegments("..") == null, "\"..\" alone");
+            Runner.True(BeamSort.SafeSegments("a/../b") == null, "\"..\" in the middle");
+            Runner.True(BeamSort.SafeSegments(".") == null, "\".\" alone");
+            Runner.True(BeamSort.SafeSegments("a/.../b") == null, "a segment that is nothing but dots");
+            Runner.True(BeamSort.SafeSegments("a//b") == null, "an empty segment (a doubled slash)");
+            Runner.True(BeamSort.SafeSegments("/a/b") == null, "a leading slash");
+            Runner.True(BeamSort.SafeSegments("a/b/") == null, "a trailing slash");
+            Runner.True(BeamSort.SafeSegments("C:/a") == null, "a drive letter");
+            Runner.True(BeamSort.SafeSegments("a/Held by Velora/b") == null, "Beam's own Held folder, anywhere in the path");
+            Runner.True(BeamSort.SafeSegments("a/.beam-incoming/b") == null, "Beam's own in-progress folder, anywhere in the path");
+            Runner.True(BeamSort.SafeSegments("HELD BY VELORA") == null, "the reserved names are refused whatever the case");
+            List<string> deep = new List<string>(); for (int i = 0; i < BeamEngine.MaxRelDepth + 1; i++) deep.Add("x");
+            Runner.True(BeamSort.SafeSegments(string.Join("/", deep)) == null, "deeper than MaxRelDepth is refused outright");
+            List<string> ok = new List<string>(); for (int i = 0; i < BeamEngine.MaxRelDepth; i++) ok.Add("x");
+            Runner.True(BeamSort.SafeSegments(string.Join("/", ok)) != null, "exactly MaxRelDepth is still fine");
+            Runner.True(BeamSort.SafeSegments("a:b") == null, "any letter-then-colon start is refused - .NET's own Path.Combine treats it as a drive-relative path and would ignore the Inbox entirely");
+            CollectionAssert(new[] { "a_b" }, BeamSort.SafeSegments("a<b"), "an ordinary forbidden character is cleaned (BeamNames.Clean), not refused outright");
+        }
+
+        private static void CollectionAssert(string[] want, List<string> got, string why)
+        {
+            Runner.True(got != null && got.Count == want.Length, why + " (count)");
+            if (got == null) return;
+            for (int i = 0; i < want.Length; i++) Runner.Equal(want[i], got[i], why + " [" + i + "]");
+        }
+
         /// <summary>7.6.3: Quick Note - a short text "file" that bypasses the kind folders and can be read back, text intact, for the laptop to show inline.</summary>
         public static void Test_QuickNote_StaysInTheInboxItself_AndReadsBackAsSent()
         {

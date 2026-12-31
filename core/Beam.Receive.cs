@@ -264,7 +264,10 @@ namespace SecureFolder
         private void Place(BeamBatch b, BeamFile f)
         {
             string part = PartPath(b, f);
-            string dest = f.Held ? Path.Combine(b.Inbox, BeamNames.HeldFolder) : f.IsNote ? b.Inbox : FolderFor(b.Inbox, f.Name);    // 7.6.3: a note stays in the Inbox itself, never sorted away
+            // 7.6.3 (Preserve Subfolders): a file sent as part of a whole folder tries to keep its own place first (SubfolderFor) -
+            // never trusted as is, so the moment any part of it cannot be, it falls back to being sorted by kind, same as always.
+            string dest = f.Held ? Path.Combine(b.Inbox, BeamNames.HeldFolder) : f.IsNote ? b.Inbox :
+                (f.Rel.Length > 0 ? SubfolderFor(b.Inbox, f.Rel) : null) ?? FolderFor(b.Inbox, f.Name);
             string finalPath = null;
             Directory.CreateDirectory(dest);
             string name = f.Name;
@@ -280,8 +283,19 @@ namespace SecureFolder
             {
                 try { File.SetLastWriteTimeUtc(finalPath, new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddMilliseconds(f.Mtime)); } catch (System.Exception dx) { Diag.Note("Beam", dx); }
             }
-            lock (sync) { f.Saved = Path.GetFileName(finalPath); f.Folder = f.Held || string.Equals(dest, b.Inbox, StringComparison.OrdinalIgnoreCase) ? "" : Path.GetFileName(dest); f.State = f.Held ? "held" : "done"; f.Busy = false; f.Error = ""; b.Updated = DateTime.UtcNow; }
+            lock (sync) { f.Saved = Path.GetFileName(finalPath); f.Folder = f.Held ? "" : RelOf(b.Inbox, dest); f.State = f.Held ? "held" : "done"; f.Busy = false; f.Error = ""; b.Updated = DateTime.UtcNow; }
             CheckFinished(b); Save(b); Fire();          // 6.8: the batch is finished (and the lane freed) before the slower state-file write
+        }
+
+        /// <summary>dest's own path under inbox ("" when dest IS the inbox), however many levels deep - Preserve Subfolders (7.6.3)
+        /// needs a real subfolder's full path remembered, not only its last part (FolderFor's plain kind folders are one level,
+        /// where this is the same as before).</summary>
+        private static string RelOf(string inbox, string dest)
+        {
+            string full = Path.GetFullPath(dest).TrimEnd('\\'), baseFull = Path.GetFullPath(inbox).TrimEnd('\\');
+            if (string.Equals(full, baseFull, StringComparison.OrdinalIgnoreCase)) return "";
+            if (!full.StartsWith(baseFull + "\\", StringComparison.OrdinalIgnoreCase)) return Path.GetFileName(dest);  // defensive: should never happen
+            return full.Substring(baseFull.Length + 1);
         }
 
         /// <summary>7.6.3: the text of a Quick Note already placed in the Inbox (laptop only; a note is never offered to a phone, so there

@@ -98,13 +98,20 @@ async function thumbOf(f) {
   } catch { return ''; }
 }
 /** Pure enough to test without a real image: a non-image file (or one with no .type) always skips the thumbnail step. tests/ui/tools.mjs checks it. */
+/** 7.6.3 (Preserve Subfolders): the folder a file picked with a folder (webkitRelativePath: "Trip/Day 1/photo.jpg") was
+ *  inside of ("Trip/Day 1") - '' for an ordinary, loose file. The laptop decides for itself whether this can be trusted. */
+const relOf = f => { const p = f.webkitRelativePath || ''; const i = p.lastIndexOf('/'); return i > 0 ? p.slice(0, i) : ''; };
+
 export async function listing(files) {
   let left2 = MAX_THUMBS;
   const lines = await Promise.all([...files].map(async f => {
     let line = f.size + '\t' + Math.round(f.lastModified || 0) + '\t' + encodeURIComponent(f.name || 'file');
     if (f.veloraNote) return line + '\tnote';
-    if (left2 > 0) { const t = await thumbOf(f); if (t) { left2--; line += '\t\t' + t; } }
-    return line;
+    let thumb = '';
+    if (left2 > 0) { const t = await thumbOf(f); if (t) { left2--; thumb = t; } }
+    const rel = relOf(f);
+    if (rel) return line + '\t\t' + thumb + '\t' + encodeURIComponent(rel);
+    return thumb ? line + '\t\t' + thumb : line;
   }));
   return lines.join('\n') + '\n';
 }

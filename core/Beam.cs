@@ -38,6 +38,7 @@ namespace SecureFolder
         public List<string> Chunks = new List<string>();   // SHA-256 (hex) of each chunk stored so far
         public bool Dup, Held;
         public bool IsNote;                             // 7.6.3: a short text note (Quick Note), not a file to file away - see Beam.Sort.cs
+        public string Rel = "";                          // 7.6.3: the subfolder it was inside of, on the OTHER device, as that device sent it - never trusted as is; see Beam.Sort.cs's SafeSegments
         public byte[] Thumb;                            // 7.6.3: a small picture the phone sent with the listing, shown on the "Allow these files?" question only
         public string Saved = "";                      // the name it got in the Inbox (or the Held folder)
         public string Folder = "";                     // 7.3: the folder of its kind inside the Inbox ("" = the Inbox itself)
@@ -119,6 +120,8 @@ namespace SecureFolder
         public const long NoteMaxSize = 8 * 1024;        // 7.6.3: a Quick Note is short text, not a file - this keeps "note" from being a way around the sort
         public const int MaxThumbs = 3;                  // 7.6.3: at most this many pictures shown on the "Allow these files?" question
         public const int MaxThumbBytes = 12 * 1024;      // 7.6.3: a small preview only - never the real photo
+        public const int MaxRelDepth = 12;               // 7.6.3: Preserve Subfolders - a sent folder's own subfolders, at most this many levels deep
+        public const int MaxRelPath = 220;                // 7.6.3: Preserve Subfolders - the full Inbox + subfolders path, left with room for the file's own name under Windows' 260-char limit
 
         private readonly object sync = new object();
         private readonly Dictionary<string, BeamBatch> batches = new Dictionary<string, BeamBatch>();
@@ -327,9 +330,12 @@ namespace SecureFolder
         private readonly Dictionary<string, List<DateTime>> prepared = new Dictionary<string, List<DateTime>>();
 
         /// <summary>
-        /// The phone's list: one file per line, "size TAB last-modified-ms TAB url-encoded name[TAB note]". The optional 4th field, exactly
-        /// "note", marks a Quick Note (7.6.3): short text sent as a tiny file through this same pipeline, kept out of the kind-sorted folders
-        /// (Beam.Sort.cs) and capped at NoteMaxSize regardless of the size the phone claims. Creates a batch waiting for the owner's answer.
+        /// The phone's list: one file per line, "size TAB last-modified-ms TAB url-encoded name[TAB note][TAB thumbnail][TAB url-encoded subfolder]".
+        /// The optional 4th field, exactly "note", marks a Quick Note (7.6.3): short text sent as a tiny file through this same pipeline, kept
+        /// out of the kind-sorted folders (Beam.Sort.cs) and capped at NoteMaxSize regardless of the size the phone claims. The optional 6th
+        /// field (7.6.3, Preserve Subfolders) is the folder the file was inside of on the phone when a whole folder was sent, e.g. "Trip/Day 1" -
+        /// kept raw on BeamFile.Rel; Beam.Sort.cs decides, segment by segment, whether it can be trusted at all. Creates a batch waiting for the
+        /// owner's answer.
         /// </summary>
         public BeamResult Prepare(string device, string deviceName, string listing, out BeamBatch made)
         {
@@ -365,6 +371,9 @@ namespace SecureFolder
                 if (b.Files.Count >= MaxFiles) return BeamResult.Fail(400, "At most " + MaxFiles + " files at a time.");
                 BeamFile f = new BeamFile { Index = b.Files.Count, Size = size, Mtime = mtime, Name = BeamNames.Clean(name), IsNote = isNote };
                 f.Held = !isNote && BeamNames.IsProgram(f.Name);       // a note is never a program file, whatever its name happens to be
+                // 7.6.3 (Preserve Subfolders): an optional 6th field, the folder it was inside of on the phone when a whole folder was
+                // sent ("Trip/Day 1") - kept raw here, exactly like the name; never trusted until Beam.Sort.cs's SafeSegments has checked it
+                if (!isNote && part.Length >= 6 && part[5].Length > 0) { try { f.Rel = Uri.UnescapeDataString(part[5]); } catch { f.Rel = ""; } }
                 f.Dup = ExistsAlready(b.Inbox, f);
                 // 7.6.3 (Accept-Prompt Thumbnail Preview): an optional 5th field, a small picture the phone already made for this photo,
                 // base64, shown on the "Allow these files?" question only - never a reason to refuse the batch if it is missing or bad,

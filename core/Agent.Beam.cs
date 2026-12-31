@@ -85,7 +85,8 @@ namespace SecureFolder
                             else
                             {
                                 // 7.6.3: "open the folder it arrived in" - p.Info is a page's own say-so, so it is trusted only once it is shown to be a
-                                // real, direct subfolder of the Inbox itself (never ".." or an absolute path smuggled past Path.Combine).
+                                // real subfolder of the Inbox itself, however many levels deep (Preserve Subfolders can nest it), never ".." or an
+                                // absolute path smuggled past Path.Combine - GetFullPath resolves those first, so the prefix check below cannot be fooled.
                                 string target = inb;
                                 string sub = p.Info;
                                 if (!string.IsNullOrEmpty(sub))
@@ -93,8 +94,8 @@ namespace SecureFolder
                                     string full = null;
                                     try { full = Path.GetFullPath(Path.Combine(inb, sub)); } catch { }
                                     string inbFull = Path.GetFullPath(inb).TrimEnd('\\');
-                                    string parent = full != null ? Path.GetDirectoryName(full) : null;
-                                    if (parent != null && string.Equals(parent, inbFull, StringComparison.OrdinalIgnoreCase) && Directory.Exists(full)) target = full;
+                                    bool inside = full != null && (string.Equals(full, inbFull, StringComparison.OrdinalIgnoreCase) || full.StartsWith(inbFull + "\\", StringComparison.OrdinalIgnoreCase));
+                                    if (inside && Directory.Exists(full)) target = full;
                                 }
                                 Process.Start("explorer.exe", "\"" + target + "\""); p.Finish("allowed", "");
                             }

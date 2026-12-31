@@ -56,6 +56,14 @@ export function render() {
     if (f.length) sendFlow(f, pickId);
   } });
   const again = h('input', { type: 'file', multiple: '', hidden: true, 'aria-label': 'Choose the same files again', onchange: () => { const f = [...again.files]; again.value = ''; if (f.length && again.pendingBatch) continueWith(again.pendingBatch, f); } });
+  // 7.6.3 (Preserve Subfolders): a real browser's own folder picker (webkitdirectory) keeps each file's place inside the
+  // folder (its webkitRelativePath - see core/beam.js's relOf), which the laptop tries to recreate in its Inbox. Inside the
+  // wrapped Android app the file chooser is always its own flat, one-file-at-a-time picker (see MainActivity's onShowFileChooser)
+  // and never reports a relative path, so this is offered only in an ordinary browser (window.VeloraApp is never there).
+  const folderInput = h('input', { type: 'file', webkitdirectory: true, multiple: '', hidden: true, 'aria-label': 'Choose a folder to send to the laptop', onchange: () => {
+    const f = [...folderInput.files]; folderInput.value = '';
+    if (f.length) sendFlow(f);
+  } });
 
   /** 7.6.3: a short text note, sent like a tiny file. Resolves the typed text, or null if cancelled. */
   function composeNote() {
@@ -305,8 +313,9 @@ export function render() {
       hero.dataset.built = '1';
       if (phone) hero.append(h('h2', 'Send files to the laptop'), h('p.muted', 'Any file - photos, videos, zips, a 10 GB movie. The laptop asks its owner once, then everything goes straight into its Inbox, checked byte by byte.'),
         h('div.row', { style: { gap: '10px', flexWrap: 'wrap' } }, h('button.btn.primary.bm-send', { type: 'button', onclick: () => input.click() }, icon('export'), 'Choose files to send'),
+          window.VeloraApp ? null : h('button.btn.ghost', { type: 'button', onclick: () => folderInput.click(), title: 'Keeps the folder’s own subfolders in the laptop’s Inbox' }, icon('folder'), 'Choose a folder to send'),
           h('button.btn.ghost.bm-note', { type: 'button', onclick: sendNote }, icon('note'), 'Send a quick note'),
-          h('button.btn.ghost', { type: 'button', onclick: runSpeed }, icon('wifi'), 'Check link speed')), input, again);
+          h('button.btn.ghost', { type: 'button', onclick: runSpeed }, icon('wifi'), 'Check link speed')), input, again, folderInput);
       else hero.append(h('h2', 'Send files to a phone'),
         h('div.bm-drop', { tabindex: '0', role: 'button', 'aria-label': 'Drop files here to send them to your phone, or press Enter to choose files', onclick: pick,
           onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } } },
