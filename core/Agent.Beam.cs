@@ -42,7 +42,7 @@ namespace SecureFolder
                         if (p.Kind == "beam-allow")
                         {
                             bool yes = NoteForm.Ask(owner, "Velora - Allow these files?", Glyph.Shield, "Allow these files?",
-                                (p.Info ?? "A phone wants to send files.") + "\n\nChoose Yes only if YOU are sending them from YOUR phone just now.", "Yes, receive them", "No");
+                                (p.Info ?? "A phone wants to send files.") + "\n\nChoose Yes only if YOU are sending them from YOUR phone just now.", "Yes, receive them", "No", beam.ThumbsFor(p));
                             p.Finish(yes ? "allowed" : "refused", yes ? "" : "You said no.");
                             LogEvent(null, yes ? "Beam: files allowed" : "Beam: files refused", "A paired phone asked to send files with Beam. Result: " + (yes ? "ALLOWED." : "REFUSED."));
                         }

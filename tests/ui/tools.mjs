@@ -434,6 +434,21 @@ ok(T.TOOLS.length === 6 && T.toolPages.get('dates') === 'datedet', 'six tools; t
   ok(C.lightAngle() === 350, 'a negative angle wraps the other way (-10 -> 350)');
 }
 
+// ================= 7.6.3: the phone's prepare() listing (core/beam.js) - thumbnail step skipped for non-image files =================
+{
+  const href = p => pathToFileURL(process.cwd() + '/app/js/' + p).href;
+  const B = await import(href('core/beam.js'));
+  const note = { size: 40, lastModified: 0, name: 'Quick note.txt', veloraNote: true, type: 'text/plain' };
+  const pdf = { size: 500, lastModified: 123000, name: 'a b.pdf', type: 'application/pdf' };
+  const untyped = { size: 9, lastModified: 0, name: 'x' };                        // no .type at all: must not throw
+  const out = await B.listing([note, pdf, untyped]);
+  const lines = out.split('\n').filter(Boolean);
+  ok(lines.length === 3, 'one line per file, blank trailing line dropped');
+  ok(lines[0] === '40\t0\tQuick%20note.txt\tnote', 'a note keeps its own exact format (no thumbnail step runs for it)');
+  ok(lines[1] === '500\t123000\ta%20b.pdf', 'a non-image file has no extra fields - the listing is unchanged for it');
+  ok(lines[2] === '9\t0\tx', 'a file with no .type at all is treated as "not a photo", not a crash');
+}
+
 // ================= 7.6.3: Contact sheet layout (gallery/contactsheet.js) =================
 {
   const href = p => pathToFileURL(process.cwd() + '/app/js/' + p).href;

@@ -38,6 +38,7 @@ namespace SecureFolder
         public List<string> Chunks = new List<string>();   // SHA-256 (hex) of each chunk stored so far
         public bool Dup, Held;
         public bool IsNote;                             // 7.6.3: a short text note (Quick Note), not a file to file away - see Beam.Sort.cs
+        public byte[] Thumb;                            // 7.6.3: a small picture the phone sent with the listing, shown on the "Allow these files?" question only
         public string Saved = "";                      // the name it got in the Inbox (or the Held folder)
         public string Folder = "";                     // 7.3: the folder of its kind inside the Inbox ("" = the Inbox itself)
         public volatile bool Busy;                     // a chunk is being written or the file is being checked
@@ -116,6 +117,8 @@ namespace SecureFolder
         public const long MaxFileSize = 4L * 1024 * 1024 * 1024 * 1024;
         public const long SpaceMargin = 256L * 1024 * 1024;
         public const long NoteMaxSize = 8 * 1024;        // 7.6.3: a Quick Note is short text, not a file - this keeps "note" from being a way around the sort
+        public const int MaxThumbs = 3;                  // 7.6.3: at most this many pictures shown on the "Allow these files?" question
+        public const int MaxThumbBytes = 12 * 1024;      // 7.6.3: a small preview only - never the real photo
 
         private readonly object sync = new object();
         private readonly Dictionary<string, BeamBatch> batches = new Dictionary<string, BeamBatch>();
@@ -346,7 +349,7 @@ namespace SecureFolder
                 times.Add(DateTime.UtcNow);
             }
             BeamBatch b = new BeamBatch { Id = Http.RandomHex(8), Dir = "up", Device = device, DeviceName = deviceName ?? "", Inbox = Path.GetFullPath(Inbox).TrimEnd('\\') };
-            long total = 0;
+            long total = 0; int thumbCount = 0;
             foreach (string raw in (listing ?? "").Split('\n'))
             {
                 string line = raw.TrimEnd('\r');
@@ -363,6 +366,14 @@ namespace SecureFolder
                 BeamFile f = new BeamFile { Index = b.Files.Count, Size = size, Mtime = mtime, Name = BeamNames.Clean(name), IsNote = isNote };
                 f.Held = !isNote && BeamNames.IsProgram(f.Name);       // a note is never a program file, whatever its name happens to be
                 f.Dup = ExistsAlready(b.Inbox, f);
+                // 7.6.3 (Accept-Prompt Thumbnail Preview): an optional 5th field, a small picture the phone already made for this photo,
+                // base64, shown on the "Allow these files?" question only - never a reason to refuse the batch if it is missing or bad,
+                // and kept for at most the first few files so the question never grows heavy.
+                if (!isNote && !f.Held && part.Length >= 5 && part[4].Length > 0 && thumbCount < MaxThumbs)
+                {
+                    try { byte[] raw2 = Convert.FromBase64String(part[4]); if (raw2.Length > 0 && raw2.Length <= MaxThumbBytes) { f.Thumb = raw2; thumbCount++; } }
+                    catch { /* a bad thumbnail is simply left out */ }
+                }
                 total += size;
                 b.Files.Add(f);
             }
@@ -427,6 +438,23 @@ namespace SecureFolder
             }
             if (error == null && p != null) { p.OnAnswered = ResolveAll; if (p.State != "waiting") ResolveAll(); }      // 6.8: the place in line is taken at the moment of the owner's Yes
             Fire();
+        }
+
+        /// <summary>7.6.3: the small previews (if any) for the batch this "Allow these files?" question belongs to, in file order.</summary>
+        public List<byte[]> ThumbsFor(VeloraPrompt p)
+        {
+            List<byte[]> list = new List<byte[]>();
+            if (p == null) return list;
+            lock (sync)
+            {
+                foreach (BeamBatch x in batches.Values)
+                {
+                    if (!ReferenceEquals(x.Prompt, p)) continue;
+                    foreach (BeamFile f in x.Files) if (f.Thumb != null) list.Add(f.Thumb);
+                    break;
+                }
+            }
+            return list;
         }
 
         // ---------------- phone -> laptop: start, status ----------------

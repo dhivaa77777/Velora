@@ -145,6 +145,30 @@ namespace SecureFolder
             return l;
         }
 
+        /// <summary>7.6.3: a row of small square previews (Beam's "Allow these files?" question, when the phone sent a thumbnail with
+        /// its listing). Each entry is the raw bytes of one small picture; a picture that fails to decode is simply left out -
+        /// never a reason to stop the question being asked. Nothing here reads or writes a file.</summary>
+        protected void AddThumbRow(List<byte[]> thumbs)
+        {
+            if (thumbs == null || thumbs.Count == 0) return;
+            FlowLayoutPanel row = new FlowLayoutPanel();
+            row.AutoSize = true; row.FlowDirection = FlowDirection.LeftToRight; row.WrapContents = false; row.BackColor = Color.Transparent;
+            row.Margin = new Padding(0, 0, 0, 10);
+            foreach (byte[] raw in thumbs)
+            {
+                try
+                {
+                    PictureBox pb = new PictureBox();
+                    using (System.IO.MemoryStream ms = new System.IO.MemoryStream(raw)) using (Image im = Image.FromStream(ms)) pb.Image = new Bitmap(im);
+                    pb.SizeMode = PictureBoxSizeMode.Zoom; pb.Size = new Size(64, 64); pb.BackColor = Theme.Surface2;
+                    pb.Margin = new Padding(0, 0, 8, 0);
+                    row.Controls.Add(pb);
+                }
+                catch (Exception dx) { Diag.Note("Ui", dx); }
+            }
+            if (row.Controls.Count > 0) Stack.Controls.Add(row);
+        }
+
         protected TextBox AddField(string label, bool password)
         {
             if (label != null)

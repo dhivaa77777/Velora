@@ -484,6 +484,29 @@ namespace VeloraTests
             }
         }
 
+        /// <summary>7.6.3: Accept-Prompt Thumbnail Preview - a 5th listing field, a small base64 picture, is kept for the question
+        /// alone (never a reason to refuse the batch), capped at BeamEngine.MaxThumbs files and BeamEngine.MaxThumbBytes each.</summary>
+        public static void Test_PrepareThumbnails_KeptCappedAndFoundByPrompt()
+        {
+            using (Rig r = new Rig(Small))
+            {
+                string small = Convert.ToBase64String(Data(40, 1));
+                string tooBig = Convert.ToBase64String(new byte[BeamEngine.MaxThumbBytes + 1]);
+                StringBuilder listing = new StringBuilder();
+                for (int i = 0; i < 5; i++) listing.Append("9\t0\t").Append(Uri.EscapeDataString("p" + i + ".jpg")).Append('\t').Append('\t').Append(i == 3 ? tooBig : small).Append('\n');
+                BeamBatch b;
+                BeamResult res = r.E.Prepare(Dev, "Test Pixel", listing.ToString(), out b);
+                Runner.Equal(200, res.Code, "prepare: " + res.Error);
+                Runner.True(b.Files[0].Thumb != null && b.Files[1].Thumb != null && b.Files[2].Thumb != null, "the first 3 files keep their small preview");
+                Runner.True(b.Files[3].Thumb == null, "a preview over MaxThumbBytes is simply left out");
+                Runner.True(b.Files[4].Thumb == null, "a 6th preview is left out too (MaxThumbs already reached)");
+                VeloraPrompt pr = new VeloraPrompt(); r.E.Asked(b, pr, null);
+                System.Collections.Generic.List<byte[]> thumbs = r.E.ThumbsFor(pr);
+                Runner.Equal(3, thumbs.Count, "ThumbsFor finds exactly the kept previews, by the prompt it belongs to");
+                Runner.Equal(0, r.E.ThumbsFor(new VeloraPrompt()).Count, "an unrelated prompt (no batch of its own) gets none");
+            }
+        }
+
         public static void Test_Programs_AreHeldAside_UntilTheOwnerSaysOk()
         {
             using (Rig r = new Rig(Small))

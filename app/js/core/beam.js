@@ -77,7 +77,37 @@ export const note = id => (drives.get(id) || {}).note || '';
 export const problem = id => (drives.get(id) || {}).problem || '';
 
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-const listing = files => [...files].map(f => f.size + '\t' + Math.round(f.lastModified || 0) + '\t' + encodeURIComponent(f.name || 'file') + (f.veloraNote ? '\tnote' : '')).join('\n') + '\n';
+
+/* 7.6.3 (Accept-Prompt Thumbnail Preview): a small square JPEG of the first few photos, sent alongside the listing so the
+   laptop's "Allow these files?" question can show what is actually coming, not just names and sizes. Capped the same way
+   the laptop caps it (BeamEngine.MaxThumbs, MaxThumbBytes) - this is a nicety for the question, never a reason a transfer
+   is refused, so any failure here is swallowed and the listing just goes out without one. */
+const MAX_THUMBS = 3, THUMB_PX = 96, THUMB_BUDGET = 12000;
+async function thumbOf(f) {
+  if (!f.type || !f.type.startsWith('image/')) return '';
+  try {
+    const bmp = await createImageBitmap(f, { resizeWidth: THUMB_PX, resizeHeight: THUMB_PX, resizeQuality: 'medium' });
+    const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height;
+    cv.getContext('2d').drawImage(bmp, 0, 0);
+    if (bmp.close) bmp.close();
+    const blob = await new Promise(res => cv.toBlob(res, 'image/jpeg', 0.55));
+    if (!blob || !blob.size || blob.size > THUMB_BUDGET) return '';
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let bin = ''; for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  } catch { return ''; }
+}
+/** Pure enough to test without a real image: a non-image file (or one with no .type) always skips the thumbnail step. tests/ui/tools.mjs checks it. */
+export async function listing(files) {
+  let left2 = MAX_THUMBS;
+  const lines = await Promise.all([...files].map(async f => {
+    let line = f.size + '\t' + Math.round(f.lastModified || 0) + '\t' + encodeURIComponent(f.name || 'file');
+    if (f.veloraNote) return line + '\tnote';
+    if (left2 > 0) { const t = await thumbOf(f); if (t) { left2--; line += '\t\t' + t; } }
+    return line;
+  }));
+  return lines.join('\n') + '\n';
+}
 
 /** 7.6.3: a short text note, wrapped as a File so it goes through the exact same send pipeline as a real file (see sendFlow in views/beam.js). */
 export function noteFile(text) {
@@ -89,7 +119,7 @@ export function noteFile(text) {
 /** Asks the laptop (it shows ONE question for all the files). Resolves { ok, batch } or { ok:false, error }. */
 export async function prepare(files) {
   if (!files || !files.length) return { ok: false, error: 'No files were chosen.' };
-  const r = await send('prepare', null, listing(files));
+  const r = await send('prepare', null, await listing(files));
   if (!r.ok) return { ok: false, error: r.data.error || (r.code === 0 ? 'The laptop could not be reached.' : 'The laptop refused (' + r.code + ').'), off: !!r.data.off };
   drives.set(r.data.id, { files: [...files], stop: false, note: '', problem: '' });
   return { ok: true, batch: r.data };

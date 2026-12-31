@@ -29,7 +29,7 @@ namespace VeloraTests
                 foreach (bool dark in new[] { true, false })
                 {
                     Theme.Apply(dark);
-                    using (NoteForm q = new NoteForm("Velora - Allow this phone?", Glyph.Shield, "Allow this phone?", "A phone wants to see Muse on this laptop:\n\nPixel 8\n\nDoes the phone show this number?\n\n482 913", "Yes, it matches", "No"))
+                    using (NoteForm q = new NoteForm("Velora - Allow this phone?", Glyph.Shield, "Allow this phone?", "A phone wants to see Muse on this laptop:\n\nPixel 8\n\nDoes the phone show this number?\n\n482 913", "Yes, it matches", "No", null))
                     using (Bitmap b = Draw(q))
                     {
                         Color corner = b.GetPixel(b.Width - 4, b.Height - 4), want = Theme.Back;
@@ -40,6 +40,20 @@ namespace VeloraTests
                 }
             }
             finally { Theme.Apply(wasDark); }
+        }
+
+        /// <summary>7.6.3: the "Allow these files?" question grows taller to fit small previews when the phone sent some, and a
+        /// bad / empty one is simply left out rather than breaking the window.</summary>
+        public static void Test_BeamAllow_ThumbnailRow_GrowsTheWindow_AndSkipsBadOnes()
+        {
+            byte[] good;
+            using (Bitmap pic = new Bitmap(40, 40)) using (Graphics g = Graphics.FromImage(pic)) { g.Clear(Color.HotPink); using (MemoryStream ms = new MemoryStream()) { pic.Save(ms, System.Drawing.Imaging.ImageFormat.Png); good = ms.ToArray(); } }
+            using (NoteForm plain = new NoteForm("Velora - Allow these files?", Glyph.Shield, "Allow these files?", "\"Pixel\" wants to send you 1 file (2 MB).", "Yes, receive them", "No", null))
+            using (NoteForm withPics = new NoteForm("Velora - Allow these files?", Glyph.Shield, "Allow these files?", "\"Pixel\" wants to send you 1 file (2 MB).", "Yes, receive them", "No", new System.Collections.Generic.List<byte[]> { good, new byte[] { 1, 2, 3 }, null }))
+            {
+                using (Bitmap a = Draw(plain)) using (Bitmap b = Draw(withPics))
+                    Runner.True(b.Height > a.Height, "the window with a preview is taller than the one without");
+            }
         }
 
         public static void Test_PasswordWindow_UsesTheVeloraLook()

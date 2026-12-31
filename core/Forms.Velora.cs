@@ -5,6 +5,7 @@
 //   * recovery by a recovery code made by the helper and shown once (security questions are retired; a folder that
 //     still has one keeps it working until a code is made).
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Windows.Forms;
@@ -200,20 +201,21 @@ namespace SecureFolder
     /// </summary>
     internal sealed class NoteForm : DialogBase
     {
-        public static bool Ask(IWin32Window owner, string caption, string glyph, string title, string text, string yes, string no)
+        public static bool Ask(IWin32Window owner, string caption, string glyph, string title, string text, string yes, string no, List<byte[]> thumbs = null)
         {
-            using (NoteForm d = new NoteForm(caption, glyph, title, text, yes, no)) return (owner == null ? d.ShowDialog() : d.ShowDialog(owner)) == DialogResult.Yes;
+            using (NoteForm d = new NoteForm(caption, glyph, title, text, yes, no, thumbs)) return (owner == null ? d.ShowDialog() : d.ShowDialog(owner)) == DialogResult.Yes;
         }
 
         public static void Tell(IWin32Window owner, string caption, string glyph, string title, string text)
         {
-            using (NoteForm d = new NoteForm(caption, glyph, title, text, "OK", null)) { if (owner == null) d.ShowDialog(); else d.ShowDialog(owner); }
+            using (NoteForm d = new NoteForm(caption, glyph, title, text, "OK", null, null)) { if (owner == null) d.ShowDialog(); else d.ShowDialog(owner); }
         }
 
-        internal NoteForm(string caption, string glyph, string title, string text, string yes, string no) : base(caption)
+        internal NoteForm(string caption, string glyph, string title, string text, string yes, string no, List<byte[]> thumbs) : base(caption)
         {
             ContentWidth = 400;
             AddHeader(glyph, title);
+            AddThumbRow(thumbs);              // 7.6.3: Beam's "Allow these files?" question, when the phone sent small previews
             foreach (string para in text.Split(new string[] { "\n\n" }, StringSplitOptions.RemoveEmptyEntries)) AddText(para.Trim(), false);
             Button[] b = no == null ? AddButtons(yes) : AddButtons(yes, no);
             b[0].Click += (s, e) => { DialogResult = no == null ? DialogResult.OK : DialogResult.Yes; Close(); };
