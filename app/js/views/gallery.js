@@ -35,12 +35,12 @@ export const keepsScroll = false;
 // opens the gallery home instead.
 const PAGES = { home: 'home', muse: 'muse', feed: 'feed', timeline: 'timeline', wall: 'wall', orbit: 'orbit', terra: 'terra', canvas: 'canvas', spectrum: 'spectrum', favs: 'favs', reel: 'reel', deck: 'deck',
   moments: 'moments', shoot: 'shoot', sorter: 'sorter', pocket: 'pocket', bedside: 'bedside', pulse: 'pulse', tunnel: 'tunnel', bubbles: 'bubbles', sky: 'sky', compare: 'compare', book: 'book',
-  events: 'events', stats: 'stats', places: 'places', room: 'room', tools: 'tools', sketch: 'sketch', judge: 'judge', boards: 'boards', beatreel: 'beatreel', dates: 'dates', moods: 'moods', contactsheet: 'contactsheet' };
-const PLAY = new Set(['shoot', 'sorter', 'pocket', 'bedside']);                 // 6.2: pages that fill the screen themselves - no filter bar or basket over them
+  events: 'events', stats: 'stats', places: 'places', room: 'room', tools: 'tools', sketch: 'sketch', judge: 'judge', boards: 'boards', beatreel: 'beatreel', dates: 'dates', moods: 'moods', contactsheet: 'contactsheet', jigsaw: 'jigsaw' };
+const PLAY = new Set(['shoot', 'sorter', 'pocket', 'bedside', 'jigsaw']);       // 6.2 / 7.6.3: pages that fill the screen themselves - no filter bar or basket over them
 const EXTRA = new Set(['events', 'stats', 'places', 'room', 'tools', ...toolPages.keys()]);          // 6.0 / 6.1: pages behind a Settings switch of their own (core/features.js)
 const extraOn = k => k === 'tools' ? anyTool() : featOn(toolPages.get(k) || k);
 const SUBNAV = [['', 'Muses', 'gallery'], ['/moments', 'Moments', 'moments'], ['/deck', 'Swipe', 'layers'], ['/feed', 'Feed', 'film'], ['/shoot', 'Shoot', 'target'], ['/sorter', 'Sorter', 'sorter'], ['/pocket', 'Pocket', 'sparkle'], ['/bedside', 'Bedside', 'moon'], ['/pulse', 'Pulse', 'pulse'], ['/tunnel', 'Tunnel', 'tunnel'], ['/bubbles', 'Bubbles', 'bubbles'], ['/sky', 'Sky', 'sky'],
-  ['/timeline', 'Timeline', 'activity'], ['/wall', 'Wall', 'dice'], ['/canvas', 'Canvas', 'canvas'], ['/spectrum', 'Spectrum', 'spectrum'], ['/moods', 'Mood Collections', 'spectrum'], ['/orbit', 'Orbit', 'orbit'], ['/terra', 'Terra', 'globe'], ['/compare', 'Compare', 'compare'], ['/events', 'Events', 'calendar'], ['/stats', 'Stats', 'activity'], ['/places', 'Places', 'map'], ['/room', 'Room', 'gallery'], ['/tools', 'Tools', 'sparkle'], ['/book', 'Book', 'book'], ['/favs', 'Favourites', 'heart']];
+  ['/timeline', 'Timeline', 'activity'], ['/wall', 'Wall', 'dice'], ['/canvas', 'Canvas', 'canvas'], ['/spectrum', 'Spectrum', 'spectrum'], ['/moods', 'Mood Collections', 'spectrum'], ['/orbit', 'Orbit', 'orbit'], ['/terra', 'Terra', 'globe'], ['/compare', 'Compare', 'compare'], ['/jigsaw', 'Jigsaw & Memory', 'grid'], ['/events', 'Events', 'calendar'], ['/stats', 'Stats', 'activity'], ['/places', 'Places', 'map'], ['/room', 'Room', 'gallery'], ['/tools', 'Tools', 'sparkle'], ['/book', 'Book', 'book'], ['/favs', 'Favourites', 'heart']];
 installSelect();
 
 let ctx = null;            // the page on screen: { base, list, key }

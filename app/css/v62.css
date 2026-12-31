@@ -227,3 +227,36 @@ html[data-motion="off"] .sh-stage::before { animation: none; }
 .sh-glass .mo-chip:active { transform: scale(.95); }
 .sh-go .btn.big { border-radius: 999px; min-height: 52px; padding: 0 32px; box-shadow: 0 12px 34px color-mix(in srgb, var(--acc) 50%, transparent); }
 @media (max-width: 700px) { .sh-stage { border-radius: 24px; } .sh-glass { padding: 20px; border-radius: 26px; } .sh-pill { padding: 7px 12px; } }
+
+/* ---------- Photo Jigsaw & Memory Flip (7.6.3) ---------- */
+.jg-page { display: grid; gap: var(--s3); }
+.jg-tabs button { display: inline-flex; align-items: center; gap: 6px; }
+.jg-stage {
+  position: relative; border-radius: 22px; overflow: hidden; isolation: isolate; padding: 16px; display: flex; flex-direction: column; gap: 14px; min-height: 320px;
+  background: linear-gradient(180deg, #11132a, #1c1840);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .09), var(--shadow-2);
+}
+.jg-hud { display: flex; align-items: center; gap: 8px; }
+.jg-board {
+  display: grid; gap: 4px; width: min(100%, 72vh); max-height: 100%; margin: 0 auto;
+  background: rgba(255, 255, 255, .05); border-radius: 10px; padding: 4px;
+}
+.jg-board.jg-cards { gap: 8px; width: min(100%, 560px); aspect-ratio: auto; background: none; padding: 0; }
+.jg-piece {
+  padding: 0; border: 2px solid rgba(255, 255, 255, .14); border-radius: 6px; cursor: pointer; aspect-ratio: 1;
+  background-color: rgba(255, 255, 255, .06); background-repeat: no-repeat; transition: border-color .15s, transform .12s;
+}
+.jg-piece:hover { border-color: rgba(255, 255, 255, .4); }
+.jg-piece.sel { border-color: var(--acc); box-shadow: 0 0 0 2px color-mix(in srgb, var(--acc) 70%, transparent); transform: scale(.94); }
+.jg-piece.done { border-color: rgba(120, 230, 160, .7); cursor: default; }
+.jg-card {
+  padding: 0; border: none; border-radius: 12px; cursor: pointer; aspect-ratio: 3 / 4; display: block;
+  background: rgba(255, 255, 255, .08); color: #fff; transition: transform .12s;
+}
+.jg-card:not(.matched):active { transform: scale(.95); }
+.jg-card.matched { opacity: .5; cursor: default; }
+.jg-back { display: grid; place-items: center; width: 100%; height: 100%; }
+.jg-back .ico { width: 26px; height: 26px; opacity: .5; }
+.jg-face { display: block; width: 100%; height: 100%; border-radius: 12px; overflow: hidden; }
+.jg-face img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@media (max-width: 700px) { .jg-stage { border-radius: 18px; padding: 12px; } }

@@ -28,6 +28,34 @@ export async function v62Tests(b, test, ok, BASE) {
     ok(r.golden === 'orb', 'a golden target is an orb');
   });
 
+  await test('7.6.3 logic: Jigsaw shuffles solvably and swaps correctly; Memory deals real pairs and matches fairly', async () => {
+    const r = JSON.parse(await mod('gallery/jigsaw.js', `(() => {
+      const out = {};
+      out.solved3 = m.isSolved([0, 1, 2]); out.unsolved3 = m.isSolved([1, 0, 2]);
+      const orig = [0, 1, 2, 3]; out.swap = m.swapped(orig, 0, 3); out.origUnchanged = JSON.stringify(orig);
+      let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+      let everSolved = false; const perms = new Set();
+      for (let i = 0; i < 40; i++) { const b = m.shuffleBoard(9, rnd); if (m.isSolved(b)) everSolved = true; perms.add(b.slice().sort().join(',')); }
+      out.neverSolved = !everSolved; out.alwaysFullSet = [...perms].every(p => p === '0,1,2,3,4,5,6,7,8');
+      out.single = m.shuffleBoard(1, rnd);
+      const photos = Array.from({ length: 10 }, (_, i) => ({ key: 'p' + i }));
+      const cards = m.dealPairs(photos, 4, rnd);
+      out.count = cards.length; out.everyPairTwice = [0, 1, 2, 3].every(k => cards.filter(c => c.pair === k).length === 2);
+      const byPair = {}; for (const c of cards) (byPair[c.pair] = byPair[c.pair] || []).push(c);
+      out.matchSame = m.isMatch(byPair[0][0], byPair[0][1]); out.matchDiff = m.isMatch(byPair[0][0], byPair[1][0]); out.matchSelf = m.isMatch(byPair[0][0], byPair[0][0]);
+      out.short = m.dealPairs(photos.slice(0, 2), 5, rnd).length;
+      return JSON.stringify(out);
+    })()`));
+    ok(r.solved3 && !r.unsolved3, 'isSolved reads a board correctly');
+    ok(JSON.stringify(r.swap) === '[3,1,2,0]' && r.origUnchanged === '[0,1,2,3]', 'swapped gives a new order and never touches the one it was given');
+    ok(r.neverSolved, 'a shuffled jigsaw board is never handed back already solved');
+    ok(r.alwaysFullSet, 'every shuffle is still every piece exactly once, just in a different order');
+    ok(JSON.stringify(r.single) === '[0]', 'a one-piece board has nothing to shuffle');
+    ok(r.count === 8 && r.everyPairTwice, 'Memory deals exactly two cards of each of the chosen photos');
+    ok(r.matchSame && !r.matchDiff && !r.matchSelf, 'a pair matches each other, never a different pair, and never a card against itself');
+    ok(r.short === 4, 'Memory never asks for more pairs than there are photos to make them from');
+  });
+
   await test('6.2 logic: Sorter verdicts, Pocket story, Bedside dimming, Thumb wheel speed, Birthday dates', async () => {
     const r = JSON.parse(await b.eval(`Promise.all([import('/app/js/gallery/sorter.js'), import('/app/js/gallery/pocket.js'), import('/app/js/gallery/bedside.js'), import('/app/js/gallery/wheel.js'), import('/app/js/gallery/birthday.js')]).then(([so, pk, bd, wh, bh]) => {
       const o = {};

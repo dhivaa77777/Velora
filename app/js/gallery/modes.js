@@ -27,6 +27,7 @@ export const MODES = [
   ['compare', 'Compare', 'Two photos, one slider, pick the better.', true, 'all', 'look'],
   ['favs', 'Favourites', 'Photos you hearted.', true, 'all', 'look'],
   ['book', 'Memory book', 'A photo book that turns its pages: random memories of everyone, or one person’s own book from her page. On a phone, one page at a time - swipe to turn.', true, 'all', 'look'],   // 5.1 (phone: 8 Dec)
+  ['jigsaw', 'Jigsaw & Memory', 'Piece together one of your photos, or flip cards to find every matching pair.', true, 'all', 'live'],   // 7.6.3
 ];
 
 /** The small helpers that are not pages: [id, label, what it does, on by default, where] */
