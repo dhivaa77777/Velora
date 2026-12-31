@@ -53,6 +53,44 @@ export async function atelierTests(b, test, ok, BASE) {
     ok(only.colour < 20 && only.paper > 0.05, 'pencil only ends as a drawing in graphite: colour ' + only.colour.toFixed(1) + ', paper ' + only.paper.toFixed(3));
   });
 
+  await test('Atelier ("Finish It Yourself"): a hand stroke paints the live picture, locks the video save, and Start over undoes it', async () => {
+    if (!await b.eval(`fetch('/api/v1/hello').then(r => r.json()).then(d => !!d.atelier)`)) return;
+    await b.eval(`location.hash = '#/atelier'`);
+    await until(`!!document.querySelector('.atelier .mgrid .muse, .atelier .fcard button')`, 'the people or the folders');
+    await b.eval(`document.querySelector('.atelier .fcard button')?.click()`);
+    await until(`!!document.querySelector('.atelier .mgrid .muse')`, 'the people');
+    await b.eval(`document.querySelector('.atelier .mgrid .muse').click()`);
+    await until(`!!document.querySelector('.at-pick')`, 'their photos');
+    await b.eval(`document.querySelector('.at-pick').click()`);
+    await until(`!!(document.querySelector('.at-canvas') || {}).atelier`, 'the drawing');
+    await b.eval(`document.querySelector('.at-tools [data-at="skip"]').click()`);
+    await until(`!document.querySelector('.at-tools [data-at="finish"]').disabled`, '"Finish it yourself" becomes free once the hand is done');
+    await b.eval(`document.querySelector('.at-tools [data-at="finish"]').click()`);
+    ok(await b.eval(`!document.querySelector('.at-finish').hidden`), 'the panel opens');
+
+    const stat = () => b.eval(`(() => {
+      const c = document.querySelector('.at-canvas'), o = document.createElement('canvas'); o.width = 60; o.height = 60;
+      const x = o.getContext('2d', { willReadFrequently: true }); x.drawImage(c, 0, 0, 60, 60);
+      const d = x.getImageData(0, 0, 60, 60).data; let sum = 0; for (let i = 0; i < d.length; i++) sum += d[i];
+      return sum;
+    })()`);
+    const before = await stat();
+    await b.eval(`(() => { const c = document.querySelector('.at-canvas'); c.atelier.handPaint(10, 10, c.width - 10, c.height - 10, { color: [0, 0, 0], width: Math.max(c.width, c.height) * .6 }); })()`);
+    const painted = await stat();
+    ok(painted !== before, 'a hand stroke changes the picture on screen: ' + before + ' -> ' + painted);
+    ok(await b.eval(`document.querySelector('.at-tools [data-at="save"]').disabled && document.querySelector('.at-scrub').disabled`), 'a hand stroke locks the video save and the scrubber, so neither silently throws it away');
+    ok(await b.eval(`!document.querySelector('.at-tools [data-at="picture"]').disabled`), 'a picture can still be saved');
+
+    await b.eval(`[...document.querySelectorAll('.at-finish button')].find(x => /Start over/.test(x.textContent)).click()`);
+    const reset = await stat();
+    ok(Math.abs(reset - before) < Math.abs(painted - before), 'Start over undoes the hand stroke, back toward the finished picture');
+    ok(await b.eval(`!document.querySelector('.at-tools [data-at="save"]').disabled`), 'Start over frees the video save again');
+
+    await b.eval(`[...document.querySelectorAll('.at-finish button')].find(x => x.textContent.trim() === 'Done').click()`);
+    ok(await b.eval(`document.querySelector('.at-finish').hidden`), 'Done closes the panel');
+    await b.eval(`location.hash = '#/home'`); await sleep(300);
+  });
+
   await test('Atelier: the saved video has its own music and one pace, whatever speed is watched', async () => {
     if (!await b.eval(`!!(document.querySelector('.at-canvas') || {}).atelier`)) return;
     // the video: its own music in it, one pace whatever speed is being watched

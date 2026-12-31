@@ -289,6 +289,9 @@ const reading = faces => faces === null ? 'Picture reader: faces cannot be looke
   : !faces.length ? 'Picture reader: no face found. Painted as a scene, finer wherever there is detail.'
   : 'Picture reader: ' + (faces.length === 1 ? 'one face' : faces.length >= 8 ? 'a crowd, ' + faces.length + ' faces' : faces.length + ' faces') + ' found. Faces and fine detail get a fine brush.';
 
+/** 7.6.3 ("Finish It Yourself"): "#aabbcc" (a swatch, or <input type="color">'s own value) as the [r,g,b] 0..1 triple handPaint wants. */
+const hexToRgb = hex => { const n = parseInt(String(hex).replace('#', ''), 16) || 0; return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
+
 /** A card's long name, short: "ANGLE (NVIDIA, NVIDIA GeForce RTX 2050 (0x25A9) Direct3D11 …)" is "NVIDIA GeForce RTX 2050". */
 const chipName = full => { const m = /ANGLE \([^,]*, (.*?)(?: \(0x[0-9A-Fa-f]+\))?(?: Direct3D| OpenGL| Vulkan|,)/.exec(full); return (m ? m[1] : full).trim(); };
 const BUILT_IN = /intel.*(uhd|iris|hd graphics)|radeon(\(tm\))? graphics|basic render|swiftshader/i;
@@ -312,6 +315,26 @@ function drawing(root, m, p, queued) {
   const skipB = h('button.btn.sm', { type: 'button', disabled: true, 'data-at': 'skip' }, icon('next'), 'Finish now');
   const saveB = h('button.btn.sm', { type: 'button', disabled: true, 'data-at': 'save' }, icon('download'), 'Save video');
   const pictureB = h('button.btn.sm', { type: 'button', disabled: true, 'data-at': 'picture', onclick: () => savePicture() }, icon('download'), 'Save a picture…');
+  /* 7.6.3 ("Finish It Yourself"): once the hand has finished, the owner may paint or erase over the picture themselves, with
+     the mouse or a finger - the very same brush the style itself paints with (draw.js's handPaint). Never on a queued video
+     (nothing there to touch up by hand) and never while still drawing (there would be nothing finished yet to touch up). */
+  const finishB = h('button.btn.sm', { type: 'button', disabled: true, 'aria-pressed': 'false', 'data-at': 'finish', onclick: () => setFinish(!finishOn) }, icon('atelier'), 'Finish it yourself');
+  let finishOn = false, handMade = false, finishErase = false, finishColor = [.12, .12, .14], finishSize = 16, lastPt = null;
+  const toolSeg = h('div.seg', { role: 'group', 'aria-label': 'Paint or erase' },
+    h('button', { type: 'button', 'aria-pressed': 'true', onclick: e => { finishErase = false; for (const b of toolSeg.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); } }, 'Paint'),
+    h('button', { type: 'button', 'aria-pressed': 'false', onclick: e => { finishErase = true; for (const b of toolSeg.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); } }, 'Erase'));
+  const sizeInput = h('input', { type: 'range', min: '4', max: '60', step: '1', value: String(finishSize), 'aria-label': 'Brush size', oninput: e => { finishSize = +e.target.value; } });
+  const swatchRow = h('div.at-finish-swatches', { role: 'group', 'aria-label': 'A colour to paint with' });
+  const customColour = h('input', { type: 'color', value: '#1f1f24', 'aria-label': 'Choose any colour to paint with', oninput: e => {
+    finishColor = hexToRgb(e.target.value); for (const b of swatchRow.children) b.setAttribute('aria-pressed', 'false');
+  } });
+  const startOverB = h('button.btn.sm.ghost', { type: 'button', onclick: () => { hand.handReset(); handMade = false; lockForFinish(); } }, icon('undo'), 'Start over');
+  const doneB = h('button.btn.sm.primary', { type: 'button', onclick: () => setFinish(false) }, icon('check'), 'Done');
+  const finishPanel = h('div.at-finish', { hidden: true },
+    h('p.small.muted', (isPhone() ? 'Drag your finger' : 'Drag the mouse') + ' over the picture to paint or erase, in the colour and size below.'),
+    h('div.at-finish-row', toolSeg, h('label.small.muted', { style: { display: 'flex', alignItems: 'center', gap: '6px' } }, 'Size', sizeInput)),
+    h('div.at-finish-row', swatchRow, customColour),
+    h('div.at-finish-row', startOverB, h('span.spacer'), doneB));
   /* 7.6.3: the picture's shape and quality - remembered like the paint style and the pace (atelier/choices.js). */
   const segOf = (label, opts, get, set) => {
     const seg = h('div.seg.at-picopt', { role: 'group', 'aria-label': label }, opts.map(([v, text]) => h('button', { type: 'button', 'data-v': v, 'aria-pressed': String(v === get()), onclick: () => {
@@ -378,9 +401,10 @@ function drawing(root, m, p, queued) {
   else root.append(head(display(m.name), null, ['#/atelier/muse/' + ref(m.name), 'Photos']),
     h('div.at-style', styles, styleNote, lightBox, paperSeg), previews, sheet,
     h('div.at-progress', stageName, h('div.at-track', bar), scrub),
-    h('div.at-tools', playB, againB, skipB, speeds, soundB, saveB, h('span.spacer'),
+    h('div.at-tools', playB, againB, skipB, speeds, soundB, saveB, finishB, h('span.spacer'),
       list.length > 1 ? h('a.btn.ghost.sm', { href: link(at - 1) }, icon('back'), 'Previous') : null,
       list.length > 1 ? h('a.btn.ghost.sm', { href: link(at + 1) }, 'Next', icon('next')) : null),
+    finishPanel,
     h('div.at-picrow', aspectSeg, qualitySeg, pictureB),
     note, reader, colours, chip);
 
@@ -401,8 +425,44 @@ function drawing(root, m, p, queued) {
     }
     return piece;
   };
+  /* 7.6.3 ("Finish It Yourself"): a pointer drag over the canvas, while finishOn, paints or erases there - converted from the
+     page's own pixels (getBoundingClientRect) to the canvas' own backing pixels (canvas.width/height), since .at-canvas is
+     shown smaller or larger than that on most windows (see app/css/atelier.css). Locking playB/scrub/saveB (lockForFinish)
+     the moment a real stroke is made keeps "Watch again", the scrubber, and a fresh video save from silently throwing a
+     touch-up away - every one of them redraws the plan from nothing, which never includes a stroke made by hand. */
+  const toCanvasPt = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height]; };
+  const stroke = (e, dot) => {
+    if (!finishOn || !hand) return;
+    const pt = toCanvasPt(e), from = dot ? pt : (lastPt || pt);
+    hand.handPaint(from[0], from[1], pt[0], pt[1], { erase: finishErase, color: finishColor, width: finishSize });
+    lastPt = pt;
+    if (!handMade) { handMade = true; lockForFinish(); }
+  };
+  const wireFinish = c => {
+    c.addEventListener('pointerdown', e => { if (!finishOn) return; e.preventDefault(); c.setPointerCapture(e.pointerId); lastPt = null; stroke(e, true); });
+    c.addEventListener('pointermove', e => { if (!finishOn || e.buttons === 0) return; stroke(e, false); });
+    const stop = () => { lastPt = null; };
+    c.addEventListener('pointerup', stop); c.addEventListener('pointercancel', stop); c.addEventListener('pointerleave', stop);
+  };
+  const lockForFinish = () => {
+    playB.disabled = handMade; scrub.disabled = handMade; saveB.disabled = handMade || !videoType();
+    saveB.title = handMade ? 'Your own touch-ups would be lost if the video were drawn again - “Start over”, or save a picture instead.' : '';
+    for (const b of qualitySeg.children) b.disabled = handMade;      // a picture with touch-ups is saved at the size you painted it, not replanned at a chosen quality
+  };
+  const buildSwatches = () => {
+    clear(swatchRow);
+    for (const hexC of (latestPlan && latestPlan.swatches) || []) swatchRow.append(h('button.at-finish-swatch', { type: 'button', style: { background: hexC }, 'aria-label': 'Paint with ' + hexC, 'aria-pressed': 'false', onclick: e => {
+      finishColor = hexToRgb(hexC); for (const b of swatchRow.children) b.setAttribute('aria-pressed', String(b === e.currentTarget));
+    } }));
+  };
+  function setFinish(on) {
+    finishOn = on; finishPanel.hidden = !on; sheet.classList.toggle('at-painting', on);
+    finishB.setAttribute('aria-pressed', String(on));
+    if (on) buildSwatches();
+  }
   const fresh = () => {                                             // a new sheet: a canvas the card has let go of cannot be used again
     canvas = h('canvas.at-canvas', { width: shot ? shot.sheet.width : 3, height: shot ? shot.sheet.height : 2, 'aria-label': 'A drawing of ' + display(m.name), role: 'img' });
+    wireFinish(canvas);
     clear(sheet).append(canvas);
   };
 
@@ -462,13 +522,21 @@ function drawing(root, m, p, queued) {
     note.textContent = 'Preparing the picture…';
     try {
       const quality = Choices.picQuality(), vertical = Choices.picAspect() === 'vertical';
-      const longSide = quality === '4k' ? 3840 : Math.max(shot.sheet.width, shot.sheet.height);
-      const k2 = longSide / Math.max(latestPlan.w, latestPlan.h);
-      const pw = Math.max(2, Math.round(latestPlan.w * k2)), ph = Math.max(2, Math.round(latestPlan.h * k2));
-      const paperTone = Choices.paperOf(Choices.paper());
-      const painting = document.createElement('canvas'); painting.width = pw; painting.height = ph;
-      const h2 = studio(painting, latestPlan, { seconds: 1, lightAngle, paper: paperTone });
-      try { h2.skip(); } finally { h2.destroy(); }
+      let painting, pw, ph;
+      if (handMade && canvas) {
+        // 7.6.3 ("Finish It Yourself"): the picture as it really is, touch-ups included - a fresh replan from latestPlan would
+        // only ever hold the automatic drawing. again() redraws the live canvas one more time, synchronously, right before it
+        // is read, so the picture is never an old frame the browser has since cleared behind the scenes.
+        hand.again(); painting = canvas; pw = canvas.width; ph = canvas.height;
+      } else {
+        const longSide = quality === '4k' ? 3840 : Math.max(shot.sheet.width, shot.sheet.height);
+        const k2 = longSide / Math.max(latestPlan.w, latestPlan.h);
+        pw = Math.max(2, Math.round(latestPlan.w * k2)); ph = Math.max(2, Math.round(latestPlan.h * k2));
+        const paperTone = Choices.paperOf(Choices.paper());
+        painting = document.createElement('canvas'); painting.width = pw; painting.height = ph;
+        const h2 = studio(painting, latestPlan, { seconds: 1, lightAngle, paper: paperTone });
+        try { h2.skip(); } finally { h2.destroy(); }
+      }
       let out = painting;
       if (vertical) {
         const [fw, fh] = quality === '4k' ? [2160, 3840] : [1080, 1920];
@@ -597,7 +665,8 @@ function drawing(root, m, p, queued) {
     const mine = ++job;
     const from = restyle && hand && hand.fraction > hand.pencilEnd - .001 && style !== 'pencil' ? hand : null;
     tape.drop(); if (tune) tune.stop(); screen(false); scoreKey = ''; saving = false; speedsOff(false); note.textContent = '';
-    for (const b of [playB, againB, skipB, saveB, pictureB]) b.disabled = true;
+    for (const b of [playB, againB, skipB, saveB, pictureB, finishB]) b.disabled = true;
+    setFinish(false); handMade = false;
     scrub.disabled = true; scrub.value = '0';
     if (hand) hand.pause();
     stageName.textContent = 'Preparing the canvas…'; bar.style.width = '0%';
@@ -633,7 +702,7 @@ function drawing(root, m, p, queued) {
           if (!scrubbing) scrub.value = String(Math.round(f * 1000));     // 7.6.3: the scrubber tracks normal play too, just not while it is itself being dragged
           if (hand && hand.running && tune.playing && Math.abs(tune.at() - f * pace()) > 1.5) tune.play(f * pace());   // a slow moment: the music waits for the hand
         },
-        onDone: () => { screen(false); label(); tape.end(); },
+        onDone: () => { screen(false); label(); tape.end(); finishB.disabled = false; },
         onLost: () => {
           screen(false);
           if (!stepDown()) { stageName.textContent = 'The graphics ' + (isPhone() ? 'chip' : 'card') + ' stopped the drawing. Open the photo again.'; return; }

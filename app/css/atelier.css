@@ -32,6 +32,18 @@
 .at-chip { margin-top: var(--s2); }
 .at-note:empty, .at-chip:empty, .at-reader:empty { display: none; }
 
+/* 7.6.3 ("Finish It Yourself"): paint or erase over the finished picture by hand */
+.at-finish { display: grid; gap: var(--s3); margin-top: var(--s3); padding: var(--s3); border-radius: var(--r-md); background: var(--surface-2); }
+.at-finish[hidden] { display: none; }
+.at-finish-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
+.at-finish-row input[type="range"] { max-width: 160px; }
+.at-finish-swatches { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.at-finish-swatch { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; padding: 0; cursor: pointer; }
+.at-finish-swatch[aria-pressed="true"] { border-color: var(--acc); }
+.at-finish input[type="color"] { width: 32px; height: 32px; padding: 0; border: none; border-radius: 50%; overflow: hidden; cursor: pointer; background: none; }
+.at-sheet.at-painting { cursor: crosshair; }
+.at-sheet.at-painting .at-canvas { touch-action: none; }         /* a finger drags a stroke, never the page */
+
 /* 7.3.0: several videos in a queue */
 .at-several { margin-bottom: var(--s3); }
 .at-queuebar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-bottom: var(--s3); }

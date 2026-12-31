@@ -187,6 +187,13 @@ export function studio(canvas, plan, { seconds = 75, lightAngle = 315, paper: pa
   };
   const layers = { pencil: layer(), paint: layer() };
 
+  // 7.6.3 ("Finish It Yourself"): one small, reused buffer for a hand-drawn stroke segment (handPaint, below) - the
+  // same STRIDE-shaped instance data a planned stage uses (plan.js), just never part of the plan itself.
+  const handVao = gl.createVertexArray(), handBuf = gl.createBuffer();
+  gl.bindVertexArray(handVao); gl.bindBuffer(gl.ARRAY_BUFFER, handBuf); gl.bufferData(gl.ARRAY_BUFFER, STRIDE * 4, gl.DYNAMIC_DRAW);
+  for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribDivisor(i, 1); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, STRIDE * 4, i * 16); }
+  gl.bindVertexArray(null);
+
   const stages = plan.stages.map(s => {
     const vao = gl.createVertexArray(), buf = gl.createBuffer();
     gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, s.data, gl.STATIC_DRAW);
@@ -299,6 +306,38 @@ export function studio(canvas, plan, { seconds = 75, lightAngle = 315, paper: pa
     lightAngle(deg) { light = [LIGHT_LEN * Math.cos(deg * Math.PI / 180), LIGHT_LEN * Math.sin(deg * Math.PI / 180)]; if (!running) api.again(); },
     /** Jumps straight to one moment and draws up to it (no animation): tests, and the Time-Lapse Scrubber (views/atelier.js). */
     seek(f) { if (dead) return; api.pause(); clear(); done = false; t = Math.max(0, Math.min(1, f)) * seconds; const at = advance(); tip = aim; show(at); onFrame(at.f, stages[at.now].label); },
+    /** 7.6.3 ("Finish It Yourself"): one brush stroke segment the OWNER drew by hand, from (x0,y0) to (x1,y1) in the
+     * canvas' own pixels (0,0 at the top left, same space as canvas.width/height - views/atelier.js converts a pointer
+     * event's position with getBoundingClientRect, nothing here knows about the plan's own, smaller coordinates) - the
+     * paint layer only, with the very same brush shader (and this style's own bristle/wet/tooth) the automatic drawing
+     * itself paints with. erase fades what is already painted there instead of adding more, so the pencil and the paper
+     * underneath show back through with the same soft, bristled edge a real eraser dragged over wet paint would leave -
+     * nothing here ever touches the pencil layer, and nothing here is part of the plan a saved video would replay. */
+    handPaint(x0, y0, x1, y1, { erase = false, color = [.12, .12, .14], width = 16 } = {}) {
+      if (dead) return;
+      const data = new Float32Array([x0, y0, x1, y1, width, width, Math.random() * 97, 3, color[0], color[1], color[2], erase ? .95 : .88]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, layers.paint.fbo); gl.viewport(0, 0, W, H); gl.useProgram(paintP);
+      const u = strokeU[1];
+      gl.uniform1f(u.u_scale, 1); gl.uniform2f(u.u_size, W, H); gl.uniform1f(u.u_soft, 1.2);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, grain); gl.uniform1i(u.u_grain, 0);
+      gl.uniform1f(u.u_bristle, look.bristle); gl.uniform1f(u.u_wet, look.soft); gl.uniform1f(u.u_tooth, look.tooth);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(erase ? gl.ZERO : gl.ONE, gl.ONE_MINUS_SRC_ALPHA, erase ? gl.ZERO : gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.bindVertexArray(handVao); gl.bindBuffer(gl.ARRAY_BUFFER, handBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
+      gl.bindVertexArray(null);
+      if (!erase) loaded = color;
+      if (!running) api.again();
+    },
+    /** 7.6.3 ("Finish It Yourself"): undoes every hand-drawn stroke, back to the picture the automatic drawing itself
+     * finished with - the plan's own strokes are redrawn from nothing (clear), never replayed as an animation. */
+    handReset() {
+      if (dead) return;
+      api.pause(); clear(); done = false; t = seconds; tip = aim = [W * .5, H * .4];
+      const at = advance(); show(at); onFrame(at.f, stages[at.now].label);
+      if (!done) { done = true; onDone(); }
+    },
     destroy() {
       if (dead) return;
       api.pause(); dead = true; canvas.removeEventListener('webglcontextlost', lost);
