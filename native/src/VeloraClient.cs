@@ -88,6 +88,31 @@ namespace VeloraNative
         public string Url, Number, Address, Name;
     }
 
+    public sealed class AgentInfo
+    {
+        public string Id, Name, What;
+        public bool On;
+    }
+
+    public sealed class AgentNoticeButton
+    {
+        public string Id, Label;
+    }
+
+    /// <summary>Something one agent wants to say, with its own buttons (a button whose id starts with "#" is a page
+    /// to go to, not something to send back to Velora - app/js/core/agents.js's press()).</summary>
+    public sealed class AgentNotice
+    {
+        public string Agent, Id, Text, Detail;
+        public List<AgentNoticeButton> Buttons = new List<AgentNoticeButton>();
+    }
+
+    public sealed class AgentsResult
+    {
+        public List<AgentInfo> Agents = new List<AgentInfo>();
+        public List<AgentNotice> Notices = new List<AgentNotice>();
+    }
+
     public sealed class VeloraClient : IDisposable
     {
         private readonly HttpClient http;
@@ -425,6 +450,55 @@ namespace VeloraNative
                 Address = Json.Str(r, "address", null),
                 Name = Json.Str(r, "name", null)
             };
+        }
+
+        /// <summary>The agents (core/AgentBoard.cs), each with its own on/off switch, and anything one currently
+        /// wants to say (app/js/core/agents.js's read()).</summary>
+        public async Task<AgentsResult> GetAgentsAsync()
+        {
+            Dictionary<string, object> d = await GetJsonAsync("api/v1/agents");
+            return ParseAgents(d);
+        }
+
+        public async Task<AgentsResult> SetAgentOnAsync(string id, bool on)
+        {
+            Dictionary<string, object> d = await PostOrThrowAsync("api/v1/agents/set", "id=" + Uri.EscapeDataString(id) + "&on=" + (on ? "1" : "0"));
+            return ParseAgents(d);
+        }
+
+        /// <summary>Answers one of an agent's own notice buttons (never a "#..." page button - the page handles those
+        /// itself without calling Velora).</summary>
+        public async Task<AgentsResult> PressAgentButtonAsync(string agentId, string noticeId, string buttonId)
+        {
+            Dictionary<string, object> d = await PostOrThrowAsync("api/v1/agents/press",
+                "id=" + Uri.EscapeDataString(agentId) + "&n=" + Uri.EscapeDataString(noticeId) + "&b=" + Uri.EscapeDataString(buttonId));
+            return ParseAgents(d);
+        }
+
+        internal static AgentsResult ParseAgents(Dictionary<string, object> d)
+        {
+            AgentsResult r = new AgentsResult();
+            if (d == null) return r;
+            foreach (object ao in Json.Arr(d, "agents"))
+            {
+                Dictionary<string, object> a = Json.Obj(ao);
+                if (a == null) continue;
+                r.Agents.Add(new AgentInfo { Id = Json.Str(a, "id", ""), Name = Json.Str(a, "name", ""), What = Json.Str(a, "what", ""), On = Json.Bool(a, "on", false) });
+            }
+            foreach (object no in Json.Arr(d, "notices"))
+            {
+                Dictionary<string, object> n = Json.Obj(no);
+                if (n == null) continue;
+                AgentNotice notice = new AgentNotice { Agent = Json.Str(n, "agent", ""), Id = Json.Str(n, "id", ""), Text = Json.Str(n, "text", ""), Detail = Json.Str(n, "detail", null) };
+                foreach (object bo in Json.Arr(n, "buttons"))
+                {
+                    Dictionary<string, object> b = Json.Obj(bo);
+                    if (b == null) continue;
+                    notice.Buttons.Add(new AgentNoticeButton { Id = Json.Str(b, "id", ""), Label = Json.Str(b, "label", "") });
+                }
+                r.Notices.Add(notice);
+            }
+            return r;
         }
 
         /// <summary>internal (not private) so native/tests/ActivityTests.cs can check it against real /api/library-style

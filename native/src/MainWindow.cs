@@ -73,6 +73,7 @@ namespace VeloraNative
             pages.Add(new GalleryPage(client));
             pages.Add(new ActivityPage(client));
             pages.Add(new DevicesPage(client));
+            pages.Add(new AgentsPage(client));
             foreach (INativePage p in pages)
             {
                 INativePage page = p;
