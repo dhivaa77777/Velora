@@ -9,7 +9,8 @@
 //     POST /beam/accept?b=                     take the laptop's offer; GET /beam/get?b=&f=  downloads one file (Range = resume)
 //     GET  /beam/speed/down?n=  POST /beam/speed/up  POST /beam/speed/result?down=&up=     the link speed check (nothing is stored)
 //   LAPTOP (its own window only):  status, history, settings (on / gentle), pause / resume / cancel / forget, held (release / discard),
-//     and through the native-question route: beam-inbox (choose the Inbox), beam-pick (choose files to send), beam-open (show the Inbox).
+//     note (the text of an arrived Quick Note, 7.6.3), and through the native-question route: beam-inbox (choose the Inbox), beam-pick
+//     (choose files to send), beam-open (show the Inbox).
 // Every answer says plainly what is wrong; a phone that is not paired never gets here (Server.cs); a switched-off Beam answers "off" to everything.
 using System;
 using System.Collections.Generic;
@@ -104,6 +105,11 @@ namespace SecureFolder
             if (laptop)
             {
                 if (sub == "/history" && r.Method != "POST") { Http.JsonReply(s, r, 200, e.HistoryJson(), keep); return; }
+                if (sub == "/note" && r.Method != "POST")
+                {
+                    int fi; if (!int.TryParse(Http.Arg(r, "f"), out fi)) { Reply(s, r, keep, BeamResult.Fail(400, "Bad request.")); return; }
+                    Reply(s, r, keep, e.ReadNote(Http.Arg(r, "b"), fi)); return;
+                }
                 if (r.Method == "POST")
                 {
                     if (sub == "/settings")

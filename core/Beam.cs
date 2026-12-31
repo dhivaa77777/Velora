@@ -37,6 +37,7 @@ namespace SecureFolder
         public string Sha = "";                        // SHA-256 of the whole file (hex), known after the check
         public List<string> Chunks = new List<string>();   // SHA-256 (hex) of each chunk stored so far
         public bool Dup, Held;
+        public bool IsNote;                             // 7.6.3: a short text note (Quick Note), not a file to file away - see Beam.Sort.cs
         public string Saved = "";                      // the name it got in the Inbox (or the Held folder)
         public string Folder = "";                     // 7.3: the folder of its kind inside the Inbox ("" = the Inbox itself)
         public volatile bool Busy;                     // a chunk is being written or the file is being checked
@@ -114,6 +115,7 @@ namespace SecureFolder
         public const int MaxFiles = 2000;
         public const long MaxFileSize = 4L * 1024 * 1024 * 1024 * 1024;
         public const long SpaceMargin = 256L * 1024 * 1024;
+        public const long NoteMaxSize = 8 * 1024;        // 7.6.3: a Quick Note is short text, not a file - this keeps "note" from being a way around the sort
 
         private readonly object sync = new object();
         private readonly Dictionary<string, BeamBatch> batches = new Dictionary<string, BeamBatch>();
@@ -322,7 +324,9 @@ namespace SecureFolder
         private readonly Dictionary<string, List<DateTime>> prepared = new Dictionary<string, List<DateTime>>();
 
         /// <summary>
-        /// The phone's list: one file per line, "size TAB last-modified-ms TAB url-encoded name". Creates a batch waiting for the owner's answer.
+        /// The phone's list: one file per line, "size TAB last-modified-ms TAB url-encoded name[TAB note]". The optional 4th field, exactly
+        /// "note", marks a Quick Note (7.6.3): short text sent as a tiny file through this same pipeline, kept out of the kind-sorted folders
+        /// (Beam.Sort.cs) and capped at NoteMaxSize regardless of the size the phone claims. Creates a batch waiting for the owner's answer.
         /// </summary>
         public BeamResult Prepare(string device, string deviceName, string listing, out BeamBatch made)
         {
@@ -353,9 +357,11 @@ namespace SecureFolder
                 long.TryParse(part[1], out mtime);
                 string name;
                 try { name = Uri.UnescapeDataString(part[2]); } catch { name = ""; }
+                bool isNote = part.Length >= 4 && part[3] == "note";
+                if (isNote && size > NoteMaxSize) return BeamResult.Fail(400, "A quick note is too long.");
                 if (b.Files.Count >= MaxFiles) return BeamResult.Fail(400, "At most " + MaxFiles + " files at a time.");
-                BeamFile f = new BeamFile { Index = b.Files.Count, Size = size, Mtime = mtime, Name = BeamNames.Clean(name) };
-                f.Held = BeamNames.IsProgram(f.Name);
+                BeamFile f = new BeamFile { Index = b.Files.Count, Size = size, Mtime = mtime, Name = BeamNames.Clean(name), IsNote = isNote };
+                f.Held = !isNote && BeamNames.IsProgram(f.Name);       // a note is never a program file, whatever its name happens to be
                 f.Dup = ExistsAlready(b.Inbox, f);
                 total += size;
                 b.Files.Add(f);

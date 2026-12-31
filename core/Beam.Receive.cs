@@ -264,7 +264,7 @@ namespace SecureFolder
         private void Place(BeamBatch b, BeamFile f)
         {
             string part = PartPath(b, f);
-            string dest = f.Held ? Path.Combine(b.Inbox, BeamNames.HeldFolder) : FolderFor(b.Inbox, f.Name);
+            string dest = f.Held ? Path.Combine(b.Inbox, BeamNames.HeldFolder) : f.IsNote ? b.Inbox : FolderFor(b.Inbox, f.Name);    // 7.6.3: a note stays in the Inbox itself, never sorted away
             string finalPath = null;
             Directory.CreateDirectory(dest);
             string name = f.Name;
@@ -282,6 +282,27 @@ namespace SecureFolder
             }
             lock (sync) { f.Saved = Path.GetFileName(finalPath); f.Folder = f.Held || string.Equals(dest, b.Inbox, StringComparison.OrdinalIgnoreCase) ? "" : Path.GetFileName(dest); f.State = f.Held ? "held" : "done"; f.Busy = false; f.Error = ""; b.Updated = DateTime.UtcNow; }
             CheckFinished(b); Save(b); Fire();          // 6.8: the batch is finished (and the lane freed) before the slower state-file write
+        }
+
+        /// <summary>7.6.3: the text of a Quick Note already placed in the Inbox (laptop only; a note is never offered to a phone, so there
+        /// is no phone-side equivalent). The text itself is returned to the caller and never written to any log.</summary>
+        public BeamResult ReadNote(string id, int index)
+        {
+            BeamBatch b = Find(id, null);
+            if (b == null || index < 0 || index >= b.Files.Count) return BeamResult.Fail(404, "No such note.");
+            BeamFile f = b.Files[index];
+            if (!f.IsNote) return BeamResult.Fail(400, "That is not a note.");
+            if (f.State != "done" || f.Saved.Length == 0) return BeamResult.Fail(409, "This note has not fully arrived yet.");
+            string path = Path.Combine(f.Folder.Length > 0 ? Path.Combine(b.Inbox, f.Folder) : b.Inbox, f.Saved);
+            try
+            {
+                FileInfo fi = new FileInfo(path);
+                if (!fi.Exists) return BeamResult.Fail(404, "This note's file is no longer there.");
+                if (fi.Length > NoteMaxSize) return BeamResult.Fail(409, "This file is too long to show as a note.");    // it was never this big when it arrived; something else wrote to it since
+                string text = File.ReadAllText(path, Encoding.UTF8);
+                return BeamResult.Ok("{\"ok\":true,\"text\":" + Http.Json(text) + "}");
+            }
+            catch (System.Exception ex) { Diag.Note("Beam", ex); return BeamResult.Fail(500, "The note could not be read."); }
         }
 
         private void CompleteEmpty(BeamBatch b, BeamFile f)

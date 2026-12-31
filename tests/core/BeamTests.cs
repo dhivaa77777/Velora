@@ -445,6 +445,45 @@ namespace VeloraTests
             }
         }
 
+        /// <summary>7.6.3: Quick Note - a short text "file" that bypasses the kind folders and can be read back, text intact, for the laptop to show inline.</summary>
+        public static void Test_QuickNote_StaysInTheInboxItself_AndReadsBackAsSent()
+        {
+            using (Rig r = new Rig(Small))
+            {
+                byte[] text = Encoding.UTF8.GetBytes("Pick up milk on the way home - and don't forget the birthday!");
+                byte[] photo = Data(900, 41);
+                string listing = text.Length + "\t0\t" + Uri.EscapeDataString("Quick note.txt") + "\tnote\n" + photo.Length + "\t0\t" + Uri.EscapeDataString("holiday.jpg") + "\n";
+                BeamBatch b;
+                BeamResult res = r.E.Prepare(Dev, "Test Pixel", listing, out b);
+                Runner.Equal(200, res.Code, "prepare: " + res.Error);
+                Runner.True(b.Files[0].IsNote && !b.Files[1].IsNote, "only the first line is marked as a note");
+                Runner.True(!b.Files[0].Held, "a note is never held as a program, whatever its name");
+                VeloraPrompt pr = new VeloraPrompt(); r.E.Asked(b, pr, null); pr.Finish("allowed", "");
+                Runner.Equal(200, r.E.Start(b.Id, Dev, "").Code, "start");
+                SendFrom(r, b, 0, text, 0); SendFrom(r, b, 1, photo, 0);
+                WaitFile(b, 0, "done"); WaitFile(b, 1, "done");
+                Runner.Equal("", b.Files[0].Folder, "a note stays in the Inbox itself, never sorted into Beam_Text");
+                Runner.True(!Directory.Exists(Path.Combine(r.Inbox, "Beam_Text")), "no kind folder is made for a note");
+                Runner.True(Same(Path.Combine(r.Inbox, "Quick note.txt"), text), "the bytes on disk are exactly what was sent");
+                BeamResult read = r.E.ReadNote(b.Id, 0);
+                Runner.Equal(200, read.Code, "read the note back: " + read.Error);
+                Runner.True(read.Json.Contains("Pick up milk"), "the note's own text comes back: " + read.Json);
+                Runner.Equal(404, r.E.ReadNote("not-a-real-id", 0).Code, "an unknown batch has no note to read");
+                Runner.Equal(400, r.E.ReadNote(b.Id, 1).Code, "a real file (not a note) refuses to be read back as one");
+            }
+        }
+
+        public static void Test_QuickNote_TooLong_IsRefusedBeforeAnythingIsSent()
+        {
+            using (Rig r = new Rig(Small))
+            {
+                string listing = (BeamEngine.NoteMaxSize + 1) + "\t0\t" + Uri.EscapeDataString("Quick note.txt") + "\tnote\n";
+                BeamBatch b;
+                BeamResult res = r.E.Prepare(Dev, "Test Pixel", listing, out b);
+                Runner.Equal(400, res.Code, "a note longer than NoteMaxSize is refused at prepare time, not discovered later");
+            }
+        }
+
         public static void Test_Programs_AreHeldAside_UntilTheOwnerSaysOk()
         {
             using (Rig r = new Rig(Small))
