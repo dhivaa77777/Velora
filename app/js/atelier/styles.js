@@ -37,7 +37,16 @@ export const STYLES = [
     finish: [brush(2.8, .065, 1, 2, .97, true), brush(2, .12, 1.15, 2, .97, true)],
     saturate: 1.4, lift: .02, jitter: .14, swirl: .9, stop: .2,
     look: { bristle: .8, soft: 0, tooth: 0, relief: .8, weave: .6, edge: 0, ink: [.2, .05, 0] } },
-  { id: 'pencil', name: 'Pencil only', note: 'A finished graphite drawing, no colour.', music: 'quiet guitar' }
+  { id: 'pencil', name: 'Pencil only', note: 'A finished graphite drawing, no colour.', music: 'quiet guitar' },
+  // 7.6.3: charcoal and white chalk on toned paper - a classic study in dark and light, no colour (colour.js tunes every
+  // stroke's lightness toward black or white and drops all hue; look.paper is the toned paper itself, new this style - draw.js
+  // falls back to the old cream for every other style, so they are unchanged)
+  { id: 'charcoal', name: 'Charcoal & chalk', note: 'Charcoal and white chalk on toned paper, dark and light, no colour.', music: 'ash and paper',
+    wash: [brush(20, -1, .8, 5, .85), brush(12, .09, .88, 5, .85)],
+    detail: [brush(8, .09, .92, 5, .88), brush(5.4, .09, .96, 5, .9)],
+    finish: [brush(3.6, .1, 1, 4, .94, true, true), brush(2.4, .14, 1.1, 3, .95, true, true)],
+    saturate: 1, lift: 0, jitter: .1, swirl: .08, stop: .16, bare: .04, glaze: .2,
+    look: { bristle: 0, soft: 0, tooth: .78, relief: 0, weave: 0, edge: 0, ink: [.5, .3, .08], paper: [.42, .4, .37] } }
 ];
 
 export const styleOf = id => STYLES.find(s => s.id === id) || STYLES[0];

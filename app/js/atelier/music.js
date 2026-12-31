@@ -14,7 +14,8 @@ export const GENRES = {
   water: { bpm: 58, beats: 4, scale: LYDIAN, rows: [[0, 1, 0, 4], [0, 4, 1, 0], [0, 2, 1, 4]], lead: 'glass', bed: 'pad', figure: 'drops', room: .55 },
   pastel: { bpm: 76, beats: 4, scale: DORIAN, rows: [[0, 3, 0, 3], [1, 4, 0, 5], [0, 6, 3, 4]], lead: 'keys', bed: 'keys', figure: 'beat', room: .22 },
   impression: { bpm: 80, beats: 4, scale: MAJOR, rows: [[0, 2, 3, 1], [3, 0, 1, 4], [0, 5, 1, 3]], lead: 'flute', bed: 'pad', figure: 'harp', room: .46 },
-  pencil: { bpm: 84, beats: 4, scale: MINOR, rows: [[0, 5, 2, 6], [0, 3, 5, 4], [0, 6, 5, 6]], lead: 'guitar', bed: 'none', figure: 'pick', room: .2 }
+  pencil: { bpm: 84, beats: 4, scale: MINOR, rows: [[0, 5, 2, 6], [0, 3, 5, 4], [0, 6, 5, 6]], lead: 'guitar', bed: 'none', figure: 'pick', room: .2 },
+  charcoal: { bpm: 66, beats: 4, scale: MINOR, rows: [[0, 2, 5, 3], [0, 4, 2, 5], [0, 6, 2, 3]], lead: 'guitar', bed: 'none', figure: 'pick', room: .28 }
 };
 export const genreOf = style => GENRES[style] || GENRES.natural;
 

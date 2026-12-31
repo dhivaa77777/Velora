@@ -470,6 +470,25 @@ ok(T.TOOLS.length === 6 && T.toolPages.get('dates') === 'datedet', 'six tools; t
   ok(CS.layout(0, 6).rows === 0, 'nothing to lay out: no rows');
 }
 
+// ================= 7.6.3: Charcoal & white chalk (atelier/colour.js, styles.js, draw.js) =================
+{
+  const href = p => pathToFileURL(process.cwd() + '/app/js/' + p).href;
+  const Col = await import(href('atelier/colour.js'));
+  const agent = Col.colourAgent('charcoal', null);
+  const dark = agent.paint([.1, .15, .6]), light = agent.paint([.9, .25, .2]);
+  const grey = c => Math.abs(c[0] - c[1]) < .01 && Math.abs(c[1] - c[2]) < .01;
+  ok(grey(dark) && grey(light), 'charcoal drops every trace of hue - r, g and b always come out equal');
+  ok(dark[0] < light[0], 'a dark part of the photo still comes out darker than a light part (the form still reads)');
+  ok(dark[0] < .35, 'a dark part is pushed well toward black, not just dimmed');
+  const St = await import(href('atelier/styles.js'));
+  const charcoal = St.styleOf('charcoal');
+  ok(charcoal.id === 'charcoal' && Array.isArray(charcoal.wash), 'a real paint style (pencil-only styles have no wash/detail/finish)');
+  ok(Array.isArray(charcoal.look.paper) && charcoal.look.paper.length === 3, 'its own toned paper, not the usual cream');
+  for (const s of St.STYLES) if (s.id !== 'charcoal') ok(!s.look || !s.look.paper, 'every other style is left on the one cream paper it always had: ' + s.id);
+  const Draw = await import(href('atelier/draw.js'));
+  ok(typeof Draw.studio === 'function', 'draw.js still loads with the new u_paper uniform wired in');
+}
+
 // ================= 7.6.3: Style Comparison Preview Strip - quickPaint (atelier/plan.js) =================
 {
   const PL = await import(pathToFileURL(process.cwd() + '/app/js/atelier/plan.js').href);

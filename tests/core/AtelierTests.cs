@@ -66,6 +66,15 @@ namespace VeloraTests
             Runner.True(AtelierEngine.CheckOutside(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) != null, "not one of Windows' own");
         }
 
+        /// <summary>7.6.3: Charcoal & white chalk names a saved video the same way every other style does (styles.js's id, here "charcoal").</summary>
+        public static void Test_Atelier_CharcoalStyleNamesItsVideo()
+        {
+            byte[] mp4 = new byte[64]; Encoding.ASCII.GetBytes("ftypisom").CopyTo(mp4, 4);
+            string dir = Runner.NewFolder("atelier-charcoal");
+            string name = AtelierEngine.KeepIn(dir, "Ann", "charcoal", "mp4", mp4);
+            Runner.True(name.StartsWith("Ann (Charcoal) - "), "its own word, like every other style: " + name);
+        }
+
         public static void Test_Atelier_ThePictureReader()
         {
             byte[] blank = new byte[200 * 200];

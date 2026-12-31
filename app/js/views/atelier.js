@@ -468,8 +468,9 @@ function drawing(root, m, p, queued) {
       let out = painting;
       if (vertical) {
         const [fw, fh] = quality === '4k' ? [2160, 3840] : [1080, 1920];
+        const paper = (styleOf(style).look && styleOf(style).look.paper) || [.973, .962, .938];        // the frame's padding matches this style's own paper, not always cream (Charcoal & white chalk: toned paper)
         out = document.createElement('canvas'); out.width = fw; out.height = fh;
-        const fx = out.getContext('2d'); fx.fillStyle = '#f8f5ef'; fx.fillRect(0, 0, fw, fh);
+        const fx = out.getContext('2d'); fx.fillStyle = 'rgb(' + paper.map(v => Math.round(v * 255)).join(',') + ')'; fx.fillRect(0, 0, fw, fh);
         const kk = Math.min(fw / pw, fh / ph), dw = Math.round(pw * kk), dh = Math.round(ph * kk);
         fx.imageSmoothingQuality = 'high'; fx.drawImage(painting, (fw - dw) / 2, (fh - dh) / 2, dw, dh);
       }

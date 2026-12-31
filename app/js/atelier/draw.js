@@ -72,7 +72,7 @@ void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); gl_Position
 const SHOW = `#version 300 es
 precision highp float;
 uniform sampler2D u_pencil, u_paint, u_grain;
-uniform vec2 u_size, u_tip, u_light; uniform float u_ink, u_tool, u_unit, u_relief, u_weave, u_edge; uniform vec3 u_loaded;
+uniform vec2 u_size, u_tip, u_light; uniform float u_ink, u_tool, u_unit, u_relief, u_weave, u_edge; uniform vec3 u_loaded, u_paper;
 out vec4 o;
 float box(vec2 p, vec2 a, vec2 b){ vec2 c = (a + b) * 0.5, d = abs(p - c) - (b - a) * 0.5; return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0); }
 /* the pencil or the brush, its point at (0,0), its handle running up to the right. rgb + how much of the pixel it covers */
@@ -99,7 +99,7 @@ float high(vec2 uv){ vec4 p = texture(u_paint, uv); return dot(p.rgb, vec3(0.3, 
 void main(){
   vec2 px = vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y), uv = gl_FragCoord.xy / u_size, one = 1.0 / u_size;
   vec2 grain = texture(u_grain, gl_FragCoord.xy / 512.0).rg;
-  vec3 paper = vec3(0.973, 0.962, 0.938) * (0.968 + 0.055 * grain.r);
+  vec3 paper = u_paper * (0.968 + 0.055 * grain.r);
   vec4 paint = texture(u_paint, uv);
   vec3 c = paper * (1.0 - paint.a) + paint.rgb * (0.975 + 0.04 * grain.r);
   if (u_relief > 0.0) c += (high(uv) - high(uv + one * u_light)) * 0.55 * u_relief * paint.a;       /* u_light: the direction thick paint's own shadow is cast (7.6.3: a user-facing angle; (1.6,-1.6) "from the top left" was the fixed default) */
@@ -169,7 +169,8 @@ export function studio(canvas, plan, { seconds = 75, lightAngle = 315, onFrame =
   const where = (p, names) => Object.fromEntries(names.map(n => [n, gl.getUniformLocation(p, n)]));
   const strokeU = [pencilP, paintP].map(p => where(p, ['u_scale', 'u_size', 'u_soft', 'u_grain', 'u_bristle', 'u_wet', 'u_tooth']));
   const look = plan.look || { bristle: 0, soft: 0, tooth: 0, relief: 0, weave: 0, edge: 0, ink: [1, 1, 1] };
-  const showU = where(showP, ['u_pencil', 'u_paint', 'u_grain', 'u_size', 'u_tip', 'u_ink', 'u_tool', 'u_unit', 'u_loaded', 'u_relief', 'u_weave', 'u_edge', 'u_light']);
+  const paper = look.paper || [.973, .962, .938];                 // 7.6.3: a style's own paper tone (Charcoal & white chalk: toned paper, so chalk shows); every style before this had the same cream
+  const showU = where(showP, ['u_pencil', 'u_paint', 'u_grain', 'u_size', 'u_tip', 'u_ink', 'u_tool', 'u_unit', 'u_loaded', 'u_relief', 'u_weave', 'u_edge', 'u_light', 'u_paper']);
 
   const texture = (wrap, fill) => {
     const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); fill();
@@ -254,6 +255,7 @@ export function studio(canvas, plan, { seconds = 75, lightAngle = 315, onFrame =
     gl.uniform1f(showU.u_relief, look.relief); gl.uniform1f(showU.u_weave, look.weave); gl.uniform1f(showU.u_edge, look.edge);
     gl.uniform2f(showU.u_light, light[0], light[1]);
     gl.uniform1f(showU.u_tool, tool); gl.uniform1f(showU.u_unit, Math.max(W, H) / 1500); gl.uniform3f(showU.u_loaded, loaded[0], loaded[1], loaded[2]);
+    gl.uniform3f(showU.u_paper, paper[0], paper[1], paper[2]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);
   }

@@ -40,6 +40,7 @@ namespace SecureFolder
                 case "pastel": return " (Pastel)";
                 case "impression": return " (Impressionist)";
                 case "pencil": return " (Pencil)";
+                case "charcoal": return " (Charcoal)";
                 default: return "";
             }
         }
