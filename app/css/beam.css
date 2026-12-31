@@ -52,6 +52,10 @@
 .bm-fbar { grid-column: 1 / -1; height: 5px; border-radius: var(--r-pill); background: var(--surface-3); overflow: hidden; }
 .bm-fbar[hidden] { display: none; }
 .bm-fbar > i { display: block; height: 100%; width: 0; background: var(--acc); transition: width .55s linear; }
+.bm-notetext { grid-column: 1 / -1; margin: 2px 0 0; padding: var(--s2); border-radius: var(--r-sm, 8px); background: var(--surface-1); color: var(--text-1); white-space: pre-wrap; word-break: break-word; }
+.bm-notetext[hidden] { display: none; }
+.bm-notefield { width: 100%; font: inherit; padding: var(--s3); border-radius: var(--r-md, 12px); border: 1px solid var(--line); background: var(--surface-2); color: inherit; resize: vertical; }
+.bm-notefield:focus { outline: none; border-color: var(--focus); }
 .bm-actions { display: flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s2); }
 .bm-actions:empty { display: none; }
 

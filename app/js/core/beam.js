@@ -42,6 +42,8 @@ export const STATE_TEXT = { asking: 'Waiting for the laptop’s answer', ready: 
 /* ---------- talking to Velora ---------- */
 export async function status() { return get('/api/v1/beam/status'); }
 export async function batch(id) { return get('/api/v1/beam/batch?b=' + encodeURIComponent(id)); }
+/** 7.6.3: the text of a Quick Note already placed in the Inbox (laptop only). Throws (ApiError) on anything but 200. */
+export async function noteText(id, i) { return get('/api/v1/beam/note?b=' + encodeURIComponent(id) + '&f=' + i); }
 
 /** A POST that never throws on a refusal: { ok, code, data }. A broken connection is code 0. */
 export async function send(path, params, body, signal) {
@@ -75,7 +77,14 @@ export const note = id => (drives.get(id) || {}).note || '';
 export const problem = id => (drives.get(id) || {}).problem || '';
 
 const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-const listing = files => [...files].map(f => f.size + '\t' + Math.round(f.lastModified || 0) + '\t' + encodeURIComponent(f.name || 'file')).join('\n') + '\n';
+const listing = files => [...files].map(f => f.size + '\t' + Math.round(f.lastModified || 0) + '\t' + encodeURIComponent(f.name || 'file') + (f.veloraNote ? '\tnote' : '')).join('\n') + '\n';
+
+/** 7.6.3: a short text note, wrapped as a File so it goes through the exact same send pipeline as a real file (see sendFlow in views/beam.js). */
+export function noteFile(text) {
+  const f = new File([new Blob([text], { type: 'text/plain' })], 'Quick note.txt', { type: 'text/plain', lastModified: Date.now() });
+  f.veloraNote = true;
+  return f;
+}
 
 /** Asks the laptop (it shows ONE question for all the files). Resolves { ok, batch } or { ok:false, error }. */
 export async function prepare(files) {

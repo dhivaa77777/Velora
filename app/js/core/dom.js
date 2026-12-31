@@ -106,7 +106,9 @@ const P = {
   cake: '<path d="M4 20.5h16v-7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2Z"/><path d="M4 16c2 1.5 3.5 1.5 4 0 .5 1.5 3.5 1.5 4 0 .5 1.5 3.5 1.5 4 0 .5 1.5 1.5 1.5 4 0"/><path d="M12 11.5V8M12 3.5c1 1 1 2.5 0 3.5-1-1-1-2.5 0-3.5Z"/>',
   cast: '<path d="M3 8V6.5A2.5 2.5 0 0 1 5.5 4h13A2.5 2.5 0 0 1 21 6.5v11a2.5 2.5 0 0 1-2.5 2.5H13"/><path d="M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/>',
   beam: '<path d="M4 8h13M13.5 4.5 17 8l-3.5 3.5"/><path d="M20 16H7M10.5 12.5 7 16l3.5 3.5"/>',
-  sorter: '<path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M12 20.5v-4M8 17.5l4 4 4-4" opacity=".55"/>'
+  sorter: '<path d="M12 3.5v11M8 7.5l4-4 4 4"/><path d="M12 20.5v-4M8 17.5l4 4 4-4" opacity=".55"/>',
+  /* 7.6.3 */
+  note: '<rect x="5" y="3.5" width="14" height="17" rx="2"/><path d="M8.5 8.5h7M8.5 12h7M8.5 15.5h4"/>'
 };
 
 /** A "Fill" name (heartFill, playFill, sparkleFill) draws the same shape solid. */

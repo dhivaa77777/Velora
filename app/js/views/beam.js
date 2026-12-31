@@ -11,7 +11,7 @@ import { h, icon } from '../core/dom.js';
 import { isPhone } from '../core/store.js';
 import { get } from '../core/api.js';
 import { toast, confirm, nativeAsk } from '../core/ui.js';
-import { choose } from '../core/dialogs.js';
+import { choose, show } from '../core/dialogs.js';
 import { onLeave } from '../core/router.js';
 import * as B from '../core/beam.js';
 
@@ -50,6 +50,24 @@ export function render() {
   /* ----- phone: choosing files to send ----- */
   const input = h('input', { type: 'file', multiple: '', hidden: true, 'aria-label': 'Choose files to send to the laptop', onchange: () => { const f = [...input.files]; input.value = ''; if (f.length) sendFlow(f); } });
   const again = h('input', { type: 'file', multiple: '', hidden: true, 'aria-label': 'Choose the same files again', onchange: () => { const f = [...again.files]; again.value = ''; if (f.length && again.pendingBatch) continueWith(again.pendingBatch, f); } });
+
+  /** 7.6.3: a short text note, sent like a tiny file. Resolves the typed text, or null if cancelled. */
+  function composeNote() {
+    return new Promise(resolve => {
+      let box;
+      const done = v => { box.close(); resolve(v); };
+      const field = h('textarea.bm-notefield', { rows: '5', maxlength: '2000', placeholder: 'Type a quick note…', 'aria-label': 'Quick note text', autocomplete: 'off', spellcheck: 'true' });
+      const form = h('form', { onsubmit: e => { e.preventDefault(); const v = field.value.trim(); if (v) done(v); else field.focus(); } },
+        h('h2', 'Send a quick note'), h('p.muted', 'A short text note, sent to the laptop the same way as a file - no app needed to open it there.'),
+        h('div', { style: { marginTop: '14px' } }, field),
+        h('div.actions', h('button.btn.ghost', { type: 'button', onclick: () => done(null) }, 'Cancel'), h('button.btn.primary', { type: 'submit' }, 'Send')));
+      box = show(h('div', { 'aria-label': 'Send a quick note' }, form), { onDismiss: () => done(null), focus: field });
+    });
+  }
+  async function sendNote() {
+    const text = await composeNote();
+    if (text) sendFlow([B.noteFile(text)]);
+  }
 
   async function sendFlow(files) {
     const total = files.reduce((a, f) => a + f.size, 0);
@@ -164,7 +182,7 @@ export function render() {
       for (const f of shown) {
         seen.add(f.i);
         let r = rows.get(f.i);
-        if (!r) { r = { el: h('div.bm-file', h('span.bm-fn'), h('span.bm-fs'), h('div.bm-fbar', h('i'))) }; rows.set(f.i, r); files.append(r.el); }
+        if (!r) { r = { el: h('div.bm-file', h('span.bm-fn'), h('span.bm-fs'), h('div.bm-fbar', h('i')), h('p.bm-notetext.small', { hidden: true })) }; rows.set(f.i, r); files.append(r.el); }
         const cur = f.have + (f.state === 'sending' || f.state === 'pending' ? f.live : 0);
         r.el.dataset.state = f.state;
         r.el.firstChild.textContent = f.name + (f.dup && f.state !== 'done' ? ' (already there)' : '');
@@ -172,8 +190,20 @@ export function render() {
         sb.textContent = f.state === 'done' ? (f.saved && f.saved !== f.name ? 'saved as ' + f.saved : B.size(f.size)) + (f.folder ? ' · in ' + f.folder : '') : f.state === 'held' ? 'held on the laptop - needs its owner’s OK'
           : f.state === 'failed' ? (f.err || 'did not arrive') : f.state === 'skipped' ? 'skipped'
           : f.state === 'verifying' ? 'checking the disk copy… ' + B.pct(f.checked || 0, f.size).toFixed(0) + '%' : cur > 0 ? B.progress(cur, f.size) : B.size(f.size);
-        const fb = r.el.lastChild; fb.hidden = !['sending', 'pending', 'verifying'].includes(f.state) || f.size < 1;
+        const fb = r.el.children[2]; fb.hidden = !['sending', 'pending', 'verifying'].includes(f.state) || f.size < 1;
         fb.firstChild.style.width = B.pct(f.state === 'verifying' ? (f.checked || 0) : cur, f.size) + '%';
+        // 7.6.3: a Quick Note shows its own text inline on the laptop, instead of making the owner open the file
+        const noteBox = r.el.children[3];
+        if (!phone && f.note && f.state === 'done') {
+          noteBox.hidden = false;
+          const fetchKey = b.id + ':' + f.i;
+          if (r.noteFetched !== fetchKey) {
+            r.noteFetched = fetchKey;
+            noteBox.textContent = 'Loading the note…';
+            B.noteText(b.id, f.i).then(d => { if (r.noteFetched === fetchKey) noteBox.textContent = (d && typeof d.text === 'string') ? d.text : ''; })
+              .catch(() => { if (r.noteFetched === fetchKey) noteBox.textContent = 'Could not load the note.'; });
+          }
+        } else noteBox.hidden = true;
       }
       for (const [i, r] of rows) if (!seen.has(i)) { r.el.remove(); rows.delete(i); }
       files.hidden = !shown.length || ['asking', 'refused'].includes(b.state);
@@ -232,6 +262,7 @@ export function render() {
       hero.dataset.built = '1';
       if (phone) hero.append(h('h2', 'Send files to the laptop'), h('p.muted', 'Any file - photos, videos, zips, a 10 GB movie. The laptop asks its owner once, then everything goes straight into its Inbox, checked byte by byte.'),
         h('div.row', { style: { gap: '10px', flexWrap: 'wrap' } }, h('button.btn.primary.bm-send', { type: 'button', onclick: () => input.click() }, icon('export'), 'Choose files to send'),
+          h('button.btn.ghost.bm-note', { type: 'button', onclick: sendNote }, icon('note'), 'Send a quick note'),
           h('button.btn.ghost', { type: 'button', onclick: runSpeed }, icon('wifi'), 'Check link speed')), input, again);
       else hero.append(h('h2', 'Send files to a phone'),
         h('div.bm-drop', { tabindex: '0', role: 'button', 'aria-label': 'Drop files here to send them to your phone, or press Enter to choose files', onclick: pick,
