@@ -174,6 +174,46 @@ namespace VeloraNative
         public int Builtin, Learned;
     }
 
+    public sealed class BeamFile
+    {
+        public int I;
+        public string Name, State, Saved, Folder, Err;
+        public long Size, Have;
+        public bool Dup;
+    }
+
+    /// <summary>One Beam transfer, in either direction - app/js/views/beam.js's "b".</summary>
+    public sealed class BeamBatch
+    {
+        public string Id, State, Dir, Device, Msg;         // Dir: "up" (to this PC) | "down" (from this PC)
+        public int FilesTotal, FilesDone, Pos, Cur;
+        public long Bytes, Total, Finished, Created;
+        public double Speed, Eta;
+        public List<BeamFile> Files = new List<BeamFile>();
+    }
+
+    public sealed class BeamWifi
+    {
+        public string Adapter, Band;
+        public int Rate, Signal;
+    }
+
+    public sealed class BeamHeldFile
+    {
+        public string Name;
+        public long Size;
+    }
+
+    public sealed class BeamStatus
+    {
+        public bool Ok, Enabled, Gentle;
+        public string Inbox;
+        public BeamWifi Wifi;
+        public List<BeamWifi> Wifis = new List<BeamWifi>();
+        public List<BeamBatch> Batches = new List<BeamBatch>();
+        public List<BeamHeldFile> Held = new List<BeamHeldFile>();
+    }
+
     public sealed class VeloraClient : IDisposable
     {
         private readonly HttpClient http;
@@ -642,6 +682,81 @@ namespace VeloraNative
         public Task BlockWordAsync(string word) { return PostOrThrowAsync("api/v1/phone/rejector/block-word", "word=" + Uri.EscapeDataString(word)); }
         public Task<PromptAnswer> AskUnblockAsync(string entryId) { return AskAsync("rejector-unblock", "entry=" + Uri.EscapeDataString(entryId)); }
         public Task SetRejectorOnlyAsync(bool on) { return PostOrThrowAsync("api/v1/phone/rejector/only", "on=" + (on ? "1" : "0")); }
+
+        /// <summary>Beam's status: on/off, the Inbox, Wi-Fi band, every active transfer, and any held program file
+        /// (app/js/core/beam.js's status()). The laptop side never chunks or hashes a file itself - sending FROM
+        /// this PC still goes through Velora's own native file picker (kind=beam-pick); this app only watches and
+        /// controls what Velora is already doing, the same as the web page does.</summary>
+        public async Task<BeamStatus> GetBeamStatusAsync()
+        {
+            return ParseBeamStatus(await GetJsonAsync("api/v1/beam/status"));
+        }
+
+        internal static BeamStatus ParseBeamStatus(Dictionary<string, object> d)
+        {
+            BeamStatus s = new BeamStatus { Ok = d != null && d.Count > 0 };
+            if (!s.Ok) return s;
+            s.Enabled = Json.Bool(d, "enabled", false);
+            s.Inbox = Json.Str(d, "inbox", null);
+            s.Gentle = Json.Bool(d, "gentle", false);
+            if (d.ContainsKey("wifi")) s.Wifi = ParseWifi(Json.Obj(d["wifi"]));
+            foreach (object wo in Json.Arr(d, "wifis")) { BeamWifi w = ParseWifi(Json.Obj(wo)); if (w != null) s.Wifis.Add(w); }
+            foreach (object bo in Json.Arr(d, "batches"))
+            {
+                Dictionary<string, object> b = Json.Obj(bo);
+                if (b == null) continue;
+                BeamBatch batch = new BeamBatch
+                {
+                    Id = Json.Str(b, "id", ""), State = Json.Str(b, "state", ""), Dir = Json.Str(b, "dir", ""),
+                    Device = Json.Str(b, "device", null), Msg = Json.Str(b, "msg", null),
+                    FilesTotal = (int)Json.Num(b, "filesTotal", 0), FilesDone = (int)Json.Num(b, "filesDone", 0),
+                    Pos = (int)Json.Num(b, "pos", 0), Cur = (int)Json.Num(b, "cur", -1),
+                    Bytes = (long)Json.Num(b, "bytes", 0), Total = (long)Json.Num(b, "total", 0),
+                    Finished = (long)Json.Num(b, "finished", 0), Created = (long)Json.Num(b, "created", 0),
+                    Speed = Json.Num(b, "speed", 0), Eta = Json.Num(b, "eta", -1)
+                };
+                foreach (object fo in Json.Arr(b, "files"))
+                {
+                    Dictionary<string, object> f = Json.Obj(fo);
+                    if (f == null) continue;
+                    batch.Files.Add(new BeamFile
+                    {
+                        I = (int)Json.Num(f, "i", 0), Name = Json.Str(f, "name", ""), State = Json.Str(f, "state", ""),
+                        Saved = Json.Str(f, "saved", null), Folder = Json.Str(f, "folder", null), Err = Json.Str(f, "err", null),
+                        Size = (long)Json.Num(f, "size", 0), Have = (long)Json.Num(f, "have", 0), Dup = Json.Bool(f, "dup", false)
+                    });
+                }
+                s.Batches.Add(batch);
+            }
+            foreach (object ho in Json.Arr(d, "held"))
+            {
+                Dictionary<string, object> h = Json.Obj(ho);
+                if (h == null) continue;
+                s.Held.Add(new BeamHeldFile { Name = Json.Str(h, "name", ""), Size = (long)Json.Num(h, "size", 0) });
+            }
+            return s;
+        }
+
+        private static BeamWifi ParseWifi(Dictionary<string, object> w)
+        {
+            if (w == null) return null;
+            return new BeamWifi { Adapter = Json.Str(w, "adapter", null), Band = Json.Str(w, "band", null), Rate = (int)Json.Num(w, "rate", 0), Signal = (int)Json.Num(w, "signal", 0) };
+        }
+
+        /// <summary>Choosing the Beam Inbox folder, choosing files to send to a phone, and opening the Inbox all
+        /// happen in Velora's own native windows - this app never reads a file path or file bytes for Beam itself.</summary>
+        public Task<PromptAnswer> AskBeamInboxAsync() { return AskAsync("beam-inbox", ""); }
+        public Task<PromptAnswer> AskBeamPickAsync() { return AskAsync("beam-pick", ""); }
+        public Task<PromptAnswer> AskBeamOpenAsync() { return AskAsync("beam-open", ""); }
+
+        public Task SetBeamEnabledAsync(bool on) { return PostOrThrowAsync("api/v1/beam/settings", "on=" + (on ? "1" : "0")); }
+        public Task PauseBeamAsync(string id) { return PostOrThrowAsync("api/v1/beam/pause", "b=" + Uri.EscapeDataString(id)); }
+        public Task ResumeBeamAsync(string id) { return PostOrThrowAsync("api/v1/beam/resume", "b=" + Uri.EscapeDataString(id)); }
+        public Task CancelBeamAsync(string id) { return PostOrThrowAsync("api/v1/beam/cancel", "b=" + Uri.EscapeDataString(id)); }
+        public Task RunNextBeamAsync(string id) { return PostOrThrowAsync("api/v1/beam/run-next", "b=" + Uri.EscapeDataString(id)); }
+        public Task ForgetBeamAsync(string id) { return PostOrThrowAsync("api/v1/beam/forget", "b=" + Uri.EscapeDataString(id)); }
+        public Task ReleaseHeldAsync(string name) { return PostOrThrowAsync("api/v1/beam/release", "name=" + Uri.EscapeDataString(name)); }
+        public Task DiscardHeldAsync(string name) { return PostOrThrowAsync("api/v1/beam/discard", "name=" + Uri.EscapeDataString(name)); }
 
         /// <summary>The agents (core/AgentBoard.cs), each with its own on/off switch, and anything one currently
         /// wants to say (app/js/core/agents.js's read()).</summary>

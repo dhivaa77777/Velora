@@ -103,8 +103,17 @@ Four more pages, each a new client of an existing route, nothing changed on the 
   `doctorCard()`, and `settings/network.js`. Not yet built: Appearance, Gallery, Music, About, "Ways to
   connect", and the speed/graphics test cards (those last two touch the same GPU question below, so they wait
   with it).
+- **Beam** - send and receive files between this laptop and a paired phone over the hotspot: switch Beam on
+  (choosing the Inbox folder in Velora's own window), send files to a phone or open the Inbox (also Velora's
+  own windows), and watch, pause, resume, cancel, or clear each transfer, plus release or delete a program file
+  Beam held aside. The laptop here never reads a file's bytes for Beam itself - even "send files to a phone" is
+  Velora's own native file-choosing window (`kind=beam-pick`), exactly as `core/Beam*.cs` already built it for
+  "an installed app"; the actual chunking and SHA-256 hashing (`core/beam.js`'s `drive()`) is the phone
+  browser's own job, since a phone has no other way to read its files. Same status and action calls as
+  `app/js/views/beam.js`'s laptop code paths. Not yet built: the transfer History list and the link-speed
+  check - lower priority than seeing and controlling what is moving right now.
 
-This round was built and tested (compiles, 25/25 of the app's own tests pass) while the owner was away from
+This round was built and tested (compiles, 29/29 of the app's own tests pass) while the owner was away from
 the laptop; the live click-through parts - the real "Allow this window?" and password prompts these pages can
 trigger - are intentionally left for the owner to try directly, rather than clicking through their own
 security dialogs unattended.
@@ -119,6 +128,6 @@ answered here.
 
 ## What is next (not started)
 
-A phone-pairing QR code (see above); the rest of Settings (Appearance, Gallery, Music, About, "Ways to
-connect"); Beam; Atelier - each as its own small step, each shown working before the next one starts, the same
-one-item-at-a-time way the rest of Velora has always been built.
+A phone-pairing QR code, Beam's History list and link-speed check, the rest of Settings (Appearance, Gallery,
+Music, About, "Ways to connect"), and Atelier - each as its own small step, each shown working before the next
+one starts, the same one-item-at-a-time way the rest of Velora has always been built.
