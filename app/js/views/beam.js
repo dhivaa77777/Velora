@@ -48,7 +48,13 @@ export function render() {
   let firstLook = true;
 
   /* ----- phone: choosing files to send ----- */
-  const input = h('input', { type: 'file', multiple: '', hidden: true, 'aria-label': 'Choose files to send to the laptop', onchange: () => { const f = [...input.files]; input.value = ''; if (f.length) sendFlow(f); } });
+  // 7.6.3: inside the Android app, VeloraApp.lastPickId() names the system picker choice just made - read it here, synchronously,
+  // before anything else can happen, so "Remove from this phone" later can find the very same files again (see removeFromPhone).
+  const input = h('input', { type: 'file', multiple: '', hidden: true, 'aria-label': 'Choose files to send to the laptop', onchange: () => {
+    const f = [...input.files]; input.value = '';
+    const pickId = window.VeloraApp && window.VeloraApp.lastPickId ? window.VeloraApp.lastPickId() : 0;
+    if (f.length) sendFlow(f, pickId);
+  } });
   const again = h('input', { type: 'file', multiple: '', hidden: true, 'aria-label': 'Choose the same files again', onchange: () => { const f = [...again.files]; again.value = ''; if (f.length && again.pendingBatch) continueWith(again.pendingBatch, f); } });
 
   /** 7.6.3: a short text note, sent like a tiny file. Resolves the typed text, or null if cancelled. */
@@ -69,10 +75,10 @@ export function render() {
     if (text) sendFlow([B.noteFile(text)]);
   }
 
-  async function sendFlow(files) {
+  async function sendFlow(files, pickId = 0) {
     const total = files.reduce((a, f) => a + f.size, 0);
     toast('Asking the laptop… (' + files.length + (files.length === 1 ? ' file, ' : ' files, ') + B.size(total) + ')');
-    const p = await B.prepare(files);
+    const p = await B.prepare(files, pickId);
     if (!p.ok) { toast(p.error, true); return; }
     poll();
     const b = await B.answer(p.batch.id);
@@ -92,6 +98,26 @@ export function render() {
     const r = await B.start(b.id, skip);
     if (!r.ok) toast(r.error, true);
     poll();
+  }
+  /** 7.6.3: waits for Android's own 'velora-trashed' answer to a trash(pickId, …) call (or gives up after 30s: never hangs the button). */
+  function trashAnswer(pickId) {
+    return new Promise(resolve => {
+      const onE = e => { if (e.detail && e.detail.pickId === pickId) done(!!e.detail.ok); };
+      const done = ok => { clearTimeout(timer); removeEventListener('velora-trashed', onE); resolve(ok); };
+      const timer = setTimeout(() => done(false), 30000);
+      addEventListener('velora-trashed', onE);
+    });
+  }
+  /** "Remove from this phone" (Safe delete-from-phone after verified transfer, 7.6.3): only the files Velora itself verified as
+   *  safely arrived (state 'done', never a note) are offered, and only when Android's own confirmation can ask for it
+   *  (window.VeloraApp.canTrash()) - there is no silent way to do this instead; an older Android simply never offers it. */
+  async function removeFromPhone(b) {
+    const pickId = B.pickIdOf(b.id);
+    const idx = b.files.filter(f => f.state === 'done' && !f.note).map(f => f.i);
+    if (!pickId || !idx.length) return;
+    window.VeloraApp.trash(pickId, idx.join(','));
+    const ok = await trashAnswer(pickId);
+    toast(ok ? 'Removed from this phone.' : 'Not removed from this phone.', !ok);
   }
   async function continueWith(b, files) {
     const r = B.adopt(b, files);
@@ -255,6 +281,10 @@ export function render() {
           if (a.state === 'error') toast(a.message, true);
         } }, icon('folder'), landed.folder ? 'Open “' + landed.folder + '”' : 'Open the Inbox'));
       }
+      // 7.6.3 (Safe "delete from phone after verified transfer"): only inside the Android app, only once Velora itself has
+      // verified the files arrived whole, and only with Android's own confirmation - see removeFromPhone above.
+      if (phone && b.dir === 'up' && b.state === 'done' && B.pickIdOf(b.id) && window.VeloraApp && window.VeloraApp.canTrash && window.VeloraApp.canTrash())
+        out.push(h('button.btn.ghost.sm', { type: 'button', 'data-act': 'trash', onclick: () => removeFromPhone(b) }, icon('trash'), 'Remove from this phone'));
       out.push(h('button.btn.ghost.sm', { type: 'button', 'data-act': 'clear', onclick: async () => { if (phone) hide(b.id); else await B.send('forget', { b: b.id }); B.letGo(b.id); poll(true); } }, icon('close'), phone ? 'Hide' : 'Clear'));
     }
     return out;

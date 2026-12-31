@@ -116,14 +116,18 @@ export function noteFile(text) {
   return f;
 }
 
-/** Asks the laptop (it shows ONE question for all the files). Resolves { ok, batch } or { ok:false, error }. */
-export async function prepare(files) {
+/** Asks the laptop (it shows ONE question for all the files). Resolves { ok, batch } or { ok:false, error }.
+ *  pickId (7.6.3): the Android app's id for the system file-picker choice these files came from (0 = not the app, or
+ *  a note/retry with no picker choice behind it) - kept only so "Remove from this phone" can find the same files again. */
+export async function prepare(files, pickId = 0) {
   if (!files || !files.length) return { ok: false, error: 'No files were chosen.' };
   const r = await send('prepare', null, await listing(files));
   if (!r.ok) return { ok: false, error: r.data.error || (r.code === 0 ? 'The laptop could not be reached.' : 'The laptop refused (' + r.code + ').'), off: !!r.data.off };
-  drives.set(r.data.id, { files: [...files], stop: false, note: '', problem: '' });
+  drives.set(r.data.id, { files: [...files], stop: false, note: '', problem: '', pickId: pickId || 0 });
   return { ok: true, batch: r.data };
 }
+/** 7.6.3: the Android picker id behind a batch's files, or 0 if there is none (a browser, a note, or an adopted retry). */
+export const pickIdOf = id => (drives.get(id) || {}).pickId || 0;
 
 /** Waits for the owner's answer on the laptop. Resolves the batch when it is no longer "asking". */
 export async function answer(id, onTick) {

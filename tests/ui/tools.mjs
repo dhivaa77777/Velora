@@ -447,6 +447,7 @@ ok(T.TOOLS.length === 6 && T.toolPages.get('dates') === 'datedet', 'six tools; t
   ok(lines[0] === '40\t0\tQuick%20note.txt\tnote', 'a note keeps its own exact format (no thumbnail step runs for it)');
   ok(lines[1] === '500\t123000\ta%20b.pdf', 'a non-image file has no extra fields - the listing is unchanged for it');
   ok(lines[2] === '9\t0\tx', 'a file with no .type at all is treated as "not a photo", not a crash');
+  ok(B.pickIdOf('no-such-batch') === 0, 'an unknown batch has no picker id (0), never a crash');
 }
 
 // ================= 7.6.3: Contact sheet layout (gallery/contactsheet.js) =================

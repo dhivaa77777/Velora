@@ -79,6 +79,13 @@ public final class MainActivity extends Activity {
     private Proxy proxy;
     private ValueCallback<Uri[]> chooser;
     private PermissionRequest cameraAsk;
+    // 7.6.3 (Safe "delete from phone after verified transfer"): the content URIs Android handed back for a chosen set of
+    // Beam files, kept ONLY so a later, explicit "remove from this phone" can find them again - never written anywhere,
+    // never read back into a byte, dropped once the picker's page is left. At most the last few picks are kept.
+    private int pickSeq = 0, pendingTrashPick = -1;
+    private final Map<Integer, Uri[]> picks = new java.util.LinkedHashMap<Integer, Uri[]>() {
+        protected boolean removeEldestEntry(Map.Entry<Integer, Uri[]> e) { return size() > 12; }
+    };
     private View fullView;
     private WebChromeClient.CustomViewCallback fullBack;
     private ConnectivityManager.NetworkCallback network;
@@ -216,6 +223,36 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void keepOn(boolean on) {
             ui.post(() -> { if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); });
+        }
+
+        /** 7.6.3: the id of the set of files most recently chosen with the system picker (Beam's "Choose files to send").
+         *  The page reads this right after its own file input's change event, before anything else can choose again. */
+        @JavascriptInterface
+        public int lastPickId() { return pickSeq; }
+
+        /** 7.6.3: whether this phone's Android can ask to remove a file with its own confirmation (API 30+). Below that,
+         *  the page never offers "Remove from this phone" at all - there is no silent way to do it instead. */
+        @JavascriptInterface
+        public boolean canTrash() { return android.os.Build.VERSION.SDK_INT >= 30; }
+
+        /** Asks Android to remove the files of that pick at those positions (comma-separated), ONE system question for all of
+         *  them. The answer arrives as 'velora-trashed' ({ pickId, ok }); never removes anything without that question. */
+        @JavascriptInterface
+        public void trash(int pickId, String indices) {
+            ui.post(() -> {
+                if (android.os.Build.VERSION.SDK_INT < 30) { trashDone(false); return; }
+                Uri[] arr = picks.get(pickId);
+                List<Uri> list = new ArrayList<>();
+                if (arr != null) for (String s : indices.split(",")) {
+                    try { int i = Integer.parseInt(s.trim()); if (i >= 0 && i < arr.length && arr[i] != null) list.add(arr[i]); } catch (Exception e) { /* skip it */ }
+                }
+                if (list.isEmpty()) { trashDone(false); return; }
+                try {
+                    pendingTrashPick = pickId;
+                    PendingIntent pi = MediaStore.createTrashRequest(getContentResolver(), list, true);
+                    startIntentSenderForResult(pi.getIntentSender(), 3, null, 0, 0, 0);
+                } catch (Exception e) { pendingTrashPick = -1; trashDone(false); }
+            });
         }
     }
 
@@ -455,6 +492,7 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int code, int result, Intent data) {
+        if (code == 3) { trashDone(result == RESULT_OK); return; }                    // the "remove from this phone" confirmation
         if (code != 2 || chooser == null) return;
         Uri[] picked = null;
         if (result == RESULT_OK && data != null) {
@@ -463,8 +501,16 @@ public final class MainActivity extends Activity {
                 for (int i = 0; i < picked.length; i++) picked[i] = data.getClipData().getItemAt(i).getUri();
             } else if (data.getData() != null) picked = new Uri[] { data.getData() };
         }
+        picks.put(++pickSeq, picked != null ? picked : new Uri[0]);                   // 7.6.3: kept for a later "remove from this phone", nothing else
         chooser.onReceiveValue(picked);
         chooser = null;
+    }
+
+    /** 7.6.3: Android's own confirmation (MediaStore.createTrashRequest) answered - told to whichever page asked. */
+    private void trashDone(boolean ok) {
+        int id = pendingTrashPick; pendingTrashPick = -1;
+        if (web == null || id < 0) return;
+        web.evaluateJavascript("window.dispatchEvent(new CustomEvent('velora-trashed', { detail: { pickId: " + id + ", ok: " + ok + " } }))", null);
     }
 
     @Override
