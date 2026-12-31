@@ -243,7 +243,20 @@ export function render() {
     else if (b.state === 'offered' && phone) out.push(h('button.btn.primary.sm', { type: 'button', 'data-act': 'accept', onclick: async () => { const r = await B.receive(b); if (!r.ok) toast(r.error, true); poll(); } }, icon('download'), 'Accept - save to Downloads'),
       h('button.btn.ghost.sm', { type: 'button', onclick: () => { hide(b.id); poll(true); } }, 'Not now'));
     else if (b.state === 'offered') out.push(cancel('Withdraw the offer'));
-    else if (finished) out.push(h('button.btn.ghost.sm', { type: 'button', 'data-act': 'clear', onclick: async () => { if (phone) hide(b.id); else await B.send('forget', { b: b.id }); B.letGo(b.id); poll(true); } }, icon('close'), phone ? 'Hide' : 'Clear'));
+    else if (finished) {
+      // 7.6.3: a laptop that just received real files can jump straight to where they landed, instead of using the always-visible "Open the Inbox" button
+      // (which always opens the Inbox's own root). Gallery/Atelier only ever show photos from a locked folder, and Beam's Inbox can never be one
+      // (core/Agent.Velora.cs sets Beam.ProtectedPaths = Music.ProtectedPaths), so there is no real photo to jump to there - opening the exact folder
+      // the files were sorted into is the honest version of this upgrade.
+      if (!phone && b.dir === 'up' && b.state === 'done') {
+        const landed = b.files.find(f => f.state === 'done' && !f.note);
+        if (landed) out.push(h('button.btn.ghost.sm', { type: 'button', 'data-act': 'open-folder', onclick: async () => {
+          const a = await nativeAsk('beam-open', null, 'Opening the folder', { sub: landed.folder || '' });
+          if (a.state === 'error') toast(a.message, true);
+        } }, icon('folder'), landed.folder ? 'Open “' + landed.folder + '”' : 'Open the Inbox'));
+      }
+      out.push(h('button.btn.ghost.sm', { type: 'button', 'data-act': 'clear', onclick: async () => { if (phone) hide(b.id); else await B.send('forget', { b: b.id }); B.letGo(b.id); poll(true); } }, icon('close'), phone ? 'Hide' : 'Clear'));
+    }
     return out;
   }
 

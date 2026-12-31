@@ -82,7 +82,22 @@ namespace SecureFolder
                         {
                             string inb = beam.Inbox;
                             if (inb.Length == 0 || !Directory.Exists(inb)) p.Finish("error", "The Inbox folder is not there.");
-                            else { Process.Start("explorer.exe", "\"" + inb + "\""); p.Finish("allowed", ""); }
+                            else
+                            {
+                                // 7.6.3: "open the folder it arrived in" - p.Info is a page's own say-so, so it is trusted only once it is shown to be a
+                                // real, direct subfolder of the Inbox itself (never ".." or an absolute path smuggled past Path.Combine).
+                                string target = inb;
+                                string sub = p.Info;
+                                if (!string.IsNullOrEmpty(sub))
+                                {
+                                    string full = null;
+                                    try { full = Path.GetFullPath(Path.Combine(inb, sub)); } catch { }
+                                    string inbFull = Path.GetFullPath(inb).TrimEnd('\\');
+                                    string parent = full != null ? Path.GetDirectoryName(full) : null;
+                                    if (parent != null && string.Equals(parent, inbFull, StringComparison.OrdinalIgnoreCase) && Directory.Exists(full)) target = full;
+                                }
+                                Process.Start("explorer.exe", "\"" + target + "\""); p.Finish("allowed", "");
+                            }
                         }
                         else p.Finish("error", "Unknown question.");
                     }

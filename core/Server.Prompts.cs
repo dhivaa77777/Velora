@@ -45,6 +45,7 @@ namespace SecureFolder
             if (k == "home-mark") pr.Info = Http.Arg(r, "name");                                            // 6.8.10: which connected network (the answer is asked in a native window)
             if (k == "master") pr.Info = Http.Arg(r, "action");                                            // 7.0.0: "set" (also change) or "clear" - the passwords are typed in a native window
             if (k == "rejector-unblock") pr.Info = Http.Arg(r, "entry");                          // 6.8.6: which entry of the owner's list (the answer is asked in a native window)
+            if (k == "beam-open") pr.Info = Http.Arg(r, "sub");                                  // 7.6.3: which Inbox subfolder to open (re-checked before use - see Agent.Beam.cs)
             Start(pr, r, s, keep, false);
         }
 
