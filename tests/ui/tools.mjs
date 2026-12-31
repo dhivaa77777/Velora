@@ -409,6 +409,18 @@ ok(T.TOOLS.length === 5 && T.toolPages.get('dates') === 'datedet', 'five tools; 
   ok(M.nameKey('  Cé  Park!') === 'ce park' && M.nameKey('아이브 IVE') === M.nameKey('  아이브   ive ') && M.nameKey('아이브') !== M.nameKey('IVE'), 'names compare without case, accents or marks (Hangul stays)');
 }
 
+// ================= 7.6.3: Atelier <-> source photo (atelier/queue.js's savedFrom) =================
+{
+  const href = p => pathToFileURL(process.cwd() + '/app/js/' + p).href;
+  const Q = await import(href('atelier/queue.js'));
+  ok(Q.savedFrom('abc123') === null, 'nothing painted yet: no link');
+  Q.ready.push({ who: 'Ann', key: 'abc123', style: 'oil', blob: null, still: '', saved: '', sent: '', pick: false, from: '' });
+  ok(Q.savedFrom('abc123') === null, 'made but not yet saved: still no link (nothing to open)');
+  Q.ready[0].saved = 'Ann - oil.mp4';
+  ok(Q.savedFrom('abc123') === Q.ready[0], 'saved: the photo now finds its painting');
+  ok(Q.savedFrom('other-key') === null, 'a different photo finds nothing');
+}
+
 // the owner's own add-ons have their own tests (tests/local, never published): run when they are here
 { const extra = await import('../local/map-tools.mjs').catch(e => { if (e.code !== 'ERR_MODULE_NOT_FOUND') throw e; return null; }); if (extra) await extra.mapToolTests(ok); }
 

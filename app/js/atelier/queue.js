@@ -16,6 +16,8 @@ export const drop = key => { const i = waiting.findIndex(x => x.key === key); if
 export const empty = () => { waiting.length = 0; };
 export const ready = [];                                       // made, not saved unless asked: { who, style, blob, still, saved, sent }
 export const unsaved = () => ready.filter(v => !v.saved && !v.sent).length;
+/** The saved painting made from this photo this session, or null. In memory only - gone once the folder locks, same as the rest of this list. */
+export const savedFrom = key => ready.find(v => v.key === key && v.saved) || null;
 
 subscribe(() => {
   const host = state.status && state.status.host;              // a made video goes when the folder its photo is in is no longer open

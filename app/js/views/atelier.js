@@ -186,11 +186,13 @@ function madeList() {
   const row = v => {
     if (!urls.has(v)) urls.set(v, URL.createObjectURL(v.blob));
     const name = display(v.who) + ' · ' + styleOf(v.style).name;
+    const source = v.key && S.byKey.get(v.key);                 // the photo this was painted from, if it is still in this open folder
     return h('div.at-one',
       h('input', { type: 'checkbox', 'data-at': 'pick', checked: !!(v.pick || v.saved), disabled: !!(v.saved || busy), 'aria-label': 'Save ' + name, onchange: e => { v.pick = e.target.checked; tally(); } }),
       h('video', { src: urls.get(v), poster: v.still || null, controls: true, preload: 'metadata', playsInline: true }),   // the finished painting, not the blank first frame
       h('div.at-onewhat', h('b', name), v.saved ? h('small.muted', 'Saved as “' + v.saved + '” ' + v.said)
-        : v.sent ? h('small.muted', 'Sent to this phone’s Downloads as “' + v.sent + '”. Check it is there; you can send it again.') : null));
+        : v.sent ? h('small.muted', 'Sent to this phone’s Downloads as “' + v.sent + '”. Check it is there; you can send it again.') : null,
+        source ? h('a.small', { href: '#/gallery/muse/' + ref(v.who) + '/@' + v.key }, 'Open the photo it was painted from →') : null));
   };
   let all = null, saveB = null;
   const tally = () => {                                            // the two controls follow the ticks

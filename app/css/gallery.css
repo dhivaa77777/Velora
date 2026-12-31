@@ -126,6 +126,9 @@ a.vbtn { text-decoration: none; }
 .heart.on { color: var(--love); }
 .v-info { position: absolute; top: 60px; right: 16px; display: none; gap: 4px; padding: var(--s4); border-radius: var(--r-md); background: rgba(0,0,0,.6); backdrop-filter: blur(12px); font-size: var(--t-sm); max-width: 280px; }
 .show-info .v-info { display: grid; }
+.v-painted { display: flex; align-items: center; gap: 6px; color: #fff; text-decoration: none; margin-top: 2px; }
+.v-painted .ico { width: 16px; height: 16px; }
+.v-painted:hover { text-decoration: underline; }
 .save-menu { position: absolute; right: 16px; bottom: 120px; display: grid; gap: var(--s2); padding: var(--s4); border-radius: var(--r-md); background: var(--surface-1); color: var(--text); border: 1px solid var(--line-strong); box-shadow: var(--shadow-2); }
 
 /* feed */

@@ -14,6 +14,7 @@ import { dateTime } from '../core/format.js';
 import { toggleFull } from '../core/keys.js';   // in Velora's window: the window goes full screen
 import { keepAwake } from './awake.js';
 import { sendButton } from './cast.js';       // 6.2: "Show on laptop" (phone)          // 4.5.5: the screen stays on while the autoplay runs
+import { savedFrom } from '../atelier/queue.js';   // 7.6.3: a painting made from this photo this session, if any
 
 let open = null;          // the viewer on screen: { close, showKey }
 export const isOpen = () => !!open;
@@ -61,8 +62,10 @@ export function openViewer(list, k, fromEl, nav) {
       if (dir && pic.animate && !reduced()) pic.animate([{ transform: `translateX(${dir * 70}px) scale(.96)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
     };
     counter.replaceChildren(h('b', display(p.muse)), ' · ' + (k + 1) + ' / ' + list.length);
+    const painted = savedFrom(p.key);
     infoBox.replaceChildren(h('b', display(p.muse)), h('span', 'Photo ' + (k + 1) + ' of ' + list.length), h('span', p.w + ' × ' + p.h + ' px · ' + (p.h >= p.w ? 'portrait' : 'landscape')),
-      p.t ? h('span', 'Taken ' + dateTime(p.t)) : null, h('span.muted', 'Shown in its original quality'));
+      p.t ? h('span', 'Taken ' + dateTime(p.t)) : null, h('span.muted', 'Shown in its original quality'),
+      painted ? h('a.v-painted', { href: '#/atelier' }, icon('atelier'), 'Painted this session - open it in Atelier') : null);
     fav.sync(); drawStrip(); ex.sync(); viewed(p);
     if (nav && !fromNav) nav.replace(p.key);
   }
