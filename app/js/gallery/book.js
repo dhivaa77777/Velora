@@ -19,10 +19,13 @@ import { h, icon } from '../core/dom.js';
 import { onLeave } from '../core/router.js';
 import { S, allPhotos, photosOf, display, ref, isSheet, tierFor } from './lib.js';
 import { attach } from '../core/images.js';
+import { toast } from '../core/ui.js';
 import { reduced, burst, tint, count } from './fx.js';
 import * as Gpu from '../core/gpu.js';                                // 5.1: the GPU support engine
 import { budget, watchFrames } from '../core/resources.js';
 import { palette } from '../core/theme.js';
+import * as P from '../sound/player.js';
+import { songFor, setSongFor } from './booksong.js';
 
 const COMMON = 60;                                   // memories in one "everyone" book
 const NEAR = 3;                                      // leaves built on each side of the open spread
@@ -79,6 +82,41 @@ export function page(root, arg, ctx) {
   const playBtn = h('button.btn.sm.bk-play', { type: 'button', onclick: () => play(!playing) }, icon('playFill'), 'Play');
   const anotherBtn = h('button.btn.sm', { type: 'button', onclick: e => { burst(e); build(true); } }, icon('dice'), m ? 'Shuffle' : 'Another book');
   const back = m ? h('a.btn.sm.ghost', { href: '#/gallery/muse/' + ref(m.name) }, icon('back'), display(m.name)) : null;
+  // 7.6.3 (Saved Story Soundtracks): only a named person's own book has a stable identity to remember a song for - "everyone"'s
+  // book is a fresh shuffle every time it opens, so it is never offered one. Uses Velora's one shared music player (sound/player.js);
+  // choosing a song here also saves it (through gallery/booksong.js) so the same one is offered again next time this book opens.
+  let soundSel = null, soundBtn = null, soundBox = null;
+  const currentId = () => { const l = (P.mine && P.mine.list) || []; const t = P.mine && P.mine.idx >= 0 ? l[P.mine.idx] : null; return t ? t.id : ''; };
+  function syncSound() {
+    if (!soundBtn) return;
+    const on = P.st.source === 'mine' && P.st.playing && soundSel.value && currentId() === soundSel.value;
+    soundBtn.classList.toggle('on', on);
+    soundBtn.replaceChildren(icon(on ? 'pauseFill' : 'playFill'));
+  }
+  async function onPickSong() {
+    const id = soundSel.value;
+    try { await setSongFor(m.name, id); } catch { toast('Could not save the choice.', true); }
+    if (id) { const idx = (P.mine.list || []).findIndex(t => t.id === id); if (idx >= 0) { soundBtn.hidden = false; await P.playMine(idx); } }
+    else { soundBtn.hidden = true; if (P.st.source === 'mine') P.pause(); }
+    syncSound();
+  }
+  function toggleSound() {
+    if (P.st.source === 'mine' && P.st.playing && currentId() === soundSel.value) { P.pause(); return; }
+    const idx = (P.mine.list || []).findIndex(t => t.id === soundSel.value);
+    if (idx >= 0) P.playMine(idx);
+  }
+  if (m) {
+    soundSel = h('select.select.sm.bk-sound-sel', { 'aria-label': 'Soundtrack for ' + display(m.name) + '\u2019s book', onchange: onPickSong }, h('option', { value: '' }, 'No soundtrack'));
+    soundBtn = h('button.btn.sm.ghost.bk-sound-btn', { type: 'button', title: 'Play the soundtrack', hidden: true, onclick: toggleSound }, icon('playFill'));
+    soundBox = h('span.bk-sound', icon('music'), soundSel, soundBtn);
+    P.loadMine().then(mine => {
+      if (gone || !mine.list.length) return;
+      soundSel.append(...mine.list.map(t => h('option', { value: t.id }, t.title || t.name || 'Song')));
+      const chosen = songFor(m.name);
+      if (chosen && mine.list.some(t => t.id === chosen)) { soundSel.value = chosen; soundBtn.hidden = false; }
+    });
+    onLeave(P.subscribe(syncSound));
+  }
   const scrub = h('input.bk-scrub', { type: 'range', min: '0', max: '1', step: '1', value: '0', 'aria-label': 'Go to page' });
   const where = h('span.muted.small.bk-where', { 'aria-live': 'polite' });
   const prevBtn = h('button.bk-arrow.prev', { type: 'button', 'aria-label': 'Previous page', onclick: () => step(-1) }, icon('back'));
@@ -98,7 +136,7 @@ export function page(root, arg, ctx) {
   const stage = h('div.bk-stage', glow, tilt, prevBtn, nextBtn);
   root.append(h('section.bk-page',
     h('div.bar-tools', h('div.bk-head', h('div.kicker', m ? 'Memory book' : 'Memory book · everyone'), h('h1', m ? 'Memories of ' + title : 'Memories')),
-      info, h('span.spacer'), back, playBtn, anotherBtn),
+      info, h('span.spacer'), back, soundBox, playBtn, anotherBtn),
     stage,
     h('div.bk-foot', where, scrub)));
 

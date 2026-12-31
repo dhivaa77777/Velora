@@ -171,6 +171,34 @@ namespace VeloraTests
             }
         }
 
+        /// <summary>7.6.3: a person's Memory Book can remember one "My songs" track as its soundtrack (Library.BookSong.cs).</summary>
+        public static void Test_BookSong_SavedReturnedRefused_AndCleared()
+        {
+            string[] keys; string f = Gallery(out keys);
+            using (VeloraServer s = ServerTests.NewServer(new ServerTests.FakeHost()))
+            {
+                string c = ServerTests.WindowSession(s);
+                MuseDoor d; Library(s, f, c, out d);
+                Func<string, int> post = q => ServerTests.Call(s, "POST", "/api/book-song?" + q, c, true).Code;
+                const string track = "0123456789abcdef";
+                Runner.Equal(200, post("muse=Aespa&track=" + track), "a saved soundtrack is accepted");
+                string lib = ServerTests.Call(s, "GET", "/api/library", c, false).Body;
+                Runner.True(lib.Contains("\"booksongs\":[[\"Aespa\",\"" + track + "\"]]"), "it comes back in the library: " + (lib.IndexOf("\"booksongs\"") < 0 ? "no booksongs field at all" : lib.Substring(lib.IndexOf("\"booksongs\""), Math.Min(120, lib.Length - lib.IndexOf("\"booksongs\"")))));
+                string file = Path.Combine(f, LibraryStore.DirName, "booksong.txt");
+                Runner.True(File.Exists(file) && File.ReadAllText(file).Contains("Aespa	" + track), "kept in the folder's own booksong file, one line each");
+                Runner.Equal(400, post("muse=Aespa&track=tooShort"), "a track id that is not 16 hex characters is refused");
+                Runner.Equal(400, post("muse=Aespa&track=UPPERCASEISBAD0"), "upper-case hex is refused (IdOf only ever makes lower-case)");
+                Runner.Equal(400, post("muse=&track=" + track), "no person named is refused");
+                Runner.Equal(200, post("muse=Travel&track=fedcba9876543210"), "a second person's own choice");
+                lib = ServerTests.Call(s, "GET", "/api/library", c, false).Body;
+                Runner.True(lib.Contains("\"Aespa\",\"" + track + "\"") && lib.Contains("\"Travel\",\"fedcba9876543210\""), "both are kept, independently");
+                Runner.Equal(200, post("muse=Aespa&track="), "clearing a person's choice (empty track) is accepted");
+                lib = ServerTests.Call(s, "GET", "/api/library", c, false).Body;
+                Runner.True(!lib.Contains("\"Aespa\",\"" + track + "\"") && lib.Contains("\"Travel\",\"fedcba9876543210\""), "only that one is gone");
+                try { d.Dispose(); } catch { }
+            }
+        }
+
         /// <summary>6.2 Cast to laptop: the laptop's window reads an empty cast, cannot cast to itself, and a made-up key or a wrong request leaves nothing behind. (A phone's cast is tried end to end in the UI tests.)</summary>
         public static void Test_Cast_LaptopReadsNothing_CannotCastToItself_BadKeysRefused()
         {

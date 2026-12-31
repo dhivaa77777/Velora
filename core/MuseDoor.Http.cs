@@ -122,6 +122,7 @@ namespace SecureFolder
                 if (r.Path == "/api/save") { Save(s, r, keep); return; }
                 if (r.Path == "/api/favs") { Fav(s, r, keep); return; }
                 if (r.Path == "/api/marks") { Marks(s, r, keep); return; }
+                if (r.Path == "/api/book-song") { BookSong(s, r, keep); return; }                // 7.6.3 (MuseDoor.SaveAdd.cs)
                 if (r.Path == "/api/add") { AddPhoto(s, r, keep); return; }
                 if (r.Path == "/api/atelier") { AtelierSave(s, r, keep); return; }                 // 7.2.0 (MuseDoor.Atelier.cs)
                 if (r.Path == "/api/atelier/faces") { AtelierFaces(s, r, keep); return; }         // 7.5.0 (the picture reader)

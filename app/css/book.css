@@ -127,6 +127,11 @@
 .bk-foot { display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s2); }
 .bk-where { min-width: 15ch; }
 .bk-scrub { flex: 1; accent-color: var(--acc); }
+/* 7.6.3: Saved Story Soundtracks */
+.bk-sound { display: flex; align-items: center; gap: 6px; }
+.bk-sound .ico { width: 18px; height: 18px; color: var(--text-2); flex: none; }
+.bk-sound-sel { max-width: 160px; }
+.bk-sound-btn.on { background: var(--veil); color: var(--on-acc); border-color: transparent; }
 .bk-play.on { background: var(--veil); color: var(--on-acc); border-color: transparent; }
 html[data-neon="on"] .bk-play.on { background: var(--ne-fill); }
 html[data-neon="on"] .k-cover, html[data-neon="on"] .k-back { box-shadow: inset 0 0 0 8px color-mix(in srgb, var(--ne-a) 55%, transparent), inset 0 0 26px -6px var(--ne-a) !important; }

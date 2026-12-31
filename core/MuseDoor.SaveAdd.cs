@@ -76,6 +76,17 @@ namespace SecureFolder
             JsonReply(s, r, 200, "{\"ok\":true}", keep);
         }
 
+        /// <summary>POST /api/book-song?muse=NAME&amp;track=ID (7.6.3): save (or clear, track="") which "My songs" track plays while
+        /// reading that person's own Memory Book. See Library.BookSong.cs.</summary>
+        private void BookSong(Stream s, HttpReq r, bool keep)
+        {
+            if (store == null) { JsonReply(s, r, 503, "{\"error\":\"Not available.\"}", keep); return; }
+            string why;
+            if (!store.SetBookSong(Arg(r, "muse"), Arg(r, "track"), out why)) { JsonReply(s, r, 400, "{\"error\":\"Not a valid choice (" + why + ").\"}", keep); return; }
+            lock (scanLock) Rebuild();            // /api/library's cached JSON (libraryJson) must pick up the change right away
+            JsonReply(s, r, 200, "{\"ok\":true}", keep);
+        }
+
         /// <summary>The Android app asks twice for one download: its screen first (which only hands the address over), then the app itself,
         /// which saves it. So a link the app's screen has asked for stays for one more go; anything else gets it once.</summary>
         private static bool FirstOfTwo(HttpReq r, ref bool shown)

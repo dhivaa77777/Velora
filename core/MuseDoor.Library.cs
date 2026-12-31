@@ -355,6 +355,7 @@ namespace SecureFolder
                 sb.Append(']');
             }
             sb.Append("],\"marks\":").Append(store != null ? store.MarksJson(shown) : "[]");     // 6.0: ratings, labels, tags... (see Library.Marks.cs)
+            sb.Append(",\"booksongs\":").Append(store != null ? store.BookSongsJson() : "[]");   // 7.6.3: saved Memory Book soundtracks (see Library.BookSong.cs)
             sb.Append('}');
             return sb.ToString();
         }
