@@ -5,7 +5,7 @@
 // kind=beam-open); this page only watches status and sends plain pause/resume/cancel/run-next/forget calls,
 // exactly like the web page does.
 //
-// NOT built yet: the link-speed check (lower priority than seeing and controlling a live transfer).
+// The link-speed check downloads/uploads a throwaway few MB and throws it away on both ends - nothing is saved.
 using System;
 using System.Collections.Generic;
 using System.Windows;
@@ -197,10 +197,15 @@ namespace VeloraNative
             StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 8) };
             Button pick = new Button { Content = "Choose files to send...", Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 8, 0) };
             pick.Click += delegate { Wrap(PickFilesAsync()); };
-            Button open = new Button { Content = "Open the Inbox", Padding = new Thickness(8, 4, 8, 4) };
+            Button open = new Button { Content = "Open the Inbox", Padding = new Thickness(8, 4, 8, 4), Margin = new Thickness(0, 0, 8, 0) };
             open.Click += delegate { Wrap(OpenInboxAsync()); };
+            TextBlock speedResult = new TextBlock { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0), FontSize = 11, Foreground = Brushes.Gray };
+            Button speed = new Button { Content = "Check link speed", Padding = new Thickness(8, 4, 8, 4) };
+            speed.Click += delegate { Wrap(RunSpeedCheckAsync(speedResult)); };
             row.Children.Add(pick);
             row.Children.Add(open);
+            row.Children.Add(speed);
+            row.Children.Add(speedResult);
             box.Children.Add(row);
             box.Children.Add(new TextBlock
             {
@@ -210,6 +215,17 @@ namespace VeloraNative
             string wifiText = WifiText(s);
             if (!string.IsNullOrEmpty(wifiText)) box.Children.Add(new TextBlock { Text = wifiText, Foreground = Brushes.Gray, FontSize = 11, Margin = new Thickness(0, 4, 0, 0), TextWrapping = TextWrapping.Wrap });
             return card;
+        }
+
+        private async System.Threading.Tasks.Task RunSpeedCheckAsync(TextBlock target)
+        {
+            target.Text = "Measuring...";
+            try
+            {
+                BeamSpeedResult r = await client.RunBeamSpeedCheckAsync(t => target.Text = t);
+                target.Text = "Laptop to phone: " + r.Down.ToString("0.0") + " MB/s  -  phone to laptop: " + r.Up.ToString("0.0") + " MB/s";
+            }
+            catch (Exception ex) { Program.LogError("BeamPage.Speed", ex); target.Text = ex.Message; }
         }
 
         private static string WifiText(BeamStatus s)

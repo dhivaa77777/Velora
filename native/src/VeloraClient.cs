@@ -227,6 +227,11 @@ namespace VeloraNative
         public List<BeamHistoryItem> Items = new List<BeamHistoryItem>();
     }
 
+    public sealed class BeamSpeedResult
+    {
+        public double Down, Up;
+    }
+
     public sealed class VeloraClient : IDisposable
     {
         private readonly HttpClient http;
@@ -797,6 +802,44 @@ namespace VeloraNative
         }
 
         public Task ClearBeamHistoryAsync() { return PostOrThrowAsync("api/v1/beam/clear-history", ""); }
+
+        /// <summary>The link-speed check (Devices/Beam): downloads a throwaway 8 MB from Velora, uploads a
+        /// throwaway 4 MB back, times both, and tells Velora the result. Nothing is saved anywhere on either side -
+        /// same as app/js/core/beam.js's speedCheck().</summary>
+        public async Task<BeamSpeedResult> RunBeamSpeedCheckAsync(Action<string> onStep)
+        {
+            if (onStep != null) onStep("Measuring the way from the laptop...");
+            System.Diagnostics.Stopwatch sw = System.Diagnostics.Stopwatch.StartNew();
+            HttpResponseMessage dr = await http.GetAsync("api/v1/beam/speed/down?n=8");
+            if (!dr.IsSuccessStatusCode)
+            {
+                string body = await dr.Content.ReadAsStringAsync();
+                Dictionary<string, object> d = Json.ParseObject(body);
+                throw new ApiException(Json.Str(d, "error", "The check could not start."));
+            }
+            byte[] downBytes = await dr.Content.ReadAsByteArrayAsync();
+            double downSeconds = sw.Elapsed.TotalSeconds;
+            double down = (downBytes.Length / 1048576.0) / Math.Max(0.001, downSeconds);
+
+            if (onStep != null) onStep("Measuring the way to the laptop...");
+            byte[] upBytes = new byte[4 * 1048576];
+            Random rnd = new Random();
+            byte[] head = new byte[65536];
+            rnd.NextBytes(head);
+            Array.Copy(head, upBytes, head.Length);
+            sw.Restart();
+            HttpContent content = new ByteArrayContent(upBytes);
+            content.Headers.Add("Content-Type", "application/octet-stream");
+            HttpResponseMessage ur = await http.PostAsync("api/v1/beam/speed/up", content);
+            double upSeconds = sw.Elapsed.TotalSeconds;
+            if (!ur.IsSuccessStatusCode) throw new ApiException("The upload check failed.");
+            double up = 4.0 / Math.Max(0.001, upSeconds);
+
+            BeamSpeedResult result = new BeamSpeedResult { Down = down, Up = up };
+            try { await PostOrThrowAsync("api/v1/beam/speed/result", "down=" + down.ToString("0.00") + "&up=" + up.ToString("0.00")); }
+            catch (ApiException) { /* the numbers are still useful to show even if Velora could not log them */ }
+            return result;
+        }
 
         /// <summary>The agents (core/AgentBoard.cs), each with its own on/off switch, and anything one currently
         /// wants to say (app/js/core/agents.js's read()).</summary>
