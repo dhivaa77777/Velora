@@ -12,7 +12,7 @@
 .at-previews[hidden] { display: none; }
 .at-preview { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border: 1px solid transparent; border-radius: var(--r-md); background: none; cursor: pointer; }
 .at-preview:hover { background: var(--surface-2); }
-.at-preview[aria-pressed="true"] { border-color: var(--accent); }
+.at-preview[aria-pressed="true"] { border-color: var(--acc); }
 .at-preview-cv { display: block; width: 84px; height: 84px; object-fit: contain; border-radius: 4px; background: #f8f5ef; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .at-preview span { font-size: var(--t-xs); color: var(--text-2); }
 .at-sheet { display: flex; min-height: 200px; justify-content: center; padding: var(--s4); border-radius: var(--r-lg); background: color-mix(in srgb, #000 26%, var(--surface-1)); }
@@ -22,6 +22,11 @@
 .at-progress b { min-width: 11em; font-size: var(--t-sm); }
 .at-track { flex: 1; height: 4px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
 .at-track i { display: block; height: 100%; width: 0; background: var(--lilac); }
+/* 7.6.3: the Time-Lapse Scrubber - a real range input, laid over the same row as the visual progress bar */
+.at-scrub { flex: 1; max-width: 220px; accent-color: var(--acc); cursor: pointer; }
+.at-scrub:disabled { opacity: .45; cursor: not-allowed; }
+/* 7.6.3: Save a picture - shape and quality, next to the button */
+.at-picrow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s2); }
 .at-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
 .at-note { margin-top: var(--s3); }
 .at-chip { margin-top: var(--s2); }

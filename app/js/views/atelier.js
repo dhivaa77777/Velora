@@ -311,6 +311,30 @@ function drawing(root, m, p, queued) {
   const againB = h('button.btn.sm', { type: 'button', disabled: true, 'data-at': 'again' }, icon('undo'), 'Start again');
   const skipB = h('button.btn.sm', { type: 'button', disabled: true, 'data-at': 'skip' }, icon('next'), 'Finish now');
   const saveB = h('button.btn.sm', { type: 'button', disabled: true, 'data-at': 'save' }, icon('download'), 'Save video');
+  const pictureB = h('button.btn.sm', { type: 'button', disabled: true, 'data-at': 'picture', onclick: () => savePicture() }, icon('download'), 'Save a picture…');
+  /* 7.6.3: the picture's shape and quality - remembered like the paint style and the pace (atelier/choices.js). */
+  const segOf = (label, opts, get, set) => {
+    const seg = h('div.seg.at-picopt', { role: 'group', 'aria-label': label }, opts.map(([v, text]) => h('button', { type: 'button', 'data-v': v, 'aria-pressed': String(v === get()), onclick: () => {
+      set(v); for (const b of seg.children) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+    } }, text)));
+    return seg;
+  };
+  const aspectSeg = segOf('Picture shape', [['normal', 'Normal'], ['vertical', '9:16']], Choices.picAspect, Choices.setPicAspect);
+  const qualitySeg = segOf('Picture quality', [['normal', 'Normal'], ['4k', '4K']], Choices.picQuality, Choices.setPicQuality);
+  /* 7.6.3: the Time-Lapse Scrubber - drag anywhere in the drawing's progress. It pauses while you drag (seek() is exact but not
+     animated) and goes back to playing, if it was, the moment you let go. onFrame (in make()) keeps it in step during normal play. */
+  let scrubbing = false, scrubWasPlaying = false;
+  const scrub = h('input.at-scrub', { type: 'range', min: '0', max: '1000', step: '1', value: '0', disabled: true, 'aria-label': 'Scrub through the drawing',
+    oninput: () => {
+      if (!hand) return;
+      if (!scrubbing) { scrubbing = true; scrubWasPlaying = hand.running; if (hand.running) { hand.pause(); label(); } }
+      hand.seek(+scrub.value / 1000);
+      bar.style.width = (hand.fraction * 100).toFixed(1) + '%';
+    },
+    onchange: () => {
+      scrubbing = false;
+      if (hand && scrubWasPlaying && !hand.finished) { hand.play(); label(); }
+    } });
   const speeds = h('div.seg', { role: 'group', 'aria-label': 'How long the drawing takes' }, LENGTHS.map(([name, s]) => h('button', { type: 'button', 'data-s': s, 'aria-pressed': String(s === length), onclick: () => {
     length = s; Choices.setLength(s); for (const b of speeds.children) b.setAttribute('aria-pressed', String(+b.dataset.s === s));
     if (taped && !taped.whole) taped.mixed = true;                  // this tape changed pace half way: Save draws it again
@@ -350,13 +374,14 @@ function drawing(root, m, p, queued) {
       h('div.at-progress', stageName, h('div.at-track', bar)), h('div.at-tools', playB, soundB), note, reader, colours, chip);
   else root.append(head(display(m.name), null, ['#/atelier/muse/' + ref(m.name), 'Photos']),
     h('div.at-style', styles, styleNote, lightBox), previews, sheet,
-    h('div.at-progress', stageName, h('div.at-track', bar)),
+    h('div.at-progress', stageName, h('div.at-track', bar), scrub),
     h('div.at-tools', playB, againB, skipB, speeds, soundB, saveB, h('span.spacer'),
       list.length > 1 ? h('a.btn.ghost.sm', { href: link(at - 1) }, icon('back'), 'Previous') : null,
       list.length > 1 ? h('a.btn.ghost.sm', { href: link(at + 1) }, 'Next', icon('next')) : null),
+    h('div.at-picrow', aspectSeg, qualitySeg, pictureB),
     note, reader, colours, chip);
 
-  let canvas = null, hand = null, closed = false, taped = null, saving = false, dest = null, shot = null, worker = null, studio = null, painted = null, job = 0;
+  let canvas = null, hand = null, closed = false, taped = null, saving = false, dest = null, shot = null, worker = null, studio = null, painted = null, job = 0, latestPlan = null;
   let music = null, tune = null, scoreKey = '', piece = null, turn = 0;
   let lit = null;                                                   // a phone's screen stays on while the hand is at work
   const screen = on => { if (!isPhone()) return; if (on && !lit) lit = keepAwake(); else if (!on && lit) { lit(); lit = null; } };
@@ -422,6 +447,43 @@ function drawing(root, m, p, queued) {
       return c.toDataURL('image/jpeg', .82);
     } catch { return ''; }
   };
+
+  /* 7.6.3: Save a picture - a still of the painting, not a video, downloaded straight to this device (like the Contact Sheet
+     photo tool, never through "where to save" - a still is not kept or protected the way a video is). Drawn fresh on its own
+     canvas at the chosen quality (4K: a much bigger file, not more real detail - the strokes are only ever as fine as the plan
+     itself) with studio().skip(), so the live canvas on screen is never disturbed. 9:16 frames the whole painting, uncropped,
+     on more of the same paper colour, for Stories/Reels-shaped sharing. */
+  async function savePicture() {
+    if (!latestPlan || !studio) return;
+    pictureB.disabled = true;
+    note.textContent = 'Preparing the picture…';
+    try {
+      const quality = Choices.picQuality(), vertical = Choices.picAspect() === 'vertical';
+      const longSide = quality === '4k' ? 3840 : Math.max(shot.sheet.width, shot.sheet.height);
+      const k2 = longSide / Math.max(latestPlan.w, latestPlan.h);
+      const pw = Math.max(2, Math.round(latestPlan.w * k2)), ph = Math.max(2, Math.round(latestPlan.h * k2));
+      const painting = document.createElement('canvas'); painting.width = pw; painting.height = ph;
+      const h2 = studio(painting, latestPlan, { seconds: 1, lightAngle });
+      try { h2.skip(); } finally { h2.destroy(); }
+      let out = painting;
+      if (vertical) {
+        const [fw, fh] = quality === '4k' ? [2160, 3840] : [1080, 1920];
+        out = document.createElement('canvas'); out.width = fw; out.height = fh;
+        const fx = out.getContext('2d'); fx.fillStyle = '#f8f5ef'; fx.fillRect(0, 0, fw, fh);
+        const kk = Math.min(fw / pw, fh / ph), dw = Math.round(pw * kk), dh = Math.round(ph * kk);
+        fx.imageSmoothingQuality = 'high'; fx.drawImage(painting, (fw - dw) / 2, (fh - dh) / 2, dw, dh);
+      }
+      const blob = await new Promise(r => out.toBlob(r, 'image/png'));
+      if (!blob) throw new Error('The picture could not be made.');
+      const safe = display(m.name).replace(/[^\w\- ]+/g, '').trim() || 'photo';
+      const url = URL.createObjectURL(blob), a = h('a', { href: url, download: safe + ' - ' + styleOf(style).name + '.png', style: { display: 'none' } });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+      note.textContent = 'Picture saved (' + out.width + '\u00d7' + out.height + 'px).';
+      toast('Picture saved.');
+    } catch (e) { note.textContent = e.message; toast(e.message, true); }
+    pictureB.disabled = false;
+  }
 
   /* The drawing and its music are taped from the first stroke. Save keeps that tape when you watched at the video's own pace;
      after a skip or another speed it draws once more, at that pace. */
@@ -530,7 +592,8 @@ function drawing(root, m, p, queued) {
     const mine = ++job;
     const from = restyle && hand && hand.fraction > hand.pencilEnd - .001 && style !== 'pencil' ? hand : null;
     tape.drop(); if (tune) tune.stop(); screen(false); scoreKey = ''; saving = false; speedsOff(false); note.textContent = '';
-    for (const b of [playB, againB, skipB, saveB]) b.disabled = true;
+    for (const b of [playB, againB, skipB, saveB, pictureB]) b.disabled = true;
+    scrub.disabled = true; scrub.value = '0';
     if (hand) hand.pause();
     stageName.textContent = 'Preparing the canvas…'; bar.style.width = '0%';
     try {
@@ -554,12 +617,14 @@ function drawing(root, m, p, queued) {
         if (closed || mine !== job) return;
       }
       showColours(strokes.adapted, strokes.swatches);
+      latestPlan = strokes;                                          // kept for Save a picture (savePicture): the plan survives even after the hand finishes
       if (hand) { hand.destroy(); hand = null; fresh(); }
       hand = studio(canvas, strokes, {
         seconds: length,
         lightAngle,
         onFrame: (f, name) => {
           bar.style.width = (f * 100).toFixed(1) + '%'; stageName.textContent = f >= 1 ? 'Finished' : name;
+          if (!scrubbing) scrub.value = String(Math.round(f * 1000));     // 7.6.3: the scrubber tracks normal play too, just not while it is itself being dragged
           if (hand && hand.running && tune.playing && Math.abs(tune.at() - f * pace()) > 1.5) tune.play(f * pace());   // a slow moment: the music waits for the hand
         },
         onDone: () => { screen(false); label(); tape.end(); },
@@ -569,7 +634,8 @@ function drawing(root, m, p, queued) {
           hand = null; canvas = null; shot = null; make();             // a phone that could not carry it: once more, lighter
         }
       });
-      for (const b of [playB, againB, skipB]) b.disabled = false;
+      for (const b of [playB, againB, skipB, pictureB]) b.disabled = false;
+      scrub.disabled = false;
       const name = chipName(hand.chip);
       chip.textContent = !name ? '' : isPhone() ? 'Painting on this phone\u2019s own chip (' + name + ').' : BUILT_IN.test(name) ? 'Drawing on the built-in chip (' + name + '). To use your graphics card: Settings → This window → Graphics.' : 'Drawing on your ' + name + '.';
       canvas.atelier = hand;                                        // (tests look at single moments through this)

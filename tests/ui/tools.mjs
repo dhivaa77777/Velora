@@ -432,6 +432,12 @@ ok(T.TOOLS.length === 6 && T.toolPages.get('dates') === 'datedet', 'six tools; t
   ok(C.lightAngle() === 40, 'an angle wraps around the full circle (400 -> 40), never saved out of range');
   C.setLightAngle(-10);
   ok(C.lightAngle() === 350, 'a negative angle wraps the other way (-10 -> 350)');
+  // 7.6.3: Save a picture's own shape and quality
+  ok(C.picAspect() === 'normal' && C.picQuality() === 'normal', 'nothing chosen yet: a normal picture, the photo\'s own shape');
+  C.setPicAspect('vertical'); C.setPicQuality('4k');
+  ok(C.picAspect() === 'vertical' && C.picQuality() === '4k', 'a chosen shape and quality are both remembered');
+  C.setPicAspect('made-up'); C.setPicQuality('made-up');
+  ok(C.picAspect() === 'normal' && C.picQuality() === 'normal', 'an unrecognised stored value falls back to normal, never a crash');
 }
 
 // ================= 7.6.3: the phone's prepare() listing (core/beam.js) - thumbnail step skipped for non-image files =================

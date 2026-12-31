@@ -293,7 +293,7 @@ export function studio(canvas, plan, { seconds = 75, lightAngle = 315, onFrame =
     speed(s) { const f = api.fraction; seconds = s; t = f * s; },
     /** 7.6.3: where the light seems to fall from, in degrees; takes hold on the very next frame, nothing already painted changes. */
     lightAngle(deg) { light = [LIGHT_LEN * Math.cos(deg * Math.PI / 180), LIGHT_LEN * Math.sin(deg * Math.PI / 180)]; if (!running) api.again(); },
-    /** For looking at one moment (tests): draws up to the fraction f. */
+    /** Jumps straight to one moment and draws up to it (no animation): tests, and the Time-Lapse Scrubber (views/atelier.js). */
     seek(f) { if (dead) return; api.pause(); clear(); done = false; t = Math.max(0, Math.min(1, f)) * seconds; const at = advance(); tip = aim; show(at); onFrame(at.f, stages[at.now].label); },
     destroy() {
       if (dead) return;

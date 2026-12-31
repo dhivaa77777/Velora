@@ -18,3 +18,9 @@ export const setQuiet = v => write('quiet', v ? '1' : '0');
 export const DEFAULT_LIGHT = 315;
 export const lightAngle = () => { const raw = read('light'); if (raw === null) return DEFAULT_LIGHT; const n = Number(raw); return Number.isFinite(n) && n >= 0 && n < 360 ? n : DEFAULT_LIGHT; };
 export const setLightAngle = v => write('light', String(((v % 360) + 360) % 360));
+
+/** 7.6.3: Save a picture's own shape and quality (separate from the video's own pace/style). */
+export const picAspect = () => known(['normal', 'vertical'], read('picAspect'), 'normal');
+export const picQuality = () => known(['normal', '4k'], read('picQuality'), 'normal');
+export const setPicAspect = v => write('picAspect', v);
+export const setPicQuality = v => write('picQuality', v);
