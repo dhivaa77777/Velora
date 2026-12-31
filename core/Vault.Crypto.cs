@@ -27,6 +27,9 @@ namespace SecureFolder
                     return SameBytes(h, Magic2) && f.Length >= V2Head + 32 + 16 + 32;       // 6.1 (Phase F): the newer format counts as encrypted too
                 }
             }
+            catch (FileNotFoundException) { return false; }
+            catch (DirectoryNotFoundException) { return false; }
+            catch (IOException) { throw; }          // a real I/O problem (locked, in use): never guessed at as "not encrypted" - the caller decides
             catch { return false; }
         }
 
@@ -178,8 +181,12 @@ namespace SecureFolder
                 foreach (string p in items)
                 {
                     if (tried >= 5) break;
-                    try { if ((File.GetAttributes(p) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0) continue; } catch { continue; }
-                    if (p.EndsWith(".damaged", StringComparison.OrdinalIgnoreCase) || !IsEncrypted(p)) continue;
+                    try
+                    {
+                        if ((File.GetAttributes(p) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) != 0) continue;
+                        if (p.EndsWith(".damaged", StringComparison.OrdinalIgnoreCase) || !IsEncrypted(p)) continue;
+                    }
+                    catch { continue; }       // any problem (locked, in use, gone): skip it for this quick sample, try another of the first five
                     anyEncrypted = true; tried++;
                     if (KeyMatches(p, dek)) { keyOk = true; break; }
                 }
@@ -198,16 +205,25 @@ namespace SecureFolder
                     if (p.EndsWith(".damaged", StringComparison.OrdinalIgnoreCase)) return;                          // already set aside earlier
                 }
                 catch { return; }
-                if (!IsEncrypted(p)) return;
-                if (dek == null) throw new InvalidOperationException("ENCRYPTED: this folder's files are encrypted - its Open password is needed to restore them.");
-                try { DecryptFile(p, dek); }
+                try
+                {
+                    if (!IsEncrypted(p)) return;
+                    if (dek == null) throw new InvalidOperationException("ENCRYPTED: this folder's files are encrypted - its Open password is needed to restore them.");
+                    DecryptFile(p, dek);
+                }
                 catch (System.Security.Cryptography.CryptographicException)
                 {
                     // Damaged or tampered: keep it (still encrypted) under a clear name instead of blocking every other file.
                     try { File.Move(p, p + ".damaged"); } catch (System.Exception dx) { Diag.Note("Vault.Crypto", dx); }
                     lock (damagedLock) Damaged.Add(Path.GetFileName(p));
                 }
-                catch (IOException) { }
+                catch (IOException ex)
+                {
+                    // Not damaged or tampered - a disk/file problem (locked, in use, a permission error). The file stays
+                    // encrypted exactly as it was (never renamed, never guessed at) so it can simply be tried again later.
+                    Diag.Note("Vault.Crypto", ex);
+                    lock (damagedLock) Stuck.Add(Path.GetFileName(p));
+                }
             };
             if (dek == null) { foreach (string p in items) one(p); return; }          // (looks for encrypted files and refuses: in order, as before)
             System.Threading.Tasks.ParallelOptions po = new System.Threading.Tasks.ParallelOptions();

@@ -145,6 +145,36 @@ namespace VeloraTests
             v.Dissolve();
         }
 
+        public static void Test_EncryptedFolder_AFileLockedByAnotherProgram_IsReportedStuck_NeverSilentlyDropped()
+        {
+            string f = Runner.NewFolder("enc-stuck");
+            File.WriteAllBytes(Path.Combine(f, "a.jpg"), Crypto.RandomBytes(2000));
+            File.WriteAllBytes(Path.Combine(f, "b.jpg"), Crypto.RandomBytes(2000));
+            var before = Runner.Fingerprint(f);
+            Vault v = NewVault(f); byte[] dek = Crypto.RandomBytes(32);
+            Runner.True(v.Lock().Complete, "lock complete");
+            v.StartSecuring(false, dek); v.WaitSecured();
+            // the closed vault refuses everyone, so open it the way Vault itself does (same pattern as the encrypted-lock test above), hold one
+            // encrypted file open (as if another program had it), then close the vault again - the held handle stays valid either way
+            Type vt = typeof(Vault); var fl = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            FileStream hold;
+            vt.GetMethod("OpenVault", fl).Invoke(v, null);
+            try
+            {
+                string locked = Directory.EnumerateFiles(v.VaultPath, "*", SearchOption.AllDirectories).First(p => !Path.GetFileName(p).StartsWith("."));
+                hold = new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None);
+            }
+            finally { vt.GetMethod("CloseVault", fl).Invoke(v, null); }
+            using (hold) v.Unlock(dek, null);
+            Runner.True(v.Stuck.Count == 1, "the file that could not be read (locked by another program) is reported, not silently skipped");
+            Runner.True(v.Damaged.Count == 0, "a locked file is never mistaken for a damaged/tampered one");
+            // while still held it could not even be moved out of the vault (the move-out step needs it free too, same as any real locked file would);
+            // it stays safe inside the vault rather than lost - the other, unlocked file came out fine
+            Runner.Equal(1, Runner.Fingerprint(f).Count, "the one file nothing was holding came out fine; the stuck one stayed safely inside the vault, not lost, not left half-done in the open folder");
+            v.Dissolve(dek, null);          // the key again - the stuck file is still encrypted inside the vault and needs it, same as the first time
+            Runner.SameFiles(before, Runner.Fingerprint(f), "once nothing holds it open any more, the next unlock/dissolve gets every byte back, the stuck file included");
+        }
+
         public static void Test_LockUnlock_TenTimes_NoDrift()
         {
             string f = Runner.NewFolder("repeat"); Runner.MakeSample(f);

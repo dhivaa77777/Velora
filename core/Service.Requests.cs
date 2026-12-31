@@ -281,11 +281,13 @@ namespace SecureFolder
             }
             if (f.HideLocked && f.HiddenByUs) { try { v.SetHidden(false); } catch (System.Exception dx) { Diag.Note("Service.Requests", dx); } }
             v.Damaged.Clear();
+            v.Stuck.Clear();
             v.KnownPlain = !f.Encrypted && dek == null;            // not encrypted: opening need not look at every file
             System.Diagnostics.Stopwatch opened = System.Diagnostics.Stopwatch.StartNew();
             List<string> restored = v.Unlock(dek, CallerSid(client));
             long unlockMs = opened.ElapsedMilliseconds;
             if (v.Damaged.Count > 0) Activity(f, "DAMAGED: " + v.Damaged.Count + " encrypted file(s) set aside", "While opening \"" + f.Name + "\", these encrypted files failed their integrity check (changed or damaged while locked). They were kept, still encrypted, renamed *.damaged, so everything else could open:\n  - " + string.Join("\n  - ", v.Damaged.ToArray()));
+            if (v.Stuck.Count > 0) Activity(f, "STUCK: " + v.Stuck.Count + " encrypted file(s) could not be opened", "While opening \"" + f.Name + "\", these files stayed encrypted because of a disk or file error (not damage or tampering) - they are unchanged and worth trying again:\n  - " + string.Join("\n  - ", v.Stuck.ToArray()));
             // The reply starts with the intruder report (wrong attempts while it was locked), so the app does not need
             // a second request - and a second password check - after opening.
             List<string> reply = new List<string>();

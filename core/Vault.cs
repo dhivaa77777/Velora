@@ -29,6 +29,10 @@ namespace SecureFolder
         /// <summary>Files that could not be decrypted during the last unlock (renamed "*.damaged"). Used by Vault.Crypto.cs.</summary>
         public readonly List<string> Damaged = new List<string>();
 
+        /// <summary>Files that stayed encrypted during the last unlock because of a disk/file error (locked, in use, a
+        /// permission problem) rather than being damaged or tampered with - kept as they were, not renamed. Used by Vault.Crypto.cs.</summary>
+        public readonly List<string> Stuck = new List<string>();
+
         /// <summary>Called with every path the vault is about to create/remove, so the paste guard ignores our own moves.</summary>
         public Action<string> Touching = null;
 
